@@ -1,0 +1,27 @@
+---
+description: Owner Fahad deploys + GitHub push himself; agent only gives commands; verify after Owner says ho gaya
+alwaysApply: true
+---
+
+# Owner Fahad · Deploy / Push / Verify (LIFETIME)
+
+**Owner:** Fahad · **Order:** 2026-11-28
+
+## Absolute
+
+1. **Deploy** — Owner khud. Agent `npm run deploy:*` / FTP / Hostinger push **kabhi nahi** (extends `no-deploy-without-ask`).
+2. **GitHub push / commit** — Owner khud. Agent commit/push **sirf** jab Owner clearly bole; default = commands do, run mat karo.
+3. **Agent duty** = short **commands** dena + jab Owner bole **“ho gaya” / “deploy ho gaya” / “push ho gaya”** → **live check** (health, affected URLs, chunks, smoke). Theek / nahi batao.
+4. Dono Hostinger = flowers `giftshop-sa.com` + central `mieraf-ksa.com` → command: `npm run deploy:fast` (ya alag `deploy:fast:flowers` + `deploy:fast:central`).
+5. Helper (commands only): `npm run owner:sdt09` · `scripts/owner-release-sdt09.mjs`
+
+## After Owner “ho gaya”
+
+Probe at least: both `/api/health` → `active_live_mysql` · touched storefront/admin URLs · no invent “OK” without HTTP.
+
+## Banned
+
+- Agent auto-deploy “help” ke naam pe  
+- Claiming live OK bina probe  
+- Push bina Owner ask
+---

@@ -3,6 +3,7 @@
  * Owner Fahad — short release helper (SDT-09 / locked packs)
  *
  * Agent NEVER runs deploy or git push. Owner runs this, then copies commands.
+ * After Owner says "ho gaya" → agent ONLY live-verifies (health / URLs).
  *
  *   node scripts/owner-release-sdt09.mjs           # status + copy-paste commands
  *   node scripts/owner-release-sdt09.mjs --gate    # + souq predeploy smoke
@@ -92,17 +93,17 @@ console.log('   git add -A');
 console.log(`   git commit -m "${commitMsg}"`);
 console.log('   git push origin HEAD');
 console.log('');
-console.log('2) Hostinger deploy (central · Souq / coffee / bleco):');
-console.log('   npm run deploy:fast:central');
+console.log('2) Hostinger deploy — BOTH hosts (flowers + central):');
+console.log('   npm run deploy:fast');
+console.log('   # ya alag: npm run deploy:fast:flowers && npm run deploy:fast:central');
 console.log('');
-console.log('3) Optional — agar flowers UI bhi touch hui ho:');
-console.log('   npm run deploy:fast:flowers');
-console.log('');
-console.log('4) Live check:');
+console.log('3) Live check:');
+console.log('   https://giftshop-sa.com/api/health');
+console.log('   https://mieraf-ksa.com/api/health');
 console.log('   https://souq-default.mieraf-ksa.com/');
-console.log('   curl.exe -s https://mieraf-ksa.com/api/health');
 console.log('');
-console.log('LOCK: DONE packs mat chheṛna · rule owner-fahad-locked-done-surfaces.mdc');
-console.log('Agent ne deploy/push NAHI chalana — sirf yeh helper.');
+console.log('LOCK: DONE packs mat chheṛna · owner-fahad-locked-done-surfaces.mdc');
+console.log('FLOW: Owner push+deploy → bole "ho gaya" → agent live check only');
+console.log('      (rule: owner-fahad-deploy-push-verify.mdc)');
 console.log('');
 process.exit(0);

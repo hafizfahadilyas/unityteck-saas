@@ -57,6 +57,7 @@ Full stack: `docs/02-tech-stack-no-vps.md`
 | Do not rebuild Master/Store/Storefront UI | `master-project-goal.mdc` · `docs/00` |
 | Working FINAL = do not touch / rewrite | `do-not-break-working-final.mdc` |
 | **Owner Fahad freeze — all fixed dashboard/web (lifetime)** | `owner-fahad-locked-done-surfaces.mdc` — unlock sirf jab Owner explicitly bole |
+| **Owner Fahad deploy/push; agent = commands + verify after “ho gaya”** | `owner-fahad-deploy-push-verify.mdc` |
 | AR chrome = Arabic only · EN = English only | `no-language-mix.mdc` |
 | No deploy without explicit ask | `no-deploy-without-ask.mdc` |
 | Delta deploy only (after ask) | `ultra-fast-delta-deploy.mdc` |
