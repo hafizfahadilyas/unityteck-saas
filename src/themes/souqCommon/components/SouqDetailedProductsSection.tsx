@@ -61,12 +61,15 @@ export const SouqDetailedProductsSection: React.FC<SouqDetailedProductsSectionPr
   if (!product) return null;
 
   const productName = isAr ? product.nameAr || product.name : product.nameEn || product.name;
-  const productDesc = isAr
-    ? (product as any).descriptionAr || product.description || 'منتج مختار بعناية بجودة عالية وضمان معتمد مع توصيل سريع لجميع مدن المملكة.'
-    : (product as any).descriptionEn || product.description || 'Carefully selected quality item backed by store guarantee and fast nationwide delivery across Saudi Arabia.';
-  const categoryName = isAr
-    ? product.categoryAr || product.category || 'منتجات مختارة'
-    : product.categoryEn || product.category || 'Featured';
+  // Zero-mock: never invent product body — empty stays empty
+  const productDesc = String(
+    (isAr
+      ? (product as any).descriptionAr || product.description
+      : (product as any).descriptionEn || product.description) || '',
+  ).trim();
+  const categoryName = String(
+    (isAr ? product.categoryAr || product.category : product.categoryEn || product.category) || '',
+  ).trim();
 
   const gallery = useMemo(() => {
     const imgs: string[] = [];
@@ -88,7 +91,12 @@ export const SouqDetailedProductsSection: React.FC<SouqDetailedProductsSectionPr
   const hasDiscount = origPrice > price && price > 0;
   const discountPct = hasDiscount ? Math.round(((origPrice - price) / origPrice) * 100) : 0;
   const wishlisted = isWishlisted(product.id);
-  const ratingVal = Number((product as any).rating) || 4.9;
+  const rawRating = Number((product as any).rating);
+  const ratingVal = Number.isFinite(rawRating) && rawRating > 0 ? rawRating : 0;
+  const reviewCount = Number((product as any).reviewsCount || (product as any).review_count || 0);
+  const stockQty = Number((product as any).stock ?? (product as any).quantity);
+  const hasStockSignal = Number.isFinite(stockQty);
+  const inStock = hasStockSignal ? stockQty > 0 : (product as any).inStock !== false;
   const currency = isAr ? 'ر.س' : 'SAR';
 
   const showTicker = s.showTicker !== false;
@@ -253,13 +261,21 @@ export const SouqDetailedProductsSection: React.FC<SouqDetailedProductsSectionPr
           {/* Details Column */}
           <div className="lg:col-span-6 space-y-5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="px-3 py-1 rounded-full text-xs font-bold bg-[var(--souq-primary,#0d9488)]/12 text-[var(--souq-primary,#0d9488)]">
-                {categoryName}
-              </span>
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                {isAr ? 'متوفر للشحن الفوري' : 'In Stock & Ready'}
-              </span>
+              {categoryName ? (
+                <span className="px-3 py-1 rounded-full text-xs font-bold bg-[var(--souq-primary,#0d9488)]/12 text-[var(--souq-primary,#0d9488)]">
+                  {categoryName}
+                </span>
+              ) : null}
+              {inStock ? (
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  {isAr ? 'متوفر' : 'In stock'}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600">
+                  {isAr ? 'غير متوفر' : 'Out of stock'}
+                </span>
+              )}
             </div>
 
             <div>
@@ -271,17 +287,23 @@ export const SouqDetailedProductsSection: React.FC<SouqDetailedProductsSectionPr
                 {productName}
               </h3>
 
-              {/* Rating Row */}
-              <div className="flex items-center gap-2 mt-2.5">
-                <div className="flex items-center gap-0.5 text-amber-400">
-                  {[0, 1, 2, 3, 4].map((i) => (
-                    <Star key={i} className="w-4 h-4 fill-amber-400 text-amber-400" />
-                  ))}
+              {/* Rating only when product has real rating — zero mock */}
+              {ratingVal > 0 ? (
+                <div className="flex items-center gap-2 mt-2.5">
+                  <div className="flex items-center gap-0.5 text-amber-400">
+                    {[0, 1, 2, 3, 4].map((i) => (
+                      <Star
+                        key={i}
+                        className={`w-4 h-4 ${i < Math.round(ratingVal) ? 'fill-amber-400 text-amber-400' : 'text-amber-400/30'}`}
+                      />
+                    ))}
+                  </div>
+                  <span className={`text-xs font-bold ${isEditorial ? 'text-slate-300' : 'text-[var(--souq-text-muted,#4b5563)]'}`}>
+                    {ratingVal.toFixed(1)}
+                    {reviewCount > 0 ? ` (${reviewCount})` : ''}
+                  </span>
                 </div>
-                <span className={`text-xs font-bold ${isEditorial ? 'text-slate-300' : 'text-[var(--souq-text-muted,#4b5563)]'}`}>
-                  {ratingVal.toFixed(1)}
-                </span>
-              </div>
+              ) : null}
             </div>
 
             {/* Price Row */}
@@ -326,21 +348,33 @@ export const SouqDetailedProductsSection: React.FC<SouqDetailedProductsSectionPr
                 </div>
                 <p className={`text-sm leading-relaxed ${isEditorial ? 'text-slate-300' : 'text-[var(--souq-text-muted,#4b5563)]'}`}>
                   {infoTab === 'overview'
-                    ? productDesc
+                    ? productDesc || (isAr ? 'لا يوجد وصف لهذا المنتج.' : 'No description for this product.')
                     : infoTab === 'specs'
-                      ? isAr
-                        ? `التصنيف: ${categoryName} • رمز المنتج: ${(product as any).sku || product.id} • التوفر: جاهز للشحن`
-                        : `Category: ${categoryName} • SKU: ${(product as any).sku || product.id} • Status: Ready to ship`
+                      ? [
+                          categoryName ? (isAr ? `التصنيف: ${categoryName}` : `Category: ${categoryName}`) : '',
+                          (product as any).sku
+                            ? isAr
+                              ? `رمز المنتج: ${(product as any).sku}`
+                              : `SKU: ${(product as any).sku}`
+                            : '',
+                          hasStockSignal
+                            ? isAr
+                              ? `المخزون: ${stockQty}`
+                              : `Stock: ${stockQty}`
+                            : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' • ') || (isAr ? 'لا توجد مواصفات إضافية.' : 'No extra specifications.')
                       : isAr
-                        ? 'شحن سريع لجميع مناطق المملكة مع إمكانية الاستبدال والاسترجاع وفق سياسة المتجر.'
-                        : 'Fast nationwide delivery across Saudi Arabia with easy returns per store policy.'}
+                        ? 'تفاصيل الشحن والإرجاع تظهر حسب سياسة هذا المتجر عند إتمام الشراء.'
+                        : 'Shipping and returns follow this store’s policy at checkout.'}
                 </p>
               </div>
-            ) : (
+            ) : productDesc ? (
               <p className={`text-sm leading-relaxed ${isEditorial ? 'text-slate-300' : 'text-[var(--souq-text-muted,#4b5563)]'}`}>
                 {productDesc}
               </p>
-            )}
+            ) : null}
 
             {/* Quantity & Actions */}
             <div className="flex flex-wrap items-center gap-3 pt-1">

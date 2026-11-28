@@ -29,6 +29,7 @@ import {
   Activity,
   Eye,
   BarChart3,
+  AlertTriangle,
 } from 'lucide-react';
 import { useTenant } from '../../context/TenantContext';
 import { usePrefs } from '../../i18n/PrefsContext';
@@ -40,6 +41,7 @@ import {
   disconnectSocialAccount,
   fetchSocialAccounts,
   fetchSocialPosts,
+  getInitialAccountsForStore,
   isLiveSocialPlatform,
   scheduleSocialPost,
   testSocialAccount,
@@ -165,10 +167,33 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
   const [activeTab, setActiveTab] = useState<'accounts' | 'compose' | 'scheduled' | 'history' | 'platform_hub' | null>(null);
   const [selectedPlatformHub, setSelectedPlatformHub] = useState<SocialPlatform>('instagram');
   const [platformSubTab, setPlatformSubTab] = useState<'insights' | 'compose' | 'posts'>('insights');
-  const [accounts, setAccounts] = useState<SocialAccountPublic[]>([]);
+  const [accounts, setAccounts] = useState<SocialAccountPublic[]>(() => getInitialAccountsForStore());
   const [posts, setPosts] = useState<SocialPostRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+
+  // Real API Alert Popup — always alerts user when real API account is not connected or fails
+  const [apiAlert, setApiAlert] = useState<{
+    title: string;
+    message: string;
+    platform?: SocialPlatform;
+    showConnectCta?: boolean;
+  } | null>(null);
+
+  const showNotConnectedAlert = useCallback(
+    (platform: SocialPlatform, actionLabelAr: string, actionLabelEn: string) => {
+      const pName = platformLabel(platform, isAr);
+      setApiAlert({
+        title: isAr ? `حساب ${pName} غير متصل` : `${pName} Real API Not Connected`,
+        message: isAr
+          ? `لا يمكن تنفيذ «${actionLabelAr}» قبل ربط حساب ${pName} الحقيقي عبر واجهة البرمجة الرسمية لهذا المتجر. كل القيم تبقى 0 حتى يتم التحقق المباشر.`
+          : `You cannot ${actionLabelEn} until a real ${pName} API account is connected and live-verified for this store. All metrics stay at 0 until connected.`,
+        platform,
+        showConnectCta: true,
+      });
+    },
+    [isAr],
+  );
 
   // Manual Meta Token Modal / Quick Connect state
   const [isConnectModalOpen, setIsConnectModalOpen] = useState(false);
@@ -199,14 +224,21 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
       setAccounts(a);
       setPosts(p);
     } catch (err) {
-      toast(
+      setAccounts(getInitialAccountsForStore());
+      setPosts([]);
+      const msg =
         err instanceof Error
           ? err.message
           : isAr
-          ? 'تعذر تحميل حسابات التواصل'
-          : 'Failed to load social accounts',
-        'error',
-      );
+            ? 'تعذر الاتصال بخادم واجهة البرمجة الحقيقية لحسابات التواصل.'
+            : 'Could not reach the live Social API server.';
+      toast(msg, 'error');
+      setApiAlert({
+        title: isAr ? 'تعذر الاتصال بواجهة التواصل الحقيقية' : 'Live Social API Unavailable',
+        message: isAr
+          ? `${msg} — لن يتم عرض أي بيانات وهمية؛ جميع الحسابات غير متصلة وتبدأ من 0.`
+          : `${msg} — Zero fake data is shown; all channels remain Not Connected at 0.`,
+      });
     } finally {
       setLoading(false);
     }
@@ -293,7 +325,13 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
       );
       await load();
     } catch (err) {
-      toast(err instanceof Error ? err.message : isAr ? 'فشل الاتصال' : 'Connect failed', 'error');
+      const msg = err instanceof Error ? err.message : isAr ? 'فشل الاتصال بالواجهة الحقيقية' : 'Live API connection failed';
+      toast(msg, 'error');
+      setApiAlert({
+        title: isAr ? `فشل التحقق المباشر لـ ${platformLabel(formPlatform, true)}` : `${platformLabel(formPlatform, false)} Live Verification Failed`,
+        message: msg,
+        platform: formPlatform,
+      });
     } finally {
       setBusy(false);
     }
@@ -303,17 +341,33 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
     setBusy(true);
     try {
       const res = await testSocialAccount(activeStore.id, platform);
-      toast(
-        res.ok
-          ? isAr
+      if (res.ok) {
+        toast(
+          isAr
             ? `الاتصال سليم مع منصة ${platformLabel(platform, true)}`
-            : `Connection OK for ${platformLabel(platform, false)}`
-          : res.message || (isAr ? 'فشل الاختبار' : 'Test failed'),
-        res.ok ? 'success' : 'error',
-      );
+            : `Connection OK for ${platformLabel(platform, false)}`,
+          'success',
+        );
+      } else {
+        const msg = res.message || (isAr ? 'فشل اختبار الاتصال المباشر' : 'Live API connection test failed');
+        toast(msg, 'error');
+        setApiAlert({
+          title: isAr ? `فشل فحص ${platformLabel(platform, true)}` : `${platformLabel(platform, false)} API Check Failed`,
+          message: msg,
+          platform: platform as SocialPlatform,
+          showConnectCta: true,
+        });
+      }
       await load();
     } catch (err) {
-      toast(err instanceof Error ? err.message : isAr ? 'فشل الاختبار' : 'Test failed', 'error');
+      const msg = err instanceof Error ? err.message : isAr ? 'فشل الاختبار' : 'Test failed';
+      toast(msg, 'error');
+      setApiAlert({
+        title: isAr ? 'خطأ في فحص الاتصال' : 'Connection Test Error',
+        message: msg,
+        platform: platform as SocialPlatform,
+        showConnectCta: true,
+      });
     } finally {
       setBusy(false);
     }
@@ -333,6 +387,15 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
   };
 
   const handlePublishFromComposer = async (publishNow: boolean) => {
+    const targetAcc = accounts.find((a) => a.platform === composePlatform && a.is_connected);
+    if (!targetAcc) {
+      showNotConnectedAlert(
+        composePlatform,
+        publishNow ? 'النشر المباشر' : 'جدولة المنشور',
+        publishNow ? 'publish live' : 'schedule a post',
+      );
+      return;
+    }
     if (composeMediaType === 'text') {
       if (composePlatform !== 'facebook') {
         toast(
@@ -606,7 +669,7 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                   platform: 'facebook' as SocialPlatform,
                   titleEn: 'Facebook Pages Hub',
                   titleAr: 'مركز صفحات فيسبوك',
-                  metric1: { ar: 'المعجبون', en: 'Page Likes' },
+                  metric1: { ar: 'المعجبون', en: 'Likes' },
                   metric2: { ar: 'الوصول', en: 'Reach' },
                   metric3: { ar: 'المنشورات', en: 'Posts' },
                   accent: '#1877F2',
@@ -653,38 +716,43 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                 return (
                   <div
                     key={pCard.platform}
-                    className="u-social-platform-card p-4 sm:p-5 rounded-[1.35rem] border flex flex-col justify-between group relative overflow-hidden min-h-[248px]"
+                    className="u-social-platform-card p-4 sm:p-5 rounded-[1.35rem] border flex flex-col justify-between group relative overflow-hidden min-h-[252px]"
                     style={{
                       background: 'var(--surface)',
-                      borderColor: 'var(--border)',
+                      borderColor: isConn
+                        ? 'color-mix(in srgb, #10b981 48%, var(--border))'
+                        : 'var(--border)',
                       boxShadow: 'var(--card-shadow)',
                     }}
                   >
                     <span
                       className="absolute inset-x-0 top-0 h-1 opacity-90"
-                      style={{ background: pCard.accent }}
+                      style={{ background: isConn ? '#10b981' : pCard.accent }}
                       aria-hidden
                     />
 
-                    <div className="flex items-start justify-between gap-2 pt-1">
+                    {/* Clean 2-row header — prevents title & Connect badge overlap on all widths */}
+                    <div className="flex flex-col gap-2.5 pt-1 min-w-0">
                       <div className="flex items-center gap-3 min-w-0">
                         <div
-                          className="u-social-brand-icon w-12 h-12 sm:w-[3.25rem] sm:h-[3.25rem] rounded-full flex items-center justify-center shrink-0"
+                          className="u-social-brand-icon w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center shrink-0"
                           style={{
                             background: 'var(--surface)',
-                            border: `2px solid ${pCard.accent}66`,
+                            border: `2px solid ${isConn ? '#10b98199' : `${pCard.accent}66`}`,
                             boxShadow: '0 4px 14px color-mix(in srgb, var(--text) 12%, transparent)',
                           }}
                         >
-                          {renderPlatformLogo(pCard.platform, 'w-8 h-8 sm:w-9 sm:h-9')}
+                          {renderPlatformLogo(pCard.platform, 'w-7 h-7 sm:w-8 sm:h-8')}
                         </div>
-                        <div className="min-w-0">
-                          <h3 className="text-sm sm:text-[0.95rem] font-black truncate leading-snug" style={{ color: 'var(--text)' }}>
+                        <div className="min-w-0 flex-1">
+                          <h3 className="text-sm font-black truncate leading-snug" style={{ color: 'var(--text)' }}>
                             {isAr ? pCard.titleAr : pCard.titleEn}
                           </h3>
                           <div
-                            className="text-xs font-mono font-bold flex items-center gap-1 mt-0.5"
-                            style={{ color: isConn ? 'var(--accent)' : 'var(--muted)' }}
+                            className={`text-xs font-mono font-bold flex items-center gap-1 mt-0.5 ${
+                              isConn ? 'text-emerald-600 dark:text-emerald-400' : ''
+                            }`}
+                            style={isConn ? undefined : { color: 'var(--muted)' }}
                           >
                             <span className="truncate">{displayHandle}</span>
                             {isConn && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />}
@@ -692,87 +760,109 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                         </div>
                       </div>
 
-                      {isConn ? (
-                        <span
-                          className="px-3 py-1.5 rounded-full text-xs font-black border flex items-center gap-1.5 shrink-0 min-h-[34px]"
-                          style={{
-                            borderColor: 'color-mix(in srgb, #10b981 45%, var(--border))',
-                            background: 'color-mix(in srgb, #10b981 14%, var(--surface))',
-                            color: '#047857',
-                          }}
-                        >
-                          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                          <span>{isAr ? 'متصل' : 'Connected'}</span>
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => openConnectForPlatform(pCard.platform)}
-                          className="u-social-connect-btn px-3.5 py-2 rounded-full text-xs font-black border flex items-center gap-1.5 shrink-0 transition-all cursor-pointer active:scale-95 min-h-[36px]"
-                          style={{
-                            borderColor: 'var(--border)',
-                            background: 'var(--surface)',
-                            color: 'var(--text)',
-                            boxShadow: '0 1px 3px color-mix(in srgb, var(--text) 10%, transparent)',
-                          }}
-                          aria-label={isAr ? `ربط ${platformLabel(pCard.platform, true)}` : `Connect ${platformLabel(pCard.platform, false)}`}
-                        >
-                          <Plug className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
-                          <span>{isAr ? 'ربط' : 'Connect'}</span>
-                        </button>
-                      )}
+                      <div className="flex items-center justify-between gap-2">
+                        {isConn ? (
+                          <span
+                            className="px-3 py-1.5 rounded-full text-xs font-black border inline-flex items-center gap-1.5 shrink-0 min-h-[34px]"
+                            style={{
+                              borderColor: 'color-mix(in srgb, #10b981 50%, var(--border))',
+                              background: 'color-mix(in srgb, #10b981 14%, var(--surface))',
+                              color: '#047857',
+                            }}
+                          >
+                            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                            <span>{isAr ? 'متصل — API حقيقي' : 'Connected · Live API'}</span>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => openConnectForPlatform(pCard.platform)}
+                            className="u-social-connect-btn px-3.5 py-1.5 rounded-full text-xs font-black border inline-flex items-center gap-1.5 shrink-0 transition-all cursor-pointer active:scale-95 min-h-[34px]"
+                            style={{
+                              borderColor: 'var(--border)',
+                              background: 'var(--surface)',
+                              color: 'var(--text)',
+                              boxShadow: '0 1px 3px color-mix(in srgb, var(--text) 10%, transparent)',
+                            }}
+                            aria-label={isAr ? `ربط ${platformLabel(pCard.platform, true)}` : `Connect ${platformLabel(pCard.platform, false)}`}
+                          >
+                            <Plug className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                            <span>{isAr ? 'ربط' : 'Connect'}</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
 
-                    {/* 3 Metrics — real API only / 0 when disconnected */}
-                    <div className="grid grid-cols-3 gap-2 mt-4 text-center">
+                    {/* 3 Metrics — uniform height, single-line labels, real API only / green starting from 0 when connected */}
+                    <div className="grid grid-cols-3 gap-1.5 sm:gap-2 mt-3.5 text-center">
                       {[
-                        { label: isAr ? pCard.metric1.ar : pCard.metric1.en, value: metric1Val, tone: undefined as string | undefined },
-                        { label: isAr ? pCard.metric2.ar : pCard.metric2.en, value: metric2Val, tone: pCard.metricColor },
-                        { label: isAr ? pCard.metric3.ar : pCard.metric3.en, value: metric3Val, tone: pCard.postColor },
+                        {
+                          label: isAr ? pCard.metric1.ar : pCard.metric1.en,
+                          value: metric1Val,
+                          tone: isConn ? 'text-emerald-600 dark:text-emerald-400' : (undefined as string | undefined),
+                        },
+                        {
+                          label: isAr ? pCard.metric2.ar : pCard.metric2.en,
+                          value: metric2Val,
+                          tone: isConn ? 'text-emerald-600 dark:text-emerald-400' : pCard.metricColor,
+                        },
+                        {
+                          label: isAr ? pCard.metric3.ar : pCard.metric3.en,
+                          value: metric3Val,
+                          tone: isConn ? 'text-emerald-600 dark:text-emerald-400' : pCard.postColor,
+                        },
                       ].map((m) => (
                         <div
                           key={m.label}
-                          className="u-social-metric-chip p-2.5 sm:p-3 rounded-2xl border"
+                          className="u-social-metric-chip px-1.5 py-2.5 rounded-2xl border flex flex-col items-center justify-center min-h-[62px]"
                           style={{
-                            background: 'color-mix(in srgb, var(--surface) 92%, var(--muted))',
-                            borderColor: 'var(--border)',
+                            background: isConn
+                              ? 'color-mix(in srgb, #10b981 6%, var(--surface))'
+                              : 'color-mix(in srgb, var(--surface) 92%, var(--muted))',
+                            borderColor: isConn
+                              ? 'color-mix(in srgb, #10b981 30%, var(--border))'
+                              : 'var(--border)',
                           }}
                         >
-                          <span className="text-[11px] sm:text-xs font-bold block tracking-wide" style={{ color: 'var(--muted)' }}>
+                          <span className="u-social-metric-label font-bold block" style={{ color: 'var(--muted)' }}>
                             {m.label}
                           </span>
-                          <strong className={`text-base sm:text-lg font-black font-mono block mt-0.5 leading-none ${m.tone || ''}`} style={m.tone ? undefined : { color: 'var(--text)' }}>
+                          <strong className={`text-base sm:text-lg font-black font-mono block mt-1 leading-none ${m.tone || ''}`} style={m.tone ? undefined : { color: 'var(--text)' }}>
                             {m.value}
                           </strong>
                         </div>
                       ))}
                     </div>
 
-                    {/* Quick actions — readable soft pills */}
-                    <div className="grid grid-cols-3 gap-1.5 sm:gap-2 mt-3.5">
+                    {/* Quick actions — proportional grid so Insights / Post / Media never truncate */}
+                    <div className="grid grid-cols-[1.28fr_0.86fr_0.96fr] gap-1.5 mt-3.5">
                       <button
                         type="button"
                         onClick={() => {
+                          if (!isConn) {
+                            showNotConnectedAlert(pCard.platform, 'عرض التحليلات الحية', 'view live insights');
+                            return;
+                          }
                           setSelectedPlatformHub(pCard.platform);
                           setPlatformSubTab('insights');
                           setActiveTab('platform_hub');
                         }}
-                        className="u-social-action-pill py-2.5 px-1.5 sm:px-2 rounded-full text-xs font-black border transition-colors flex items-center justify-center gap-1 cursor-pointer min-h-[40px]"
+                        className="u-social-action-pill py-2 px-1.5 rounded-full font-extrabold border transition-colors flex items-center justify-center gap-1 cursor-pointer min-h-[38px]"
                         style={{
                           background: 'color-mix(in srgb, var(--muted) 10%, var(--surface))',
                           borderColor: 'var(--border)',
                           color: 'var(--text)',
                         }}
                       >
-                        <BarChart3 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
-                        <span className="truncate">{isAr ? 'تحليلات' : 'Insights'}</span>
+                        <BarChart3 className="w-3.5 h-3.5 shrink-0" style={{ color: isConn ? '#10b981' : 'var(--accent)' }} />
+                        <span className="u-social-action-label">{isAr ? 'تحليلات' : 'Insights'}</span>
                       </button>
                       <button
                         type="button"
                         title={!isConn ? (isAr ? 'اربط الحساب أولاً' : 'Connect account first') : undefined}
                         onClick={() => {
                           if (!isConn) {
-                            openConnectForPlatform(pCard.platform);
+                            showNotConnectedAlert(pCard.platform, 'النشر على القناة', 'publish a post');
                             return;
                           }
                           setSelectedPlatformHub(pCard.platform);
@@ -781,11 +871,11 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                           setPlatformSubTab('compose');
                           setActiveTab('platform_hub');
                         }}
-                        className="u-social-action-pill py-2.5 px-1.5 sm:px-2 rounded-full text-xs font-black border transition-all flex items-center justify-center gap-1 cursor-pointer min-h-[40px]"
+                        className="u-social-action-pill py-2 px-1.5 rounded-full font-extrabold border transition-all flex items-center justify-center gap-1 cursor-pointer min-h-[38px]"
                         style={
                           isConn
                             ? {
-                                background: 'var(--portal-cta)',
+                                background: '#059669',
                                 borderColor: 'transparent',
                                 color: '#fff',
                               }
@@ -796,17 +886,21 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                               }
                         }
                       >
-                        <Send className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">{isAr ? 'نشر' : 'Post'}</span>
+                        <Send className="w-3 h-3 shrink-0" />
+                        <span className="u-social-action-label">{isAr ? 'نشر' : 'Post'}</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => {
+                          if (!isConn) {
+                            showNotConnectedAlert(pCard.platform, 'عرض وسائط القناة', 'view channel media');
+                            return;
+                          }
                           setSelectedPlatformHub(pCard.platform);
                           setPlatformSubTab('posts');
                           setActiveTab('platform_hub');
                         }}
-                        className="u-social-action-pill py-2.5 px-1.5 sm:px-2 rounded-full text-xs font-black border transition-colors flex items-center justify-center gap-1 cursor-pointer min-h-[40px]"
+                        className="u-social-action-pill py-2 px-1.5 rounded-full font-extrabold border transition-colors flex items-center justify-center gap-1 cursor-pointer min-h-[38px]"
                         style={{
                           background: 'color-mix(in srgb, var(--muted) 10%, var(--surface))',
                           borderColor: 'var(--border)',
@@ -816,9 +910,9 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                         {pCard.platform === 'tiktok' ? (
                           <Video className="w-3.5 h-3.5 text-pink-500 shrink-0" />
                         ) : (
-                          <ImageIcon className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+                          <ImageIcon className="w-3.5 h-3.5 shrink-0" style={{ color: isConn ? '#10b981' : 'var(--accent)' }} />
                         )}
-                        <span className="truncate">{isAr ? 'وسائط' : 'Media'}</span>
+                        <span className="u-social-action-label">{isAr ? 'وسائط' : 'Media'}</span>
                       </button>
                     </div>
                   </div>
@@ -1530,9 +1624,13 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                             ? isAr
                               ? 'تحقق مباشر من تيك توك'
                               : 'Live TikTok verified'
-                            : isAr
-                              ? 'تحقق مباشر من ميتا'
-                              : 'Live Meta verified'
+                            : acc.platform === 'snapchat'
+                              ? isAr
+                                ? 'تحقق مباشر من سناب شات'
+                                : 'Live Snapchat verified'
+                              : isAr
+                                ? 'تحقق مباشر من ميتا'
+                                : 'Live Meta verified'
                           : isAr
                             ? 'متصل'
                             : 'Connected'
@@ -2298,9 +2396,7 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                         ? post.reach_count >= 1000
                           ? `${(post.reach_count / 1000).toFixed(1)}K`
                           : post.reach_count
-                        : isAr
-                          ? 'بانتظار البيانات'
-                          : 'Waiting'}
+                        : 0}
                     </div>
                   </div>
                 </div>
@@ -2482,6 +2578,22 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                   </div>
                 )}
 
+                {formPlatform === 'snapchat' && (
+                  <div>
+                    <label className="text-xs font-bold block mb-1.5" style={{ color: 'var(--text)' }}>
+                      {isAr ? 'معرّف حساب إعلانات سناب شات' : 'Snapchat Ad Account ID'}
+                    </label>
+                    <input
+                      type="text"
+                      value={pageId}
+                      onChange={(e) => setPageId(e.target.value)}
+                      placeholder="ad-account-uuid…"
+                      className="w-full px-3.5 py-3 rounded-xl border text-sm font-mono focus:outline-none focus:border-[var(--accent)] min-h-[44px]"
+                      style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--text)' }}
+                    />
+                  </div>
+                )}
+
                 <button
                   type="button"
                   disabled={busy}
@@ -2517,6 +2629,72 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                     ? 'بعد الحفظ يختبر الخادم الرمز عبر واجهة المنصة. الفشل يبقي الحالة: غير متصل. لا تُخزَّن رموز وهمية محلياً كـ متصل.'
                     : 'After save the server tests the token against the platform API. Failure keeps status Not Connected. Fake tokens are never stored as Connected locally.'}
                 </p>
+              )}
+            </div>
+          </div>
+        </GlobalModal>
+      )}
+
+      {/* Real API Popup Alert — notifies immediately when a real account is not connected or API verification fails */}
+      {apiAlert && (
+        <GlobalModal
+          isOpen
+          onClose={() => setApiAlert(null)}
+          dir={isAr ? 'rtl' : 'ltr'}
+          aria-label={apiAlert.title}
+          zIndexClassName="z-[90]"
+        >
+          <div
+            className="w-full max-w-md rounded-[1.35rem] border shadow-2xl p-5 sm:p-6 space-y-4"
+            style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-base font-black leading-snug" style={{ color: 'var(--text)' }}>
+                    {apiAlert.title}
+                  </h3>
+                  <p className="text-xs sm:text-sm font-semibold mt-1 leading-relaxed" style={{ color: 'var(--muted)' }}>
+                    {apiAlert.message}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setApiAlert(null)}
+                className="p-1.5 rounded-xl border cursor-pointer shrink-0"
+                style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
+                aria-label={isAr ? 'إغلاق' : 'Close'}
+              >
+                <XCircle className="w-4 h-4" style={{ color: 'var(--muted)' }} />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
+              <button
+                type="button"
+                onClick={() => setApiAlert(null)}
+                className="px-4 py-2.5 rounded-xl text-xs font-bold border cursor-pointer min-h-[40px]"
+                style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--text)' }}
+              >
+                {isAr ? 'إغلاق' : 'Close'}
+              </button>
+              {apiAlert.showConnectCta && apiAlert.platform && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetPlat = apiAlert.platform!;
+                    setApiAlert(null);
+                    openConnectForPlatform(targetPlat);
+                  }}
+                  className="unity-btn-primary px-4 py-2.5 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer hover:brightness-110 min-h-[40px]"
+                >
+                  <Plug className="w-4 h-4" />
+                  <span>{isAr ? 'ربط الحساب الحقيقي الآن' : 'Connect Real Account'}</span>
+                </button>
               )}
             </div>
           </div>

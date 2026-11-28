@@ -2,9 +2,11 @@
 
 **Owner order (28 Nov):** Jo incomplete / baqi hai → **3 parallel chats**. Har chat apna track; yeh file = shared path (Complete / In progress / Next).
 
+**LIFETIME LOCK (Owner Fahad · 28 Nov PM):** Jo bhi is board pe **DONE / DEPLOYED / code DONE** hai (SPC · Inventory C1–C8 · Blog/Theme code · pehle wale dashboard/web fixes) → **kisi AI/agent ne touch nahi** jab tak Owner Fahad explicitly na bole. Rule: `.cursor/rules/owner-fahad-locked-done-surfaces.mdc`. Agay kaam = sirf OPEN / NEXT rows (e.g. SDT-09-08+).
+
 **Coordinator chat:** Triple baqi coordinator  
 **Law:** One `NEXT` step per track. Test gate PASS → mark DONE → promote next. Fail → fix pehle.  
-**Locks:** zero-mock · `store_id` · no-language-mix · do-not-break-working-final · Holst · no deploy outside owned track files.
+**Locks:** zero-mock · `store_id` · no-language-mix · do-not-break-working-final · **owner-fahad-locked-done-surfaces** · Holst · no deploy outside owned track files.
 
 ---
 

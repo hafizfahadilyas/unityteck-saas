@@ -1,3 +1,4 @@
+export { SouqTopBar } from './SouqTopBar';
 export { SouqAnimatedBrandLogos } from './SouqAnimatedBrandLogos';
 export { SouqProductTabsSection } from './SouqProductTabsSection';
 export { SouqDetailedProductsSection } from './SouqDetailedProductsSection';

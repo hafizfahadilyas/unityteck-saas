@@ -69,10 +69,8 @@ export const SouqProductTabsSection: React.FC<SouqProductTabsSectionProps> = ({
         id: 'bestsellers',
         labelAr: 'الأكثر مبيعاً',
         labelEn: 'Best Selling',
-        filter: (arr) => {
-          const marked = arr.filter((p: any) => p.isBestSeller || p.featured);
-          return marked.length > 0 ? marked : [...arr].reverse();
-        },
+        // Zero-mock: only real bestseller/featured flags — never invent from reverse()
+        filter: (arr) => arr.filter((p: any) => p.isBestSeller || p.featured),
       },
       {
         id: 'latest',
@@ -84,12 +82,9 @@ export const SouqProductTabsSection: React.FC<SouqProductTabsSectionProps> = ({
         id: 'offers',
         labelAr: 'عروض خاصة',
         labelEn: 'Special Offers',
-        filter: (arr) => {
-          const discounted = arr.filter(
-            (p) => Number(p.originalPrice || 0) > Number(p.price || 0),
-          );
-          return discounted.length > 0 ? discounted : arr;
-        },
+        // Zero-mock: only real discounts — empty tab OK
+        filter: (arr) =>
+          arr.filter((p) => Number(p.originalPrice || 0) > Number(p.price || 0)),
       },
     ];
 

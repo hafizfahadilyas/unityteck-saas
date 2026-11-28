@@ -51,6 +51,7 @@ import { trackStorefrontEvent } from '../../utils/storefrontAnalytics';
 import { getDefaultStoreTheme } from '../../auth/defaultTheme';
 import { isSouqCommonTenant } from '../souqCommon/isSouqCommonTenant';
 import { buildSouqStorefrontCssVars } from '../souqCommon/souqStorefrontCssVars';
+import { SouqDetailedProductsSection, SouqProductTabsSection } from '../souqCommon/components';
 
 interface MeccaGiftsThemeViewProps {
   initialPage?: string;
@@ -283,8 +284,15 @@ const MeccaGiftsInner: React.FC<MeccaGiftsThemeViewProps> = ({ initialPage, isAd
       case 'promo_countdown_banner':
       case 'special_offer':
         return wrapPublishedBlock(b, <PromoCountdownBanner />);
-      case 'curated_showcase':
       case 'detailed_products':
+        if (isSouq) {
+          return wrapPublishedBlock(
+            b,
+            <SouqDetailedProductsSection settings={s} templateStyle={b.templateStyle} />,
+          );
+        }
+        return wrapPublishedBlock(b, <CuratedShowcase />);
+      case 'curated_showcase':
         return wrapPublishedBlock(b, <CuratedShowcase />);
       case 'product_videos':
       case 'social_reels':
@@ -294,6 +302,16 @@ const MeccaGiftsInner: React.FC<MeccaGiftsThemeViewProps> = ({ initialPage, isAd
           <SocialReelsSection templateStyle={b.templateStyle} placeholderImage={s?.placeholderImage} />,
         );
       case 'product_tabs':
+        if (isSouq) {
+          return wrapPublishedBlock(
+            b,
+            <SouqProductTabsSection
+              products={currentProducts || products}
+              settings={s}
+              templateStyle={b.templateStyle}
+            />,
+          );
+        }
         return wrapPublishedBlock(
           b,
           <ProductSectionSlider

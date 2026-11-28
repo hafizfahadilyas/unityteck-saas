@@ -19,7 +19,7 @@ Build order: **`store-souq-default`** on central → then every new merchant inh
 | 6 | SDT-06 | **DONE** | Page Builder Souq variants wired (`getTemplatesForSection(..., 'souq')`) |
 | 7 | SDT-07 | **DONE** | Isolation smoke PASSED · provision asserts · flora builder fallback fixed |
 | 8 | SDT-08 | **DONE** | Full PDF home pack live on `souq-default.mieraf-ksa.com`: 21 blocks · placeholders (all 7 SVGs 200) · products clean · Customize/Page Builder chunks live · A-Z smoke CLEAR (2026-11-28). Central UI delta 258 files + API hotfiles. |
-| 9 | SDT-09 | **IN PROGRESS** | PDF pixel parity — see `docs/42`. **09-01…07 DEPLOYED** central delta (262 files, Mecca `B99mAGI1`). Next: **09-08** curated/detailed. |
+| 9 | SDT-09 | **IN PROGRESS** | PDF pixel parity — see `docs/42`. **09-01…07 DEPLOYED · OWNER LOCK**. **09-08 CODE DONE** (wire Detailed/Tabs). Next open: **09-09** videos/reels (after Owner deploy 09-08). |
 
 ---
 

@@ -130,10 +130,9 @@ final class SnapchatPublisher
         }
 
         if ($adAccountId === '') {
-            // If ad_account_id is not specified, create creative placeholder or return status
             return [
-                'ok' => true,
-                'external_id' => 'snap_' . bin2hex(random_bytes(8)),
+                'ok' => false,
+                'error' => 'Snapchat Ad Account ID is required for live Snapchat API publishing.',
             ];
         }
 
@@ -157,9 +156,15 @@ final class SnapchatPublisher
             if ($createRes->successful()) {
                 $body = $createRes->json();
                 $creativeId = (string) ($body['creatives'][0]['creative']['id'] ?? '');
+                if ($creativeId === '') {
+                    return [
+                        'ok' => false,
+                        'error' => 'Snapchat API did not return a creative ID.',
+                    ];
+                }
                 return [
                     'ok' => true,
-                    'external_id' => $creativeId ?: 'snap_' . uniqid(),
+                    'external_id' => $creativeId,
                 ];
             }
 

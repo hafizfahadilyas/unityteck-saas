@@ -129,9 +129,13 @@ class SocialController extends Controller
             if ($result['ok']) {
                 $account->is_connected = true;
                 $account->account_name = $result['name'] ?? $account->account_name;
+                $account->followers_count = isset($result['followers_count'])
+                    ? (string) $result['followers_count']
+                    : ($account->followers_count ?? '0');
                 $account->last_error = null;
             } else {
                 $account->is_connected = false;
+                $account->followers_count = '0';
                 $account->last_error = $result['error'] ?? 'Connection test failed.';
             }
             $account->save();
@@ -171,9 +175,13 @@ class SocialController extends Controller
         if ($result['ok']) {
             $account->is_connected = true;
             $account->account_name = $result['name'] ?? $account->account_name;
+            $account->followers_count = isset($result['followers_count'])
+                ? (string) $result['followers_count']
+                : ($account->followers_count ?? '0');
             $account->last_error = null;
         } else {
             $account->is_connected = false;
+            $account->followers_count = '0';
             $account->last_error = $result['error'] ?? 'Connection test failed.';
         }
         $account->save();

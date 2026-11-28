@@ -3,6 +3,7 @@ import {
   Check,
   ExternalLink,
   Globe,
+  Megaphone,
   Moon,
   Palette,
   RotateCcw,
@@ -29,6 +30,11 @@ import {
 } from '../../../data/storeGoogleFontsCatalog';
 import { updateThemeSettingsApi } from '../../../api/tenantApi';
 import { apiFetch, isApiEnabled } from '../../../api/client';
+import {
+  normalizeSouqTopBarSettings,
+  type SouqTopBarSettings,
+} from '../../../themes/souqCommon/topBarConfig';
+import { SouqTopBarSettingsForm } from './SouqTopBarSettingsForm';
 
 const FOUNDATION_THEME_ID = 'theme-souq-global-foundation';
 
@@ -47,6 +53,7 @@ interface GlobalColorFontsDraft {
   footerTextColor: string;
   enableDarkModeSwitch: boolean;
   forceDarkMode: boolean;
+  arabicNumerals: boolean;
   fontFamilyAr: string;
   fontFamilyEn: string;
   headingWeight: string;
@@ -71,6 +78,7 @@ const DEFAULT_DRAFT: GlobalColorFontsDraft = {
   footerTextColor: '#334155',
   enableDarkModeSwitch: true,
   forceDarkMode: false,
+  arabicNumerals: false,
   fontFamilyAr: 'Tajawal',
   fontFamilyEn: 'Inter',
   headingWeight: '800',
@@ -169,6 +177,7 @@ function extractDraftFromSettings(raw: Record<string, any>): GlobalColorFontsDra
       colors.enableDarkModeSwitch ?? colors.enableModeSwitch ?? DEFAULT_DRAFT.enableDarkModeSwitch,
     ),
     forceDarkMode: Boolean(colors.forceDarkMode ?? colors.forceDark ?? DEFAULT_DRAFT.forceDarkMode),
+    arabicNumerals: Boolean(general.arabicNumerals ?? DEFAULT_DRAFT.arabicNumerals),
     fontFamilyAr: String(
       branding.fontFamilyAr || general.fontFamily || branding.fontFamily || code.customFontFamily || DEFAULT_DRAFT.fontFamilyAr,
     ),
@@ -193,17 +202,50 @@ export const SouqGlobalColorFontsPanel: React.FC<{
   const isAr = locale === 'ar';
   const storeId = activeStore?.id || 'store-souq-default';
 
+  const [activeStudioTab, setActiveStudioTab] = useState<'topbar' | 'foundation'>('topbar');
+
   const [draft, setDraft] = useState<GlobalColorFontsDraft>(() => {
     const full = readAllThemeSettings(storeId, activeStore || { name: '' }) as Record<string, any>;
     return extractDraftFromSettings(full);
   });
+
+  const [topBarDraft, setTopBarDraft] = useState<SouqTopBarSettings>(() => {
+    const full = readAllThemeSettings(storeId, activeStore || { name: '' }) as Record<string, any>;
+    return normalizeSouqTopBarSettings(full);
+  });
+
   const [saving, setSaving] = useState(false);
   const [savedOk, setSavedOk] = useState(false);
   const [previewDark, setPreviewDark] = useState(false);
 
+  // Hydrate from server theme settings on open so admin always reflects live MySQL state
   useEffect(() => {
     const full = readAllThemeSettings(storeId, activeStore || { name: '' }) as Record<string, any>;
     setDraft(extractDraftFromSettings(full));
+    setTopBarDraft(normalizeSouqTopBarSettings(full));
+
+    if (!isApiEnabled()) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await apiFetch<{
+          data?: { settings?: Record<string, any> };
+        }>(`/stores/${encodeURIComponent(storeId)}/theme-settings`, { storeId });
+        if (cancelled || !res?.data?.settings) return;
+        const remote = res.data.settings;
+        if (remote.branding || remote.colors || remote.general) {
+          setDraft(extractDraftFromSettings(remote));
+        }
+        if (remote.topBar) {
+          setTopBarDraft(normalizeSouqTopBarSettings(remote));
+        }
+      } catch {
+        /* local fallback stays active */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [storeId]);
 
   useEffect(() => {
@@ -228,8 +270,7 @@ export const SouqGlobalColorFontsPanel: React.FC<{
     );
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const persistAllSettings = async () => {
     setSaving(true);
     try {
       const full = readAllThemeSettings(storeId, activeStore || { name: '' }) as Record<string, any>;
@@ -248,6 +289,7 @@ export const SouqGlobalColorFontsPanel: React.FC<{
       };
       const nextGeneral = {
         ...(full.general || {}),
+        arabicNumerals: draft.arabicNumerals,
         fontFamily: draft.fontFamilyAr,
         fontFamilyEn: draft.fontFamilyEn,
         customFontUrl: draft.customFontUrl || undefined,
@@ -287,11 +329,20 @@ export const SouqGlobalColorFontsPanel: React.FC<{
         customFontUrl: draft.customFontUrl,
         customFontWeight: draft.bodyWeight,
       });
+      const nextHeader = {
+        ...(full.header || {}),
+        hideTopBar: !topBarDraft.enabled,
+        darkTopBar: topBarDraft.darkTopBar,
+        hideImportantLinks: topBarDraft.hideImportantLinks,
+        hideSocial: topBarDraft.hideSocialLinks,
+      };
 
       full.branding = nextBranding;
       full.general = nextGeneral;
       full.colors = nextColors;
       full.customCode = nextCustomCode;
+      full.header = nextHeader;
+      (full as any).topBar = topBarDraft;
 
       writeAllThemeSettings(storeId, full as any);
       applyStoreCustomCodeLive(storeId, nextCustomCode);
@@ -299,12 +350,14 @@ export const SouqGlobalColorFontsPanel: React.FC<{
       if (isApiEnabled()) {
         await updateThemeSettingsApi(storeId, {
           theme_id: FOUNDATION_THEME_ID,
-          homepage_style: 'Global Foundation',
+          homepage_style: 'Phase 1 — Top Bar Showcase',
           settings: {
             branding: nextBranding,
             general: nextGeneral,
             colors: nextColors,
             customCode: nextCustomCode,
+            header: nextHeader,
+            topBar: topBarDraft,
           },
           publish: true,
         });
@@ -353,8 +406,8 @@ export const SouqGlobalColorFontsPanel: React.FC<{
       window.setTimeout(() => setSavedOk(false), 2500);
       toast(
         isAr
-          ? 'تم حفظ ونشر الألوان والخطوط الشاملة للمتجر بنجاح'
-          : 'Global colors and fonts saved and published for this store',
+          ? 'تم حفظ ونشر إعدادات المتجر والشريط العلوي بنجاح'
+          : 'Top Bar and store theme settings saved and published',
         'success',
       );
     } catch {
@@ -367,6 +420,11 @@ export const SouqGlobalColorFontsPanel: React.FC<{
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await persistAllSettings();
   };
 
   const previewFont = isAr ? draft.fontFamilyAr : draft.fontFamilyEn;
@@ -423,7 +481,9 @@ export const SouqGlobalColorFontsPanel: React.FC<{
               <Palette className="w-4 h-4" />
             </span>
             <h1 className="text-lg sm:text-xl font-black tracking-tight">
-              {isAr ? 'الألوان والخطوط الشاملة للمتجر' : 'Global Colors & Fonts Studio'}
+              {isAr
+                ? 'استوديو الثيم الافتراضي — المرحلة ١: الشريط العلوي'
+                : 'Default Theme Studio — Phase 1: Top Bar'}
             </h1>
             <span
               className="px-2.5 py-0.5 rounded-full text-[11px] font-bold border inline-flex items-center gap-1"
@@ -439,8 +499,8 @@ export const SouqGlobalColorFontsPanel: React.FC<{
           </div>
           <p className="text-xs" style={{ color: 'var(--muted)' }}>
             {isAr
-              ? 'تحكم موحد في لوحة الألوان الشاملة وخطوط المتجر العربية والإنجليزية مع معاينة حية وحفظ مباشر.'
-              : 'Unified control over store-wide brand colors and Arabic/English typography with live preview and direct database sync.'}
+              ? 'تطوير تدريجي قسمًا بقسم: المرحلة ١ (الشريط العلوي فقط) إلى جانب الألوان والخطوط الشاملة.'
+              : 'Step-by-step section workflow: Phase 1 (Top Bar only) alongside Global Colors & Fonts.'}
           </p>
         </div>
 
@@ -468,16 +528,6 @@ export const SouqGlobalColorFontsPanel: React.FC<{
           </a>
 
           <button
-            type="button"
-            onClick={handleResetDefaults}
-            className="px-3.5 py-2.5 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 cursor-pointer transition-opacity hover:opacity-90"
-            style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>{isAr ? 'افتراضي' : 'Reset'}</span>
-          </button>
-
-          <button
             type="submit"
             disabled={saving}
             className="unity-btn-primary px-5 py-2.5 rounded-xl text-xs font-bold text-white inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
@@ -500,340 +550,380 @@ export const SouqGlobalColorFontsPanel: React.FC<{
         </div>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-        {/* Left: Global Colors */}
-        <div
-          className="xl:col-span-7 rounded-2xl border p-5 space-y-5"
-          style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+      {/* Studio Section Switcher */}
+      <div
+        className="rounded-2xl border p-1.5 inline-flex flex-wrap items-center gap-1.5"
+        style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+      >
+        <button
+          type="button"
+          onClick={() => setActiveStudioTab('topbar')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-2 cursor-pointer transition-all ${
+            activeStudioTab === 'topbar' ? 'bg-emerald-600 text-white shadow-xs' : ''
+          }`}
         >
-          <div className="flex items-center justify-between gap-2 border-b pb-3" style={{ borderColor: 'var(--border)' }}>
-            <div className="flex items-center gap-2">
-              <Palette className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-              <h2 className="text-sm font-black">
-                {isAr ? 'لوحة الألوان الشاملة' : 'Global Brand & Surface Colors'}
-              </h2>
-            </div>
-          </div>
+          <Megaphone className="w-4 h-4" />
+          <span>{isAr ? 'المرحلة ١: الشريط العلوي' : 'Phase 1: Top Bar'}</span>
+        </button>
 
-          {/* Quick Presets */}
-          <div className="space-y-2">
-            <span className="text-[11px] font-bold block" style={{ color: 'var(--muted)' }}>
-              {isAr ? 'قوالب ألوان جاهزة:' : 'Quick Color Presets:'}
-            </span>
-            <div className="flex flex-wrap gap-2">
-              {COLOR_PRESETS.map((preset) => {
-                const active =
-                  draft.primaryColor.toLowerCase() === preset.primaryColor.toLowerCase();
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        primaryColor: preset.primaryColor,
-                        secondaryColor: preset.secondaryColor,
-                        accentColor: preset.accentColor,
-                      }))
-                    }
-                    className="px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-2 cursor-pointer transition-all"
-                    style={{
-                      borderColor: active ? preset.primaryColor : 'var(--border)',
-                      background: 'var(--hover-bg)',
-                    }}
-                  >
-                    <span
-                      className="w-3.5 h-3.5 rounded-full shrink-0"
-                      style={{ backgroundColor: preset.primaryColor }}
-                    />
-                    <span>{isAr ? preset.nameAr : preset.nameEn}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+        <button
+          type="button"
+          onClick={() => setActiveStudioTab('foundation')}
+          className={`px-4 py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-2 cursor-pointer transition-all ${
+            activeStudioTab === 'foundation' ? 'bg-emerald-600 text-white shadow-xs' : ''
+          }`}
+        >
+          <Palette className="w-4 h-4" />
+          <span>{isAr ? 'الألوان والخطوط الشاملة' : 'Global Colors & Fonts'}</span>
+        </button>
+      </div>
 
-          {/* Color Pickers Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {colorFields.map((f) => (
-              <div
-                key={f.key}
-                className="flex items-center justify-between gap-2 p-2.5 rounded-xl border"
-                style={{ borderColor: 'var(--border)', background: 'var(--hover-bg)' }}
+      {activeStudioTab === 'topbar' ? (
+        <SouqTopBarSettingsForm
+          storeId={storeId}
+          value={topBarDraft}
+          onChange={setTopBarDraft}
+          onSave={persistAllSettings}
+          saving={saving}
+          savedOk={savedOk}
+        />
+      ) : (
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+          {/* Left: Global Colors */}
+          <div
+            className="xl:col-span-7 rounded-2xl border p-5 space-y-5"
+            style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+          >
+            <div className="flex items-center justify-between gap-2 border-b pb-3" style={{ borderColor: 'var(--border)' }}>
+              <div className="flex items-center gap-2">
+                <Palette className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                <h2 className="text-sm font-black">
+                  {isAr ? 'لوحة الألوان الشاملة' : 'Global Brand & Surface Colors'}
+                </h2>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleResetDefaults}
+                className="px-3 py-1.5 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 cursor-pointer transition-opacity hover:opacity-90"
+                style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
               >
-                <span className="text-xs font-bold truncate">
-                  {isAr ? f.labelAr : f.labelEn}
-                </span>
-                <div className="flex items-center gap-2 shrink-0">
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{isAr ? 'افتراضي' : 'Reset'}</span>
+              </button>
+            </div>
+
+            {/* Quick Presets */}
+            <div className="space-y-2">
+              <span className="text-[11px] font-bold block" style={{ color: 'var(--muted)' }}>
+                {isAr ? 'قوالب ألوان جاهزة:' : 'Quick Color Presets:'}
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {COLOR_PRESETS.map((preset) => {
+                  const active =
+                    draft.primaryColor.toLowerCase() === preset.primaryColor.toLowerCase();
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          primaryColor: preset.primaryColor,
+                          secondaryColor: preset.secondaryColor,
+                          accentColor: preset.accentColor,
+                        }))
+                      }
+                      className="px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-2 cursor-pointer transition-all"
+                      style={{
+                        borderColor: active ? preset.primaryColor : 'var(--border)',
+                        background: 'var(--hover-bg)',
+                      }}
+                    >
+                      <span
+                        className="w-3.5 h-3.5 rounded-full shrink-0"
+                        style={{ backgroundColor: preset.primaryColor }}
+                      />
+                      <span>{isAr ? preset.nameAr : preset.nameEn}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Color Pickers Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {colorFields.map((f) => (
+                <div
+                  key={f.key}
+                  className="flex items-center justify-between gap-2 p-2.5 rounded-xl border"
+                  style={{ borderColor: 'var(--border)', background: 'var(--hover-bg)' }}
+                >
+                  <span className="text-xs font-bold truncate">
+                    {isAr ? f.labelAr : f.labelEn}
+                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={draft[f.key]}
+                      onChange={(e) => setField(f.key, e.target.value)}
+                      className="w-20 px-2 py-1 text-xs font-mono rounded-lg border text-center outline-none"
+                      style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+                    />
+                    <input
+                      type="color"
+                      value={/^#[0-9a-fA-F]{6}$/.test(draft[f.key]) ? draft[f.key] : '#0f766e'}
+                      onChange={(e) => setField(f.key, e.target.value)}
+                      className="w-8 h-8 rounded-lg cursor-pointer border p-0.5"
+                      style={{ borderColor: 'var(--border)' }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Dark Mode & Arabic Numerals Toggles */}
+            <div
+              className="rounded-xl border p-3.5 grid grid-cols-1 sm:grid-cols-3 gap-4"
+              style={{ borderColor: 'var(--border)', background: 'var(--hover-bg)' }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-bold block">
+                    {isAr ? 'زر الوضع الداكن والفاتح' : 'Light / Dark Switch'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setField('enableDarkModeSwitch', !draft.enableDarkModeSwitch)}
+                  className={`w-11 h-6 flex items-center rounded-full p-1 cursor-pointer transition-colors ${
+                    draft.enableDarkModeSwitch ? 'bg-emerald-600 justify-end' : 'bg-slate-300 justify-start'
+                  }`}
+                >
+                  <span className="bg-white w-4 h-4 rounded-full shadow-xs" />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-bold block">
+                    {isAr ? 'الوضع الداكن افتراضياً' : 'Force Dark Default'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setField('forceDarkMode', !draft.forceDarkMode)}
+                  className={`w-11 h-6 flex items-center rounded-full p-1 cursor-pointer transition-colors ${
+                    draft.forceDarkMode ? 'bg-emerald-600 justify-end' : 'bg-slate-300 justify-start'
+                  }`}
+                >
+                  <span className="bg-white w-4 h-4 rounded-full shadow-xs" />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-bold block">
+                    {isAr ? 'الأرقام العربية (٠-٩)' : 'Arabic Numerals'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setField('arabicNumerals', !draft.arabicNumerals)}
+                  className={`w-11 h-6 flex items-center rounded-full p-1 cursor-pointer transition-colors ${
+                    draft.arabicNumerals ? 'bg-emerald-600 justify-end' : 'bg-slate-300 justify-start'
+                  }`}
+                >
+                  <span className="bg-white w-4 h-4 rounded-full shadow-xs" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Right: Global Fonts & Live Preview */}
+          <div className="xl:col-span-5 space-y-6">
+            <div
+              className="rounded-2xl border p-5 space-y-4"
+              style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+            >
+              <div className="flex items-center gap-2 border-b pb-3" style={{ borderColor: 'var(--border)' }}>
+                <Type className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                <h2 className="text-sm font-black">
+                  {isAr ? 'نظام الخطوط الشاملة' : 'Global Typography & Fonts'}
+                </h2>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold block">
+                  {isAr ? 'الخط العربي الشامل للمتجر' : 'Global Arabic Font Family'}
+                </label>
+                <select
+                  value={draft.fontFamilyAr}
+                  onChange={(e) => setField('fontFamilyAr', e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border text-xs font-bold outline-none cursor-pointer"
+                  style={{ background: 'var(--input-bg, var(--surface))', borderColor: 'var(--border)' }}
+                >
+                  {STORE_ARABIC_FONTS.map((f) => (
+                    <option key={f.name} value={f.name}>
+                      {isAr ? f.labelAr : f.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold block">
+                  {isAr ? 'الخط الإنجليزي الشامل للمتجر' : 'Global English Font Family'}
+                </label>
+                <select
+                  value={draft.fontFamilyEn}
+                  onChange={(e) => setField('fontFamilyEn', e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border text-xs font-bold outline-none cursor-pointer"
+                  style={{ background: 'var(--input-bg, var(--surface))', borderColor: 'var(--border)' }}
+                >
+                  {STORE_ENGLISH_FONTS.map((f) => (
+                    <option key={f.name} value={f.name}>
+                      {isAr ? f.labelAr : f.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold block">
+                    {isAr ? 'سُمك العناوين' : 'Heading Weight'}
+                  </label>
+                  <select
+                    value={draft.headingWeight}
+                    onChange={(e) => setField('headingWeight', e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border text-xs font-bold outline-none cursor-pointer"
+                    style={{ background: 'var(--input-bg, var(--surface))', borderColor: 'var(--border)' }}
+                  >
+                    {WEIGHT_CHOICES.map((w) => (
+                      <option key={w.value} value={w.value}>
+                        {isAr ? w.labelAr : w.labelEn}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold block">
+                    {isAr ? 'سُمك النصوص' : 'Body Weight'}
+                  </label>
+                  <select
+                    value={draft.bodyWeight}
+                    onChange={(e) => setField('bodyWeight', e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border text-xs font-bold outline-none cursor-pointer"
+                    style={{ background: 'var(--input-bg, var(--surface))', borderColor: 'var(--border)' }}
+                  >
+                    {WEIGHT_CHOICES.map((w) => (
+                      <option key={w.value} value={w.value}>
+                        {isAr ? w.labelAr : w.labelEn}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold block">
+                    {isAr ? `حجم الخط الأساسي (${draft.baseFontSize})` : `Base Size (${draft.baseFontSize}px)`}
+                  </label>
                   <input
-                    type="text"
-                    dir="ltr"
-                    value={draft[f.key]}
-                    onChange={(e) => setField(f.key, e.target.value)}
-                    className="w-20 px-2 py-1 text-xs font-mono rounded-lg border text-center outline-none"
-                    style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+                    type="range"
+                    min={14}
+                    max={20}
+                    step={1}
+                    value={draft.baseFontSize}
+                    onChange={(e) => setField('baseFontSize', Number(e.target.value))}
+                    className="w-full accent-emerald-600 cursor-pointer"
                   />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold block">
+                    {isAr ? `ارتفاع السطر (${draft.lineHeight})` : `Line Height (${draft.lineHeight})`}
+                  </label>
                   <input
-                    type="color"
-                    value={/^#[0-9a-fA-F]{6}$/.test(draft[f.key]) ? draft[f.key] : '#0f766e'}
-                    onChange={(e) => setField(f.key, e.target.value)}
-                    className="w-8 h-8 rounded-lg cursor-pointer border p-0.5"
-                    style={{ borderColor: 'var(--border)' }}
+                    type="range"
+                    min={1.3}
+                    max={2.0}
+                    step={0.1}
+                    value={draft.lineHeight}
+                    onChange={(e) => setField('lineHeight', Number(e.target.value))}
+                    className="w-full accent-emerald-600 cursor-pointer"
                   />
                 </div>
               </div>
-            ))}
-          </div>
-
-          {/* Dark Mode Toggles */}
-          <div
-            className="rounded-xl border p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-4"
-            style={{ borderColor: 'var(--border)', background: 'var(--hover-bg)' }}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <span className="text-xs font-bold block">
-                  {isAr ? 'تفعيل زر الوضع الداكن والفاتح' : 'Enable Light / Dark Switch'}
-                </span>
-                <span className="text-[11px]" style={{ color: 'var(--muted)' }}>
-                  {isAr ? 'إظهار زر التبديل في ترويسة المتجر' : 'Allow visitors to toggle mode'}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setField('enableDarkModeSwitch', !draft.enableDarkModeSwitch)}
-                className={`w-11 h-6 flex items-center rounded-full p-1 cursor-pointer transition-colors ${
-                  draft.enableDarkModeSwitch ? 'bg-emerald-600 justify-end' : 'bg-slate-300 justify-start'
-                }`}
-              >
-                <span className="bg-white w-4 h-4 rounded-full shadow-xs" />
-              </button>
-            </div>
-
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <span className="text-xs font-bold block">
-                  {isAr ? 'تثبيت الوضع الداكن افتراضياً' : 'Force Dark Mode Default'}
-                </span>
-                <span className="text-[11px]" style={{ color: 'var(--muted)' }}>
-                  {isAr ? 'فتح المتجر بالمظهر الداكن دائماً' : 'Always render storefront in dark palette'}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setField('forceDarkMode', !draft.forceDarkMode)}
-                className={`w-11 h-6 flex items-center rounded-full p-1 cursor-pointer transition-colors ${
-                  draft.forceDarkMode ? 'bg-emerald-600 justify-end' : 'bg-slate-300 justify-start'
-                }`}
-              >
-                <span className="bg-white w-4 h-4 rounded-full shadow-xs" />
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Right: Global Fonts & Live Preview */}
-        <div className="xl:col-span-5 space-y-6">
-          <div
-            className="rounded-2xl border p-5 space-y-4"
-            style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
-          >
-            <div className="flex items-center gap-2 border-b pb-3" style={{ borderColor: 'var(--border)' }}>
-              <Type className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-              <h2 className="text-sm font-black">
-                {isAr ? 'نظام الخطوط الشاملة' : 'Global Typography & Fonts'}
-              </h2>
-            </div>
-
-            {/* Arabic Global Font */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold block">
-                {isAr ? 'الخط العربي الشامل للمتجر' : 'Global Arabic Font Family'}
-              </label>
-              <select
-                value={draft.fontFamilyAr}
-                onChange={(e) => setField('fontFamilyAr', e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border text-xs font-bold outline-none cursor-pointer"
-                style={{ background: 'var(--input-bg, var(--surface))', borderColor: 'var(--border)' }}
-              >
-                {STORE_ARABIC_FONTS.map((f) => (
-                  <option key={f.name} value={f.name}>
-                    {isAr ? f.labelAr : f.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* English Global Font */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold block">
-                {isAr ? 'الخط الإنجليزي الشامل للمتجر' : 'Global English Font Family'}
-              </label>
-              <select
-                value={draft.fontFamilyEn}
-                onChange={(e) => setField('fontFamilyEn', e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border text-xs font-bold outline-none cursor-pointer"
-                style={{ background: 'var(--input-bg, var(--surface))', borderColor: 'var(--border)' }}
-              >
-                {STORE_ENGLISH_FONTS.map((f) => (
-                  <option key={f.name} value={f.name}>
-                    {isAr ? f.labelAr : f.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Weights */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold block">
-                  {isAr ? 'سُمك العناوين' : 'Heading Weight'}
-                </label>
-                <select
-                  value={draft.headingWeight}
-                  onChange={(e) => setField('headingWeight', e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border text-xs font-bold outline-none cursor-pointer"
-                  style={{ background: 'var(--input-bg, var(--surface))', borderColor: 'var(--border)' }}
-                >
-                  {WEIGHT_CHOICES.map((w) => (
-                    <option key={w.value} value={w.value}>
-                      {isAr ? w.labelAr : w.labelEn}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold block">
-                  {isAr ? 'سُمك النصوص' : 'Body Weight'}
-                </label>
-                <select
-                  value={draft.bodyWeight}
-                  onChange={(e) => setField('bodyWeight', e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border text-xs font-bold outline-none cursor-pointer"
-                  style={{ background: 'var(--input-bg, var(--surface))', borderColor: 'var(--border)' }}
-                >
-                  {WEIGHT_CHOICES.map((w) => (
-                    <option key={w.value} value={w.value}>
-                      {isAr ? w.labelAr : w.labelEn}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {/* Base Size & Line Height */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold block">
-                  {isAr ? `حجم الخط الأساسي (${draft.baseFontSize})` : `Base Size (${draft.baseFontSize}px)`}
-                </label>
-                <input
-                  type="range"
-                  min={14}
-                  max={20}
-                  step={1}
-                  value={draft.baseFontSize}
-                  onChange={(e) => setField('baseFontSize', Number(e.target.value))}
-                  className="w-full accent-emerald-600 cursor-pointer"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold block">
-                  {isAr ? `ارتفاع السطر (${draft.lineHeight})` : `Line Height (${draft.lineHeight})`}
-                </label>
-                <input
-                  type="range"
-                  min={1.3}
-                  max={2.0}
-                  step={0.1}
-                  value={draft.lineHeight}
-                  onChange={(e) => setField('lineHeight', Number(e.target.value))}
-                  className="w-full accent-emerald-600 cursor-pointer"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Live Interactive Preview Box */}
-          <div
-            className="rounded-2xl border p-5 space-y-4 transition-colors"
-            style={{
-              backgroundColor: effectivePreviewDark ? '#0f172a' : draft.primaryBgColor,
-              color: effectivePreviewDark ? '#f8fafc' : draft.mainTextColor,
-              borderColor: 'var(--border)',
-              fontFamily: `'${previewFont}', system-ui, sans-serif`,
-              fontSize: `${draft.baseFontSize}px`,
-              lineHeight: draft.lineHeight,
-            }}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span
-                className="px-2.5 py-1 rounded-full text-[11px] font-bold text-white"
-                style={{ backgroundColor: draft.primaryColor }}
-              >
-                {isAr ? 'معاينة حية فورية' : 'Live Instant Preview'}
-              </span>
-
-              <button
-                type="button"
-                onClick={() => setPreviewDark((v) => !v)}
-                className="p-2 rounded-lg border cursor-pointer"
-                style={{
-                  borderColor: effectivePreviewDark ? '#334155' : '#cbd5e1',
-                  backgroundColor: effectivePreviewDark ? '#1e293b' : draft.productCardBgColor,
-                }}
-                title={isAr ? 'تجربة الوضع الداكن والفاتح' : 'Preview dark and light mode'}
-              >
-                {effectivePreviewDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-              </button>
             </div>
 
             <div
-              className="rounded-xl border p-4 space-y-2.5"
+              className="rounded-2xl border p-5 space-y-4 transition-colors"
               style={{
-                backgroundColor: effectivePreviewDark ? '#1e293b' : draft.productCardBgColor,
-                borderColor: effectivePreviewDark ? '#334155' : '#e2e8f0',
+                backgroundColor: effectivePreviewDark ? '#0f172a' : draft.primaryBgColor,
+                color: effectivePreviewDark ? '#f8fafc' : draft.mainTextColor,
+                borderColor: 'var(--border)',
+                fontFamily: `'${previewFont}', system-ui, sans-serif`,
+                fontSize: `${draft.baseFontSize}px`,
+                lineHeight: draft.lineHeight,
               }}
             >
-              <h3
-                className="text-lg"
-                style={{ fontWeight: Number(draft.headingWeight) || 800 }}
-              >
-                {isAr
-                  ? 'معاينة عنوان المتجر بالخط واللون المختار'
-                  : 'Store Heading Preview in Active Global Font'}
-              </h3>
-              <p
-                className="text-xs"
-                style={{
-                  color: effectivePreviewDark ? '#94a3b8' : draft.secondaryTextColor,
-                  fontWeight: Number(draft.bodyWeight) || 400,
-                }}
-              >
-                {isAr
-                  ? 'يتم تطبيق هذه الألوان والخطوط تلقائياً على كامل واجهة هذا المتجر فور الضغط على حفظ ونشر.'
-                  : 'These colors and typography rules apply across this entire storefront immediately upon saving.'}
-              </p>
-              <div className="pt-1 flex flex-wrap gap-2">
+              <div className="flex items-center justify-between gap-2">
                 <span
-                  className="px-3.5 py-1.5 rounded-lg text-xs font-bold text-white"
+                  className="px-2.5 py-1 rounded-full text-[11px] font-bold text-white"
                   style={{ backgroundColor: draft.primaryColor }}
                 >
-                  {isAr ? 'زر الهوية الأساسي' : 'Primary CTA'}
+                  {isAr ? 'معاينة حية فورية' : 'Live Instant Preview'}
                 </span>
-                <span
-                  className="px-3.5 py-1.5 rounded-lg text-xs font-bold text-white"
-                  style={{ backgroundColor: draft.accentColor }}
+
+                <button
+                  type="button"
+                  onClick={() => setPreviewDark((v) => !v)}
+                  className="p-2 rounded-lg border cursor-pointer"
+                  style={{
+                    borderColor: effectivePreviewDark ? '#334155' : '#cbd5e1',
+                    backgroundColor: effectivePreviewDark ? '#1e293b' : draft.productCardBgColor,
+                  }}
                 >
-                  {isAr ? 'لون التمييز' : 'Accent Tag'}
-                </span>
+                  {effectivePreviewDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+
+              <div
+                className="rounded-xl border p-4 space-y-2.5"
+                style={{
+                  backgroundColor: effectivePreviewDark ? '#1e293b' : draft.productCardBgColor,
+                  borderColor: effectivePreviewDark ? '#334155' : '#e2e8f0',
+                }}
+              >
+                <h3
+                  className="text-lg"
+                  style={{ fontWeight: Number(draft.headingWeight) || 800 }}
+                >
+                  {isAr
+                    ? 'معاينة عنوان المتجر بالخط واللون المختار'
+                    : 'Store Heading Preview in Active Global Font'}
+                </h3>
+                <p
+                  className="text-xs"
+                  style={{
+                    color: effectivePreviewDark ? '#94a3b8' : draft.secondaryTextColor,
+                    fontWeight: Number(draft.bodyWeight) || 400,
+                  }}
+                >
+                  {isAr
+                    ? 'يتم تطبيق هذه الألوان والخطوط تلقائياً على كامل واجهة هذا المتجر فور الضغط على حفظ ونشر.'
+                    : 'These colors and typography rules apply across this entire storefront immediately upon saving.'}
+                </p>
               </div>
             </div>
           </div>
         </div>
-      </div>
+      )}
     </form>
   );
 };

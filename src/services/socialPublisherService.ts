@@ -59,11 +59,6 @@ export type SocialPostRow = {
   reach_count?: number;
 };
 
-// Isolated storage keys per store (v5: TikTok and Snapchat live API enabled)
-const STORAGE_VER = 'v5';
-const getAccountsStorageKey = (storeId: string) => `unityteck_social_accounts_${STORAGE_VER}_${storeId}`;
-const getPostsStorageKey = (storeId: string) => `unityteck_social_posts_${STORAGE_VER}_${storeId}`;
-
 function accountShell(
   platform: SocialPlatform,
   live: boolean,
@@ -98,19 +93,26 @@ export function sanitizeSocialAccounts(list: SocialAccountPublic[]): SocialAccou
       platform,
       supported: true,
       status: row.is_connected ? 'connected' : 'not_connected',
-      followers_count: row.is_connected ? (row.followers_count != null && String(row.followers_count).trim() !== '' ? String(row.followers_count) : '0') : '0',
+      followers_count: row.is_connected
+        ? row.followers_count != null && String(row.followers_count).trim() !== ''
+          ? String(row.followers_count)
+          : '0'
+        : '0',
     };
   });
 }
 
-/** Default clean state for any store: Meta live slots + Coming Soon for the rest */
+/** Default clean state for any store: strictly Not Connected and 0 until live API confirms */
 export function getInitialAccountsForStore(): SocialAccountPublic[] {
   return sanitizeSocialAccounts([]);
 }
 
+// Legacy localStorage keys cleanup only — never serve fake or cached connected state
 function cleanupLegacyMockKeys(storeId: string) {
   try {
     const legacyKeys = [
+      `unityteck_social_accounts_v5_${storeId}`,
+      `unityteck_social_posts_v5_${storeId}`,
       `unityteck_social_accounts_v3_${storeId}`,
       `unityteck_social_accounts_v2_${storeId}`,
       `unityteck_social_accounts_v1_${storeId}`,
@@ -124,67 +126,13 @@ function cleanupLegacyMockKeys(storeId: string) {
   }
 }
 
-function loadLocalAccounts(storeId: string): SocialAccountPublic[] {
-  cleanupLegacyMockKeys(storeId);
-  try {
-    const raw = localStorage.getItem(getAccountsStorageKey(storeId));
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        const sanitized = sanitizeSocialAccounts(parsed);
-        saveLocalAccounts(storeId, sanitized);
-        return sanitized;
-      }
-    }
-  } catch {
-    // ignore
-  }
-  const init = getInitialAccountsForStore();
-  saveLocalAccounts(storeId, init);
-  return init;
-}
-
-function saveLocalAccounts(storeId: string, accounts: SocialAccountPublic[]): void {
-  try {
-    localStorage.setItem(getAccountsStorageKey(storeId), JSON.stringify(accounts));
-  } catch {
-    // ignore
-  }
-}
-
-function loadLocalPosts(storeId: string): SocialPostRow[] {
-  try {
-    const raw = localStorage.getItem(getPostsStorageKey(storeId));
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
-    }
-  } catch {
-    // ignore
-  }
-  return [];
-}
-
-function saveLocalPosts(storeId: string, posts: SocialPostRow[]): void {
-  try {
-    localStorage.setItem(getPostsStorageKey(storeId), JSON.stringify(posts));
-  } catch {
-    // ignore
-  }
-}
-
 export async function fetchSocialAccounts(storeId: string): Promise<SocialAccountPublic[]> {
-  try {
-    const res = await apiFetch<{ data: SocialAccountPublic[] }>('/social/accounts', { storeId });
-    if (res.data && Array.isArray(res.data) && res.data.length > 0) {
-      const sanitized = sanitizeSocialAccounts(res.data);
-      saveLocalAccounts(storeId, sanitized);
-      return sanitized;
-    }
-  } catch {
-    // isolated local storage fallback
+  cleanupLegacyMockKeys(storeId);
+  const res = await apiFetch<{ data: SocialAccountPublic[] }>('/social/accounts', { storeId });
+  if (res.data && Array.isArray(res.data)) {
+    return sanitizeSocialAccounts(res.data);
   }
-  return loadLocalAccounts(storeId);
+  throw new Error('Live Social API returned invalid accounts payload.');
 }
 
 export async function upsertSocialAccount(
@@ -210,24 +158,15 @@ export async function upsertSocialAccount(
     throw new Error(`A valid ${payload.platform.toUpperCase()} API access token is required to connect.`);
   }
 
-  try {
-    const res = await apiFetch<{ data: SocialAccountPublic; message?: string }>('/social/accounts', {
-      method: 'PUT',
-      storeId,
-      body: { ...payload, access_token: token, test: payload.test !== false },
-    });
-    if (res.data) {
-      const all = loadLocalAccounts(storeId);
-      const updated = all.map((a) => (a.platform === payload.platform ? { ...res.data, supported: true } : a));
-      saveLocalAccounts(storeId, sanitizeSocialAccounts(updated));
-      return { ...res.data, supported: true };
-    }
-    throw new Error('Live API returned no account data after connect.');
-  } catch (apiErr: unknown) {
-    // Zero Rule: never mark Connected from localStorage without live Graph/API verification.
-    if (apiErr instanceof Error) throw apiErr;
-    throw new Error('Live API connection required. Could not verify social account.');
+  const res = await apiFetch<{ data: SocialAccountPublic; message?: string }>('/social/accounts', {
+    method: 'PUT',
+    storeId,
+    body: { ...payload, access_token: token, test: payload.test !== false },
+  });
+  if (res.data) {
+    return { ...res.data, supported: true };
   }
+  throw new Error(res.message || 'Live API returned no account data after connect.');
 }
 
 export async function testSocialAccount(
@@ -240,9 +179,6 @@ export async function testSocialAccount(
       { method: 'POST', storeId },
     );
     if (res && res.data) {
-      const all = loadLocalAccounts(storeId);
-      const updated = all.map((a) => (a.platform === platform ? { ...res.data, supported: true } : a));
-      saveLocalAccounts(storeId, sanitizeSocialAccounts(updated));
       return res;
     }
   } catch (apiErr: unknown) {
@@ -257,56 +193,24 @@ export async function testSocialAccount(
 }
 
 export async function disconnectSocialAccount(storeId: string, platform: string): Promise<void> {
-  try {
-    await apiFetch(`/social/accounts/${platform}/disconnect`, { method: 'POST', storeId });
-  } catch {
-    // fallback
-  }
-
-  const all = loadLocalAccounts(storeId);
-  const updated = all.map((a) =>
-    a.platform === platform
-      ? {
-          ...a,
-          is_connected: false,
-          has_token: false,
-          account_name: null,
-          handle: null,
-          followers_count: null,
-          status: 'not_connected' as const,
-          last_tested_at: null,
-        }
-      : a,
-  );
-  saveLocalAccounts(storeId, updated);
+  await apiFetch(`/social/accounts/${platform}/disconnect`, { method: 'POST', storeId });
 }
 
 export async function fetchSocialPosts(
   storeId: string,
   params?: { status?: string; platform?: string },
 ): Promise<SocialPostRow[]> {
-  try {
-    const q = new URLSearchParams();
-    if (params?.status) q.set('status', params.status);
-    if (params?.platform) q.set('platform', params.platform);
-    const qs = q.toString();
-    const res = await apiFetch<{ data: SocialPostRow[] }>(`/social/posts${qs ? `?${qs}` : ''}`, {
-      storeId,
-    });
-    if (res.data && Array.isArray(res.data)) {
-      saveLocalPosts(storeId, res.data);
-      return res.data;
-    }
-  } catch {
-    // isolated store fallback
-  }
-
-  const posts = loadLocalPosts(storeId);
-  return posts.filter((p) => {
-    if (params?.status && p.status !== params.status) return false;
-    if (params?.platform && p.platform !== params.platform) return false;
-    return true;
+  const q = new URLSearchParams();
+  if (params?.status) q.set('status', params.status);
+  if (params?.platform) q.set('platform', params.platform);
+  const qs = q.toString();
+  const res = await apiFetch<{ data: SocialPostRow[] }>(`/social/posts${qs ? `?${qs}` : ''}`, {
+    storeId,
   });
+  if (res.data && Array.isArray(res.data)) {
+    return res.data;
+  }
+  throw new Error('Live Social API returned invalid posts payload.');
 }
 
 export async function scheduleSocialPost(
@@ -323,7 +227,7 @@ export async function scheduleSocialPost(
 ): Promise<SocialPostRow> {
   if (!isLiveSocialPlatform(payload.platform)) {
     throw new Error(
-      `${payload.platform} publishing is Coming Soon — use Instagram or Facebook.`,
+      `${payload.platform} publishing is Coming Soon — use Instagram, Facebook, TikTok, or Snapchat.`,
     );
   }
 
@@ -332,7 +236,7 @@ export async function scheduleSocialPost(
     throw new Error('Text-only posts are available on Facebook only.');
   }
 
-  const res = await apiFetch<{ data: SocialPostRow }>('/social/posts', {
+  const res = await apiFetch<{ data: SocialPostRow; message?: string }>('/social/posts', {
     method: 'POST',
     storeId,
     body: {
@@ -346,39 +250,24 @@ export async function scheduleSocialPost(
     },
   });
   if (!res.data) {
-    throw new Error('Failed to schedule social post.');
+    throw new Error(res.message || 'Failed to schedule social post.');
   }
-  const posts = loadLocalPosts(storeId);
-  saveLocalPosts(storeId, [res.data, ...posts]);
   return res.data;
 }
 
 export async function cancelSocialPost(storeId: string, postId: string): Promise<void> {
-  try {
-    await apiFetch(`/social/posts/${postId}/cancel`, { method: 'POST', storeId });
-  } catch {
-    // fallback
-  }
-
-  const posts = loadLocalPosts(storeId);
-  const updated = posts.map((p) => (p.id === postId ? { ...p, status: 'cancelled' as const } : p));
-  saveLocalPosts(storeId, updated);
+  await apiFetch(`/social/posts/${postId}/cancel`, { method: 'POST', storeId });
 }
 
 /**
- * Syncs store profile media & posts from real API or store posts.
+ * Syncs store profile media & posts from real API.
  * Zero Rule: Never fabricates fake likes, fake reach, or fake posts.
  */
 export async function autoSyncStoreSocialMedia(
   storeId: string,
   platform: SocialPlatform,
-  handle: string,
-  storeName: string,
+  _handle: string,
+  _storeName: string,
 ): Promise<SocialPostRow[]> {
-  try {
-    const realPosts = await fetchSocialPosts(storeId, { platform });
-    return realPosts;
-  } catch {
-    return loadLocalPosts(storeId).filter((p) => p.platform === platform);
-  }
+  return fetchSocialPosts(storeId, { platform });
 }

@@ -1,0 +1,30 @@
+---
+description: Social Hub UI overlap-free layout + strict Real API popup alerts + Green Zero state (LOCKED)
+alwaysApply: true
+---
+
+# Social Hub UI & Real API Lock (DO NOT MODIFY / REBUILD)
+
+**Locked files:**
+- `src/components/store/StoreSocialPublisher.tsx`
+- `src/services/socialPublisherService.ts`
+- `src/styles/portal-tokens.css` (`.u-social-hub-page` section)
+- `apps/api/app/Http/Controllers/Api/SocialController.php`
+- `apps/api/app/Services/Social/MetaGraphPublisher.php`
+- `apps/api/app/Services/Social/TikTokPublisher.php`
+- `apps/api/app/Services/Social/SnapchatPublisher.php`
+
+## Absolute Rules (LOCKED)
+1. **Zero UI Overlap / Zero Truncation**:
+   - Platform cards use a 2-row header (brand icon + title/handle on row 1, Connect/Connected badge on row 2) so long titles never collide with buttons.
+   - Metric chips use `.u-social-metric-chip` (`min-w-0 overflow-hidden min-h-[62px]`) and `.u-social-metric-label` (`10.5px`, single-line) so `Subscribers`, `Followers`, `Audience`, and `Likes` fit cleanly with identical heights and zero overflow.
+   - Action pills use `grid-cols-[1.28fr_0.86fr_0.96fr]` and `.u-social-action-label` (`11px`) so `Insights`, `Post`, and `Media` never truncate to `Insig...`.
+2. **Real API & Real Accounts Only (Zero Fake Fallback)**:
+   - Never fall back to `localStorage` for connected social accounts or posts in `socialPublisherService.ts`.
+   - Never fabricate `external_id` or `ok: true` in `SnapchatPublisher`, `TikTokPublisher`, or `MetaGraphPublisher`.
+3. **Popup Alert on Disconnected / Failed API**:
+   - Clicking `Insights`, `Post`, `Media`, `Publish`, or `Schedule` on a disconnected channel MUST open the `GlobalModal` Real API Alert Popup with a direct `Connect Real Account` action.
+   - Any live API connection/test failure MUST open the popup alert with the real API error message.
+4. **Green Connected + Real Zero (`0`)**:
+   - Connected channels display emerald-green border/top-bar, green pulsing `Connected · Live API` badge, and green metrics starting cleanly from real `0` (or live API count).
+   - Disconnected channels strictly display `Not Connected` and `0` everywhere.

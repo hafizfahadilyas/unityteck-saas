@@ -2567,6 +2567,27 @@ input.cl-formFieldInput {
 }
 .u-social-hub-page .u-social-metric-chip {
   background: color-mix(in srgb, var(--surface) 94%, var(--muted)) !important;
+  min-width: 0;
+  overflow: hidden;
+}
+.u-social-hub-page .u-social-metric-label {
+  font-size: 0.65625rem !important; /* 10.5px: fits Subscribers / Followers / Audience cleanly on 1 line */
+  line-height: 1.25 !important;
+  letter-spacing: 0 !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.u-social-hub-page .u-social-action-pill {
+  min-width: 0;
+  overflow: hidden;
+}
+.u-social-hub-page .u-social-action-label {
+  font-size: 0.6875rem !important; /* 11px: Insights / Post / Media never truncate */
+  line-height: 1.15 !important;
+  letter-spacing: 0 !important;
+  white-space: nowrap;
 }
 .u-social-hub-page .u-social-action-pill:hover {
   border-color: color-mix(in srgb, var(--accent) 40%, var(--border)) !important;

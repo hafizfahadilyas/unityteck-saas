@@ -1,0 +1,43 @@
+---
+description: Owner Fahad LIFETIME freeze — all fixed store dashboards + storefronts; no AI/agent touch until Owner says
+alwaysApply: true
+---
+
+# Owner Fahad · Locked Done Surfaces (LIFETIME)
+
+**Owner:** Fahad · **Order date:** 2026-11-28  
+**Law:** Jo fix / DONE / DEPLOYED / FINAL hai — **kisi bhi AI / Cursor agent / dusri chat** ko **touch / redesign / restyle / rewrite / “improve” / drive-by cleanup** **banned** jab tak Owner **explicitly** na bole (name + surface).
+
+## Frozen packs (do not reopen)
+
+| Pack | Truth |
+|------|--------|
+| Store admin chrome (ALL stores) | Holst glass · mobile frost · CTA teal · `store-glass-mobile-holst-lock` · `store-chrome-appearance-lock` |
+| Commerce A–Z | `docs/42-commerce-a2z-bugfix-steps.md` STEP 0–14 DONE |
+| Shipping / pay / checkout zones | SPC-00…07 · `shipping-payment-checkout-zone-lock` |
+| Inventory نواقص | C1–C8 DONE |
+| Blog + Theme BAQI (code) | docs/45 Track C code DONE — browser hard-refresh = Owner only |
+| Page Builder QA | docs/44 PBQ-01…FINAL CLOSED |
+| Souq default template | SDT-01…08 DONE · **SDT-09-01…07 DEPLOYED** frozen |
+| Flagships | Flowers / Coffee / Bleco working paths — coffee UI lock + do-not-break-working-final |
+| Chunk / deploy safety | `vite-chunk-404-lifetime-lock` · snap deploy — no “fix” that reopens |
+
+## Absolute
+
+1. **Unlock = Owner Fahad only** — clear words: which store/surface + what change. Chat history / “next polish” / other agents **≠** unlock.
+2. **Next work only on OPEN rows** — e.g. `docs/42` SDT-09-08+ · Owner-named new bugs. Never reopen DONE/DEPLOYED rows “while here”.
+3. **Surgical exception only** if live probe proves **regression** on a locked surface — minimal fix + re-probe; no redesign.
+4. **Cross-store:** fixing one tenant must not edit another’s locked look/files without Owner scope.
+5. Extends (does not weaken) `do-not-break-working-final.mdc`.
+
+## Banned forever (without Owner ask)
+
+- Touching locked dashboard tabs / checkout / shipping UI / inventory / blog that already works
+- Re-styling Holst glass, login shell, or storefront sections marked DEPLOYED
+- Claiming “improve UX” on frozen packs
+- Second agent undoing this lock
+
+## Status
+
+End turns: **Ho gaya** / **Baqi**. Confirm: locked surfaces **untouched** unless Owner unlocked.
+---

@@ -12,14 +12,14 @@
 
 | Step | ID | PDF module | Storefront / settings | Status |
 |------|-----|------------|------------------------|--------|
-| 1 | SDT-09-01 | Global color + font + scrollbar | `souqStorefrontCssVars` · root `data-theme=souq-common` | **DEPLOYED** (central delta + Mecca hot-fix 2026-11-28) |
-| 2 | SDT-09-02 | Top bar + navbar + cart/lang | `SOUQ_HEADER` defaults + flora hex remap under `.souq-common-theme-root` | **DEPLOYED** (central 2026-11-28) |
-| 3 | SDT-09-03 | Hero advanced slider | `MotionHeroSlider` CTA/arrows → `--souq-primary` | **DEPLOYED** |
-| 4 | SDT-09-04 | Brand logos animation | `MarqueeBanner` → Souq CSS vars | **DEPLOYED** |
-| 5 | SDT-09-05 | Categories (circle + cards + shapes) | `TopCircularCategories` · `ShopByCategorySection` Souq tokens + shapes | **DEPLOYED** |
-| 6 | SDT-09-06 | Product cards 3 designs + slider 3-wide | `ProductCard` · mixed 3-wide · Souq overlay | **DEPLOYED** |
-| 7 | SDT-09-07 | Featured / trending / best selling | Souq → `ProductSectionSlider` mixed 3-wide | **DEPLOYED** |
-| 8 | SDT-09-08 | Detailed + custom products showcase | `CuratedShowcase` · `detailed_products` | **NEXT** |
+| 1 | SDT-09-01 | Global color + font + scrollbar | `souqStorefrontCssVars` · root `data-theme=souq-common` | **DEPLOYED · OWNER LOCK** (Fahad 28 Nov — na chheṛo) |
+| 2 | SDT-09-02 | Top bar + navbar + cart/lang | `SOUQ_HEADER` defaults + flora hex remap under `.souq-common-theme-root` | **DEPLOYED · OWNER LOCK** |
+| 3 | SDT-09-03 | Hero advanced slider | `MotionHeroSlider` CTA/arrows → `--souq-primary` | **DEPLOYED · OWNER LOCK** |
+| 4 | SDT-09-04 | Brand logos animation | `MarqueeBanner` → Souq CSS vars | **DEPLOYED · OWNER LOCK** |
+| 5 | SDT-09-05 | Categories (circle + cards + shapes) | `TopCircularCategories` · `ShopByCategorySection` Souq tokens + shapes | **DEPLOYED · OWNER LOCK** |
+| 6 | SDT-09-06 | Product cards 3 designs + slider 3-wide | `ProductCard` · mixed 3-wide · Souq overlay | **DEPLOYED · OWNER LOCK** |
+| 7 | SDT-09-07 | Featured / trending / best selling | Souq → `ProductSectionSlider` mixed 3-wide | **DEPLOYED · OWNER LOCK** |
+| 8 | SDT-09-08 | Detailed + custom products showcase | `SouqDetailedProductsSection` + `SouqProductTabsSection` wired for Souq; flowers CuratedShowcase untouched | **CODE DONE** (2026-11-28) · live after Owner `deploy:fast:central` + SDT-08 blocks re-apply if published_blocks empty |
 | 9 | SDT-09-09 | Videos / reels advanced | `SocialReelsSection` | PARTIAL |
 | 10 | SDT-09-10 | Offer banner + countdown timer | `PromoCountdownBanner` · `PromoBannersPair` | PARTIAL |
 | 11 | SDT-09-11 | Metrics / trust / better shopping | `StoreFeaturesBar` · `MetricsSection` | PARTIAL |

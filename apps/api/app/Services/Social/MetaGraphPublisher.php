@@ -41,7 +41,7 @@ final class MetaGraphPublisher
                 return ['ok' => false, 'error' => 'Instagram Business Account ID is required.'];
             }
             $res = Http::timeout(20)->get($this->baseUrl().'/'.$ig, [
-                'fields' => 'id,username,name',
+                'fields' => 'id,username,name,followers_count',
                 'access_token' => $token,
             ]);
             if (! $res->successful()) {
@@ -52,6 +52,7 @@ final class MetaGraphPublisher
             return [
                 'ok' => true,
                 'name' => (string) ($data['username'] ?? $data['name'] ?? $ig),
+                'followers_count' => isset($data['followers_count']) ? (string) $data['followers_count'] : '0',
             ];
         }
 
@@ -61,7 +62,7 @@ final class MetaGraphPublisher
                 return ['ok' => false, 'error' => 'Facebook Page ID is required.'];
             }
             $res = Http::timeout(20)->get($this->baseUrl().'/'.$page, [
-                'fields' => 'id,name',
+                'fields' => 'id,name,fan_count',
                 'access_token' => $token,
             ]);
             if (! $res->successful()) {
@@ -72,6 +73,7 @@ final class MetaGraphPublisher
             return [
                 'ok' => true,
                 'name' => (string) ($data['name'] ?? $page),
+                'followers_count' => isset($data['fan_count']) ? (string) $data['fan_count'] : '0',
             ];
         }
 
