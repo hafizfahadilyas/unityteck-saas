@@ -159,7 +159,7 @@ export const SalesVsProfitChart: React.FC<SalesVsProfitChartProps> = React.memo(
 
   return (
     <div
-      className="u-card p-4 sm:p-5 rounded-[1.25rem] shadow-xs flex flex-col justify-between h-full min-h-[260px]"
+      className="u-card p-4 sm:p-5 rounded-[1.25rem] shadow-xs flex flex-col justify-between h-full min-h-[280px] w-full"
       style={{ fontFamily: 'var(--font-ui)' }}
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">

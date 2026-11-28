@@ -97,7 +97,7 @@ interface GrowthLibraryItem {
   createdAt: string;
 }
 
-export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = () => {
+export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = ({ onNavigateTab }) => {
   const { activeStore } = useTenant();
   const { locale } = usePrefs();
   const { toast } = useToast();
@@ -152,9 +152,9 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = () => {
   // 3. AI Voice Calling Simulator State & Dedicated Data
   // ========================================================
   const [callScenario, setCallScenario] = useState<'order_confirm' | 'abandoned_cart' | 'delivery_coord' | 'satisfaction'>('order_confirm');
-  const [customerPhone, setCustomerPhone] = useState('+966 54 819 2831');
-  const [customerName, setCustomerName] = useState('عبدالله الحربي');
-  const [orderNumber, setOrderNumber] = useState('#SO-9821');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [customerName, setCustomerName] = useState('');
+  const [orderNumber, setOrderNumber] = useState('');
   const [callStatus, setCallStatus] = useState<'idle' | 'calling' | 'connected' | 'ended'>('idle');
   const [callDuration, setCallDuration] = useState(0);
   const [callScript, setCallScript] = useState('');
@@ -513,7 +513,7 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = () => {
       labelEn: 'Store Audit Agent',
       labelAr: 'وكيل تدقيق المتجر',
       Icon: ShieldCheck,
-      badge: 'Live',
+      badge: isAr ? 'مباشر' : 'Live',
       accentColor: 'purple',
     },
     {
@@ -542,13 +542,13 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = () => {
       labelEn: 'Voice Calling',
       labelAr: 'المكالمات الذكية',
       Icon: PhoneCall,
-      badge: 'Live',
+      badge: isAr ? 'مباشر' : 'Live',
       accentColor: 'blue',
     },
     {
       id: 'growth',
       labelEn: 'Growth & SEO',
-      labelAr: 'النمو والـ SEO',
+      labelAr: 'النمو وتحسين الظهور',
       Icon: Megaphone,
       accentColor: 'rose',
     },
@@ -642,20 +642,22 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = () => {
                 onClick={() => setActiveTab(btn.id)}
                 className={`w-full min-h-[68px] sm:min-h-[74px] p-2.5 sm:p-3 rounded-2xl sm:rounded-3xl border transition-all duration-200 cursor-pointer flex flex-col items-center justify-between relative select-none ${
                   active
-                    ? 'shadow-xl shadow-indigo-500/20 ring-2 ring-indigo-500/50 font-black'
-                    : 'hover:bg-black/5 dark:hover:bg-white/5 font-bold hover:border-slate-500/40 hover:shadow-md'
+                    ? 'shadow-md font-black'
+                    : 'hover:opacity-95 font-bold hover:shadow-sm'
                 }`}
                 style={{
-                  background: active ? 'linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)' : 'var(--surface)',
+                  background: active ? 'var(--portal-cta)' : 'var(--surface)',
                   borderColor: active ? 'transparent' : 'var(--border)',
                   color: active ? '#ffffff' : 'var(--text)',
                 }}
               >
                 <div className="flex items-center justify-center gap-2 w-full px-1 min-w-0">
                   <div
-                    className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${
-                      active ? 'bg-white/20 text-white' : 'bg-indigo-500/10 text-indigo-500'
-                    }`}
+                    className="w-6 h-6 rounded-lg flex items-center justify-center shrink-0"
+                    style={{
+                      background: active ? 'rgba(255,255,255,0.2)' : 'color-mix(in srgb, var(--accent) 12%, var(--surface))',
+                      color: active ? '#fff' : 'var(--accent)',
+                    }}
                   >
                     <btn.Icon className="w-3.5 h-3.5" />
                   </div>
@@ -699,42 +701,59 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = () => {
           {/* AI Store Setup & Health Audit Agent Featured Luxury Hero */}
           <div
             onClick={() => setActiveTab('agent')}
-            className="p-6 sm:p-7 rounded-3xl border transition-all duration-300 hover:shadow-2xl cursor-pointer relative overflow-hidden group select-none shadow-md"
+            className="p-6 sm:p-7 rounded-2xl border transition-all duration-300 hover:shadow-md cursor-pointer relative overflow-hidden group select-none"
             style={{
-              background: 'linear-gradient(135deg, rgba(147, 51, 234, 0.12) 0%, rgba(59, 130, 246, 0.06) 50%, rgba(16, 185, 129, 0.05) 100%)',
-              borderColor: 'rgba(147, 51, 234, 0.35)',
+              background: 'color-mix(in srgb, var(--accent) 8%, var(--surface))',
+              borderColor: 'var(--border)',
             }}
           >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-              <div className="flex items-start sm:items-center gap-4.5">
-                <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-purple-600 to-indigo-600 text-white flex items-center justify-center shrink-0 shadow-lg shadow-purple-600/30 group-hover:scale-105 transition-transform ring-1 ring-white/20">
+              <div className="flex items-start sm:items-center gap-4">
+                <div
+                  className="w-14 h-14 rounded-2xl text-white flex items-center justify-center shrink-0 shadow-sm group-hover:scale-105 transition-transform"
+                  style={{ background: 'var(--portal-cta)' }}
+                >
                   <ShieldCheck className="w-7 h-7" />
                 </div>
                 <div>
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <h3 className="text-base sm:text-lg font-black text-white tracking-tight">
+                    <h3 className="text-base sm:text-lg font-black tracking-tight" style={{ color: 'var(--text)' }}>
                       {isAr ? 'وكيل تدقيق وفحص إعدادات المتجر الشامل' : 'AI Store Setup & Health Audit Agent'}
                     </h3>
-                    <span className="px-3 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-purple-500/20 text-purple-300 border border-purple-500/40">
-                      {isAr ? 'مجاني بالكامل (Gemini)' : '100% Free Gemini API'}
+                    <span
+                      className="px-3 py-0.5 rounded-full text-[10px] font-black tracking-wider"
+                      style={{
+                        background: 'color-mix(in srgb, var(--accent) 14%, var(--surface))',
+                        color: 'var(--accent)',
+                        border: '1px solid var(--border)',
+                      }}
+                    >
+                      {isAr ? 'مجاني بالكامل' : 'Free audit'}
                     </span>
-                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                    <span
+                      className="px-2.5 py-0.5 rounded-full text-[10px] font-bold"
+                      style={{
+                        background: 'color-mix(in srgb, #10b981 12%, var(--surface))',
+                        color: '#059669',
+                        border: '1px solid color-mix(in srgb, #10b981 30%, var(--border))',
+                      }}
+                    >
                       {isAr ? 'فحص تلقائي' : 'Auto Health Check'}
                     </span>
                   </div>
-                  <p className="text-xs sm:text-[13px] text-slate-300 font-medium mt-1.5 leading-relaxed max-w-3xl">
+                  <p className="text-xs sm:text-[13px] font-medium mt-1.5 leading-relaxed max-w-3xl" style={{ color: 'var(--muted)' }}>
                     {isAr
-                      ? 'يكتشف أي نقص في بوابات الدفع، الشحن، الضرائب، السياسات، أو السيو ويعرض لك خيارات: الإصلاح اليدوي أو الإصلاح الذكي التلقائي أو التأجيل بنقرة واحدة.'
-                      : 'Comprehensive store audit: scans payment gateways, shipping, VAT, legal terms, and SEO. Offers 1-click auto-fix or manual review.'}
+                      ? 'يكتشف أي نقص في بوابات الدفع، الشحن، الضرائب، السياسات، أو تحسين الظهور ويعرض خيارات: الإصلاح اليدوي أو الإصلاح الذكي أو التأجيل.'
+                      : 'Comprehensive store audit: scans payment gateways, shipping, VAT, legal terms, and SEO. Offers auto-fix or manual review.'}
                   </p>
                 </div>
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                <span className="px-5 py-2.5 rounded-xl text-xs font-black text-white flex items-center gap-2 shadow-lg bg-gradient-to-r from-purple-600 to-indigo-600 group-hover:brightness-110 transition-all">
+                <span className="unity-btn-primary px-5 py-2.5 rounded-xl text-xs font-black flex items-center gap-2">
                   <Wand2 className="w-4 h-4" />
                   <span>{isAr ? 'تشغيل وكيل التدقيق' : 'Launch Setup Agent'}</span>
-                  <ChevronRight className={`w-4 h-4 ${isAr ? 'rotate-180' : ''} group-hover:translate-x-1 rtl:group-hover:-translate-x-1 transition-transform`} />
+                  <ChevronRight className={`w-4 h-4 ${isAr ? 'rotate-180' : ''}`} />
                 </span>
               </div>
             </div>
@@ -756,21 +775,21 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = () => {
                   <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-purple-500 to-indigo-600 text-white flex items-center justify-center shadow-lg shadow-purple-500/25 group-hover:scale-105 transition-transform ring-1 ring-white/10">
                     <ImageIcon className="w-6 h-6" />
                   </div>
-                  <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-purple-500/10 text-purple-400 border border-purple-500/25">
-                    Gemini 4K Studio
+                  <span className="px-2.5 py-1 rounded-full text-[10px] font-black tracking-wider" style={{ background: 'color-mix(in srgb, var(--accent) 12%, var(--surface))', color: 'var(--accent)', border: '1px solid var(--border)' }}>
+                    {isAr ? 'استوديو الصور' : 'Image Studio'}
                   </span>
                 </div>
 
-                <h3 className="text-base sm:text-lg font-black mb-2 text-white group-hover:text-purple-400 transition-colors">
+                <h3 className="text-base sm:text-lg font-black mb-2 transition-colors" style={{ color: "var(--text)" }}>
                   {isAr ? 'استوديو توليد وتصميم الصور بالذكاء' : 'AI Creative Image Studio'}
                 </h3>
-                <p className="text-xs sm:text-[13px] font-medium leading-relaxed text-slate-300 line-clamp-3 mb-4">
+                <p className="text-xs sm:text-[13px] font-medium leading-relaxed line-clamp-3 mb-4" style={{ color: "var(--muted)" }}>
                   {isAr
                     ? 'توليد صور إعلانية وبوسترات منتجات مطابقة لهوية المتجر بدقة 4K مع مقاسات مخصصة لإنستغرام، سناب شات، وموقع المتجر.'
                     : 'Generate high-res commercial product photography, social banners, and marketing mockups tailored to your brand.'}
                 </p>
 
-                <div className="space-y-1.5 text-[11px] text-slate-400 font-medium">
+                <div className="space-y-1.5 text-[11px] font-medium" style={{ color: "var(--muted)" }}>
                   <div className="flex items-center gap-1.5">
                     <Check className="w-3.5 h-3.5 text-purple-400 shrink-0" />
                     <span>{isAr ? 'تصوير منتجات احترافي وعزل الخلفيات' : 'Product studio & background staging'}</span>
@@ -782,7 +801,7 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = () => {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between text-xs font-black text-purple-400 pt-4 mt-4 border-t border-slate-800/80 group-hover:text-purple-300">
+              <div className="flex items-center justify-between text-xs font-black pt-4 mt-4 border-t" style={{ color: "var(--accent)", borderColor: "var(--border)" }}>
                 <span>{isAr ? 'فتح استوديو الصور' : 'Open Studio Page'}</span>
                 <ChevronRight className="w-4 h-4 rtl:rotate-180 group-hover:translate-x-1 rtl:group-hover:-translate-x-1 transition-transform" />
               </div>
@@ -802,21 +821,21 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = () => {
                   <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-lg shadow-emerald-500/25 group-hover:scale-105 transition-transform ring-1 ring-white/10">
                     <Headphones className="w-6 h-6" />
                   </div>
-                  <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">
-                    Bilingual Support
+                  <span className="px-2.5 py-1 rounded-full text-[10px] font-black tracking-wider" style={{ background: 'color-mix(in srgb, #10b981 12%, var(--surface))', color: '#059669', border: '1px solid var(--border)' }}>
+                    {isAr ? 'دعم ثنائي اللغة' : 'Bilingual Support'}
                   </span>
                 </div>
 
-                <h3 className="text-base sm:text-lg font-black mb-2 text-white group-hover:text-emerald-400 transition-colors">
+                <h3 className="text-base sm:text-lg font-black mb-2 transition-colors" style={{ color: "var(--text)" }}>
                   {isAr ? 'وكيل دعم العملاء والمحادثات المباشرة' : 'AI Customer Support Agent'}
                 </h3>
-                <p className="text-xs sm:text-[13px] font-medium leading-relaxed text-slate-300 line-clamp-3 mb-4">
+                <p className="text-xs sm:text-[13px] font-medium leading-relaxed line-clamp-3 mb-4" style={{ color: "var(--muted)" }}>
                   {isAr
                     ? 'صياغة ردود فورية واحترافية باللهجة السعودية الودية أو الفصحى الرسمية لاستفسارات تتبع الشحنات، التأخير، والاسترجاع.'
                     : 'Draft polite, contextual bilingual replies for customer inquiries, delivery status, and returns in seconds.'}
                 </p>
 
-                <div className="space-y-1.5 text-[11px] text-slate-400 font-medium">
+                <div className="space-y-1.5 text-[11px] font-medium" style={{ color: "var(--muted)" }}>
                   <div className="flex items-center gap-1.5">
                     <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                     <span>{isAr ? 'لهجة سعودية ودية، فصحى، وإنجليزي' : 'Friendly Saudi, formal AR & EN tones'}</span>
@@ -828,7 +847,7 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = () => {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between text-xs font-black text-emerald-400 pt-4 mt-4 border-t border-slate-800/80 group-hover:text-emerald-300">
+              <div className="flex items-center justify-between text-xs font-black pt-4 mt-4 border-t" style={{ color: "var(--accent)", borderColor: "var(--border)" }}>
                 <span>{isAr ? 'فتح صفحة الدعم والمحادثات' : 'Open Support Chat Page'}</span>
                 <ChevronRight className="w-4 h-4 rtl:rotate-180 group-hover:translate-x-1 rtl:group-hover:-translate-x-1 transition-transform" />
               </div>
@@ -848,21 +867,21 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = () => {
                   <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center shadow-lg shadow-amber-500/25 group-hover:scale-105 transition-transform ring-1 ring-white/10">
                     <Code2 className="w-6 h-6" />
                   </div>
-                  <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-500/10 text-amber-400 border border-amber-500/25">
-                    Deep Diagnostics
+                  <span className="px-2.5 py-1 rounded-full text-[10px] font-black tracking-wider" style={{ background: 'color-mix(in srgb, #f59e0b 12%, var(--surface))', color: '#d97706', border: '1px solid var(--border)' }}>
+                    {isAr ? 'تشخيص عميق' : 'Deep Diagnostics'}
                   </span>
                 </div>
 
-                <h3 className="text-base sm:text-lg font-black mb-2 text-white group-hover:text-amber-400 transition-colors">
+                <h3 className="text-base sm:text-lg font-black mb-2 transition-colors" style={{ color: "var(--text)" }}>
                   {isAr ? 'وكيل فحص وتشخيص وإصلاح أخطاء المتجر' : 'AI Bug Fix & Code Diagnostics'}
                 </h3>
-                <p className="text-xs sm:text-[13px] font-medium leading-relaxed text-slate-300 line-clamp-3 mb-4">
+                <p className="text-xs sm:text-[13px] font-medium leading-relaxed line-clamp-3 mb-4" style={{ color: "var(--muted)" }}>
                   {isAr
                     ? 'تحليل مشاكل السلات، بوابات الدفع، والواجهات البرمجية وتوفير حلول تقنية فورية مع إمكانية تصعيد التذكرة للمطورين.'
                     : 'Instant root-cause analysis and patches for checkout errors, styling glitches, API bugs, and developer tickets.'}
                 </p>
 
-                <div className="space-y-1.5 text-[11px] text-slate-400 font-medium">
+                <div className="space-y-1.5 text-[11px] font-medium" style={{ color: "var(--muted)" }}>
                   <div className="flex items-center gap-1.5">
                     <Check className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                     <span>{isAr ? 'فحص السجلات وسطور الأخطاء' : 'Error log analysis & stack tracing'}</span>
@@ -874,7 +893,7 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = () => {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between text-xs font-black text-amber-400 pt-4 mt-4 border-t border-slate-800/80 group-hover:text-amber-300">
+              <div className="flex items-center justify-between text-xs font-black pt-4 mt-4 border-t" style={{ color: "var(--accent)", borderColor: "var(--border)" }}>
                 <span>{isAr ? 'فتح صفحة فحص الأخطاء' : 'Diagnose Store Bug Page'}</span>
                 <ChevronRight className="w-4 h-4 rtl:rotate-180 group-hover:translate-x-1 rtl:group-hover:-translate-x-1 transition-transform" />
               </div>
@@ -894,21 +913,21 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = () => {
                   <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white flex items-center justify-center shadow-lg shadow-blue-500/25 group-hover:scale-105 transition-transform ring-1 ring-white/10">
                     <PhoneCall className="w-6 h-6" />
                   </div>
-                  <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-500/10 text-blue-400 border border-blue-500/25">
-                    Live Audio TTS
+                  <span className="px-2.5 py-1 rounded-full text-[10px] font-black tracking-wider" style={{ background: 'color-mix(in srgb, var(--accent) 12%, var(--surface))', color: 'var(--accent)', border: '1px solid var(--border)' }}>
+                    {isAr ? 'صوت مباشر' : 'Live Audio'}
                   </span>
                 </div>
 
-                <h3 className="text-base sm:text-lg font-black mb-2 text-white group-hover:text-blue-400 transition-colors">
+                <h3 className="text-base sm:text-lg font-black mb-2 transition-colors" style={{ color: "var(--text)" }}>
                   {isAr ? 'شريك المكالمات الصوتية الذكي (Voice Agent)' : 'AI Voice Calling Partner'}
                 </h3>
-                <p className="text-xs sm:text-[13px] font-medium leading-relaxed text-slate-300 line-clamp-3 mb-4">
+                <p className="text-xs sm:text-[13px] font-medium leading-relaxed line-clamp-3 mb-4" style={{ color: "var(--muted)" }}>
                   {isAr
                     ? 'محاكي ومساعد المكالمات الصوتية الواقعي مع تشغيل صوتي حقيقي لتأكيد طلبات الدفع عند الاستلام واسترجاع السلات المتروكة.'
                     : 'Interactive voice calling simulator with speech synthesis for order confirmation and abandoned cart recovery.'}
                 </p>
 
-                <div className="space-y-1.5 text-[11px] text-slate-400 font-medium">
+                <div className="space-y-1.5 text-[11px] font-medium" style={{ color: "var(--muted)" }}>
                   <div className="flex items-center gap-1.5">
                     <Check className="w-3.5 h-3.5 text-blue-400 shrink-0" />
                     <span>{isAr ? 'نطق صوتي تفاعلي عبر المتصفح' : 'Live real speech audio in browser'}</span>
@@ -920,7 +939,7 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = () => {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between text-xs font-black text-blue-400 pt-4 mt-4 border-t border-slate-800/80 group-hover:text-blue-300">
+              <div className="flex items-center justify-between text-xs font-black pt-4 mt-4 border-t" style={{ color: "var(--accent)", borderColor: "var(--border)" }}>
                 <span>{isAr ? 'فتح محاكي المكالمات الصوتية' : 'Test Voice Call Page'}</span>
                 <ChevronRight className="w-4 h-4 rtl:rotate-180 group-hover:translate-x-1 rtl:group-hover:-translate-x-1 transition-transform" />
               </div>
@@ -940,21 +959,21 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = () => {
                   <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-rose-500 to-pink-600 text-white flex items-center justify-center shadow-lg shadow-rose-500/25 group-hover:scale-105 transition-transform ring-1 ring-white/10">
                     <Megaphone className="w-6 h-6" />
                   </div>
-                  <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-rose-500/10 text-rose-400 border border-rose-500/25">
-                    SEO & Growth
+                  <span className="px-2.5 py-1 rounded-full text-[10px] font-black tracking-wider" style={{ background: 'color-mix(in srgb, #f43f5e 12%, var(--surface))', color: '#e11d48', border: '1px solid var(--border)' }}>
+                    {isAr ? 'نمو وظهور' : 'SEO & Growth'}
                   </span>
                 </div>
 
-                <h3 className="text-base sm:text-lg font-black mb-2 text-white group-hover:text-rose-400 transition-colors">
+                <h3 className="text-base sm:text-lg font-black mb-2 transition-colors" style={{ color: "var(--text)" }}>
                   {isAr ? 'أدوات النمو، تحسين محركات البحث والنسخ' : 'Growth, SEO & Copy Assistant'}
                 </h3>
-                <p className="text-xs sm:text-[13px] font-medium leading-relaxed text-slate-300 line-clamp-3 mb-4">
+                <p className="text-xs sm:text-[13px] font-medium leading-relaxed line-clamp-3 mb-4" style={{ color: "var(--muted)" }}>
                   {isAr
                     ? 'توليد وسوم محركات البحث، عناوين المنتجات الجذابة، ونصوص الحملات الإعلانية الموجهة لزيادة مبيعات المتجر.'
                     : 'Generate SEO meta tags, product titles, ad copy, and high-converting marketing strategies tailored to Saudi commerce.'}
                 </p>
 
-                <div className="space-y-1.5 text-[11px] text-slate-400 font-medium">
+                <div className="space-y-1.5 text-[11px] font-medium" style={{ color: "var(--muted)" }}>
                   <div className="flex items-center gap-1.5">
                     <Check className="w-3.5 h-3.5 text-rose-400 shrink-0" />
                     <span>{isAr ? 'تحسين عناوين وكلمات مفتاحية' : 'Meta tags, descriptions & keywords'}</span>
@@ -966,7 +985,7 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = () => {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between text-xs font-black text-rose-400 pt-4 mt-4 border-t border-slate-800/80 group-hover:text-rose-300">
+              <div className="flex items-center justify-between text-xs font-black pt-4 mt-4 border-t" style={{ color: "var(--accent)", borderColor: "var(--border)" }}>
                 <span>{isAr ? 'استكشاف أدوات النمو والـ SEO' : 'Explore Growth Tools Page'}</span>
                 <ChevronRight className="w-4 h-4 rtl:rotate-180 group-hover:translate-x-1 rtl:group-hover:-translate-x-1 transition-transform" />
               </div>
@@ -986,21 +1005,21 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = () => {
                   <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-teal-500 to-emerald-600 text-white flex items-center justify-center shadow-lg shadow-teal-500/25 group-hover:scale-105 transition-transform ring-1 ring-white/10">
                     <CreditCard className="w-6 h-6" />
                   </div>
-                  <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-teal-500/10 text-teal-400 border border-teal-500/25">
-                    Official Ledger
+                  <span className="px-2.5 py-1 rounded-full text-[10px] font-black tracking-wider" style={{ background: 'color-mix(in srgb, #14b8a6 12%, var(--surface))', color: '#0f766e', border: '1px solid var(--border)' }}>
+                    {isAr ? 'سجل رسمي' : 'Official Ledger'}
                   </span>
                 </div>
 
-                <h3 className="text-base sm:text-lg font-black mb-2 text-white group-hover:text-teal-400 transition-colors">
+                <h3 className="text-base sm:text-lg font-black mb-2 transition-colors" style={{ color: "var(--text)" }}>
                   {isAr ? 'إيصالات السداد وتاريخ الاشتراكات' : 'Payment Slips & Subscriptions'}
                 </h3>
-                <p className="text-xs sm:text-[13px] font-medium leading-relaxed text-slate-300 line-clamp-3 mb-4">
+                <p className="text-xs sm:text-[13px] font-medium leading-relaxed line-clamp-3 mb-4" style={{ color: "var(--muted)" }}>
                   {isAr
                     ? 'عرض سجل الإيصالات المحولة (صورة أو PDF)، رقم الحوالة، حالة الاعتماد، والسعات الممنوحة للمتجر مع إمكانية رفع إيصال جديد.'
                     : 'View submitted bank transfer slips, transaction IDs, approval status, and granted limits with instant slip upload.'}
                 </p>
 
-                <div className="space-y-1.5 text-[11px] text-slate-400 font-medium">
+                <div className="space-y-1.5 text-[11px] font-medium" style={{ color: "var(--muted)" }}>
                   <div className="flex items-center gap-1.5">
                     <Check className="w-3.5 h-3.5 text-teal-400 shrink-0" />
                     <span>{isAr ? 'تأكيد آلي وفوري لإيصالات التحويل' : 'Automated instant payment verification'}</span>
@@ -1012,7 +1031,7 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = () => {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between text-xs font-black text-teal-400 pt-4 mt-4 border-t border-slate-800/80 group-hover:text-teal-300">
+              <div className="flex items-center justify-between text-xs font-black pt-4 mt-4 border-t" style={{ color: "var(--accent)", borderColor: "var(--border)" }}>
                 <span>{isAr ? 'عرض الإيصالات والسداد' : 'View Slips & History Page'}</span>
                 <ChevronRight className="w-4 h-4 rtl:rotate-180 group-hover:translate-x-1 rtl:group-hover:-translate-x-1 transition-transform" />
               </div>
@@ -1043,7 +1062,7 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = () => {
               className="inline-flex items-center gap-1.5 text-xs font-black text-accent hover:underline cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
-              {isAr ? 'العودة لمركز الوكلاء (All Hub)' : 'Back to All AI Agents Hub'}
+              {isAr ? 'العودة لمركز الوكلاء' : 'Back to All AI Agents Hub'}
             </button>
             <span className="text-xs font-black text-purple-600 dark:text-purple-400 flex items-center gap-1.5">
               <Sparkles className="w-4 h-4" />
@@ -1068,7 +1087,7 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = () => {
               className="inline-flex items-center gap-1.5 text-xs font-black text-accent hover:underline cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
-              {isAr ? 'العودة لمركز الوكلاء (All Hub)' : 'Back to All AI Agents Hub'}
+              {isAr ? 'العودة لمركز الوكلاء' : 'Back to All AI Agents Hub'}
             </button>
             <span className="text-xs font-black text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
               <Headphones className="w-4 h-4" />
@@ -1076,29 +1095,17 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = () => {
             </span>
           </div>
 
-          {/* Quick Metrics Bar */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="p-4 rounded-xl border flex items-center justify-between" style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}>
-              <div>
-                <div className="text-[11px] font-bold text-muted-foreground">{isAr ? 'إجمالي الردود المولدة' : 'Total Inquiries Handled'}</div>
-                <div className="text-xl font-black mt-0.5 text-emerald-600">{supportHistory.length}</div>
+          {/* Real inquiry count only — no invented speed/accuracy KPIs */}
+          <div className="p-4 rounded-xl border flex items-center justify-between" style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}>
+            <div>
+              <div className="text-[11px] font-bold" style={{ color: 'var(--muted)' }}>
+                {isAr ? 'إجمالي الردود المولدة' : 'Total replies generated'}
               </div>
-              <Bot className="w-6 h-6 text-emerald-600/60" />
-            </div>
-            <div className="p-4 rounded-xl border flex items-center justify-between" style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}>
-              <div>
-                <div className="text-[11px] font-bold text-muted-foreground">{isAr ? 'سرعة الاستجابة' : 'Avg Response Speed'}</div>
-                <div className="text-xl font-black mt-0.5 text-accent">&lt; 1.2s</div>
+              <div className="text-xl font-black mt-0.5" style={{ color: 'var(--accent)' }}>
+                {supportHistory.length}
               </div>
-              <Clock className="w-6 h-6 text-accent/60" />
             </div>
-            <div className="p-4 rounded-xl border flex items-center justify-between" style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}>
-              <div>
-                <div className="text-[11px] font-bold text-muted-foreground">{isAr ? 'الدقة والتوافق السعودي' : 'Saudi Accuracy'}</div>
-                <div className="text-xl font-black mt-0.5 text-emerald-600">99.4%</div>
-              </div>
-              <ShieldCheck className="w-6 h-6 text-emerald-600/60" />
-            </div>
+            <Bot className="w-6 h-6" style={{ color: 'var(--accent)', opacity: 0.6 }} />
           </div>
 
           {/* Main Support Form */}
@@ -1299,7 +1306,7 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = () => {
               className="inline-flex items-center gap-1.5 text-xs font-black text-accent hover:underline cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
-              {isAr ? 'العودة لمركز الوكلاء (All Hub)' : 'Back to All AI Agents Hub'}
+              {isAr ? 'العودة لمركز الوكلاء' : 'Back to All AI Agents Hub'}
             </button>
             <span className="text-xs font-black text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
               <Code2 className="w-4 h-4" />
@@ -1520,7 +1527,7 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = () => {
               className="inline-flex items-center gap-1.5 text-xs font-black text-accent hover:underline cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
-              {isAr ? 'العودة لمركز الوكلاء (All Hub)' : 'Back to All AI Agents Hub'}
+              {isAr ? 'العودة لمركز الوكلاء' : 'Back to All AI Agents Hub'}
             </button>
             <span className="text-xs font-black text-blue-600 dark:text-blue-400 flex items-center gap-1.5">
               <PhoneCall className="w-4 h-4" />
@@ -1794,7 +1801,7 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = () => {
               className="inline-flex items-center gap-1.5 text-xs font-black text-accent hover:underline cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
-              {isAr ? 'العودة لمركز الوكلاء (All Hub)' : 'Back to All AI Agents Hub'}
+              {isAr ? 'العودة لمركز الوكلاء' : 'Back to All AI Agents Hub'}
             </button>
             <span className="text-xs font-black text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
               <Sparkles className="w-4 h-4" />
@@ -1819,7 +1826,7 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = () => {
               className="inline-flex items-center gap-1.5 text-xs font-black text-accent hover:underline cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
-              {isAr ? 'العودة لمركز الوكلاء (All Hub)' : 'Back to All AI Agents Hub'}
+              {isAr ? 'العودة لمركز الوكلاء' : 'Back to All AI Agents Hub'}
             </button>
             <span className="text-xs font-black text-teal-600 dark:text-teal-400 flex items-center gap-1.5">
               <CreditCard className="w-4 h-4" />
@@ -1969,6 +1976,7 @@ export const StoreAiToolsHub: React.FC<StoreAiToolsHubProps> = () => {
         module={payModule}
         packages={suite?.payment_packages || []}
         bankDetails={suite?.bank_transfer_details}
+        trial={suite?.trial ?? null}
         onPaymentSuccess={() => {
           void loadAll();
         }}

@@ -157,6 +157,90 @@ function youtubeEmbedUrl(raw: string): string | null {
   return null;
 }
 
+type SocialEmbedPlatform = 'youtube' | 'tiktok' | 'instagram' | 'facebook' | 'snapchat';
+
+/** Normalize share URLs → embeddable iframe src (or null). Snapchat often needs a blockquote fallback. */
+function socialEmbedFromUrl(raw: string): { platform: SocialEmbedPlatform; src: string; title: string } | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const yt = youtubeEmbedUrl(trimmed);
+  if (yt) return { platform: 'youtube', src: yt, title: 'YouTube' };
+  try {
+    const u = new URL(trimmed);
+    const host = u.hostname.replace(/^www\./, '').toLowerCase();
+
+    // TikTok: /@user/video/123 or /video/123 or vm.tiktok.com short (use player)
+    if (host.includes('tiktok.com')) {
+      const m = u.pathname.match(/\/video\/(\d+)/);
+      if (m?.[1]) {
+        return {
+          platform: 'tiktok',
+          src: `https://www.tiktok.com/embed/v2/${m[1]}`,
+          title: 'TikTok',
+        };
+      }
+    }
+
+    // Instagram: /p/ /reel/ /tv/
+    if (host.includes('instagram.com')) {
+      const m = u.pathname.match(/\/(p|reel|tv)\/([^/?#]+)/);
+      if (m?.[2]) {
+        return {
+          platform: 'instagram',
+          src: `https://www.instagram.com/${m[1]}/${m[2]}/embed`,
+          title: 'Instagram',
+        };
+      }
+    }
+
+    // Facebook: videos / watch / share / reel
+    if (host.includes('facebook.com') || host.includes('fb.watch')) {
+      const encoded = encodeURIComponent(trimmed);
+      return {
+        platform: 'facebook',
+        src: `https://www.facebook.com/plugins/video.php?href=${encoded}&show_text=false&width=560`,
+        title: 'Facebook',
+      };
+    }
+
+    // Snapchat Spotlight / story share → embed player when possible
+    if (host.includes('snapchat.com') || host.includes('snap.com')) {
+      return {
+        platform: 'snapchat',
+        src: trimmed,
+        title: 'Snapchat',
+      };
+    }
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+function buildSocialEmbedHtml(
+  embed: { platform: SocialEmbedPlatform; src: string; title: string },
+  isAr: boolean,
+): string {
+  if (embed.platform === 'snapchat') {
+    // Snapchat does not always allow iframe embeds — keep a clear link card + optional embed attempt.
+    const label = isAr ? 'فتح فيديو سناب شات' : 'Open Snapchat video';
+    return (
+      `<figure class="rte-media rte-embed-snapchat">` +
+      `<a href="${escapeAttr(embed.src)}" target="_blank" rel="noopener noreferrer" class="rte-snap-link">${escapeAttr(label)}</a>` +
+      `<iframe src="${escapeAttr(embed.src)}" title="${escapeAttr(embed.title)}" frameborder="0" allow="encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe>` +
+      `</figure><p></p>`
+    );
+  }
+  const tall = embed.platform === 'tiktok' || embed.platform === 'instagram';
+  const style = tall ? ' style="aspect-ratio:9/16;max-width:380px;margin-inline:auto"' : '';
+  return (
+    `<figure class="rte-media rte-embed-${embed.platform}"${style}>` +
+    `<iframe src="${escapeAttr(embed.src)}" title="${escapeAttr(embed.title)}" frameborder="0" ` +
+    `allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" ` +
+    `allowfullscreen loading="lazy"></iframe></figure><p></p>`
+  );
+}
+
 function escapeAttr(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
@@ -538,36 +622,53 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
     );
   };
 
-  const handleYoutube = () => {
+  const handleSocialEmbed = (preferred?: SocialEmbedPlatform) => {
     if (isSourceMode) return;
-    const raw = window.prompt(
-      isAr ? 'أدخل رابط يوتيوب:' : 'Enter YouTube URL:',
-      'https://',
-    );
+    const prompts: Record<SocialEmbedPlatform, { ar: string; en: string }> = {
+      youtube: { ar: 'أدخل رابط يوتيوب:', en: 'Enter YouTube URL:' },
+      tiktok: { ar: 'أدخل رابط تيك توك:', en: 'Enter TikTok URL:' },
+      instagram: { ar: 'أدخل رابط إنستغرام (منشور أو ريل):', en: 'Enter Instagram post/reel URL:' },
+      facebook: { ar: 'أدخل رابط فيديو فيسبوك:', en: 'Enter Facebook video URL:' },
+      snapchat: { ar: 'أدخل رابط سناب شات:', en: 'Enter Snapchat share URL:' },
+    };
+    const hint = preferred
+      ? prompts[preferred]
+      : {
+          ar: 'أدخل رابط يوتيوب / تيك توك / إنستغرام / فيسبوك / سناب شات:',
+          en: 'Enter YouTube / TikTok / Instagram / Facebook / Snapchat URL:',
+        };
+    const raw = window.prompt(isAr ? hint.ar : hint.en, 'https://');
     if (!raw?.trim() || raw.trim() === 'https://') return;
-    const yt = youtubeEmbedUrl(raw.trim());
-    if (!yt) {
-      window.alert(isAr ? 'رابط يوتيوب غير صالح' : 'Invalid YouTube URL');
+    const embed = socialEmbedFromUrl(raw.trim());
+    if (!embed) {
+      window.alert(
+        isAr
+          ? 'رابط غير صالح. استخدم يوتيوب أو تيك توك أو إنستغرام أو فيسبوك أو سناب شات.'
+          : 'Invalid URL. Use YouTube, TikTok, Instagram, Facebook, or Snapchat.',
+      );
       return;
     }
-    insertHtml(
-      `<figure class="rte-media"><iframe src="${yt}" title="YouTube" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe></figure><p></p>`,
-    );
+    if (preferred && embed.platform !== preferred && preferred !== 'youtube') {
+      // Still insert if we detected another supported platform from the paste.
+    }
+    insertHtml(buildSocialEmbedHtml(embed, isAr));
   };
+
+  const handleYoutube = () => handleSocialEmbed('youtube');
 
   const handleVideoUrl = () => {
     if (isSourceMode) return;
     const raw = window.prompt(
-      isAr ? 'أدخل رابط فيديو (ملف مباشر):' : 'Enter direct video URL (MP4 / WebM):',
+      isAr
+        ? 'أدخل رابط فيديو (مباشر أو يوتيوب/تيك توك/إنستغرام/فيسبوك/سناب):'
+        : 'Enter video URL (direct file or YouTube/TikTok/Instagram/Facebook/Snapchat):',
       'https://',
     );
     if (!raw?.trim() || raw.trim() === 'https://') return;
     const url = raw.trim();
-    const yt = youtubeEmbedUrl(url);
-    if (yt) {
-      insertHtml(
-        `<figure class="rte-media"><iframe src="${yt}" title="Video" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe></figure><p></p>`,
-      );
+    const embed = socialEmbedFromUrl(url);
+    if (embed) {
+      insertHtml(buildSocialEmbedHtml(embed, isAr));
       return;
     }
     insertHtml(
@@ -1064,6 +1165,50 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
                       className={btnClass(false)}
                     >
                       <Youtube className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      title={isAr ? 'تيك توك' : 'TikTok'}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        handleSocialEmbed('tiktok');
+                      }}
+                      className={`${btnClass(false)} text-[9px] font-black px-1.5`}
+                    >
+                      TT
+                    </button>
+                    <button
+                      type="button"
+                      title={isAr ? 'إنستغرام' : 'Instagram'}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        handleSocialEmbed('instagram');
+                      }}
+                      className={`${btnClass(false)} text-[9px] font-black px-1.5`}
+                    >
+                      IG
+                    </button>
+                    <button
+                      type="button"
+                      title={isAr ? 'فيسبوك' : 'Facebook'}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        handleSocialEmbed('facebook');
+                      }}
+                      className={`${btnClass(false)} text-[9px] font-black px-1.5`}
+                    >
+                      FB
+                    </button>
+                    <button
+                      type="button"
+                      title={isAr ? 'سناب شات' : 'Snapchat'}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        handleSocialEmbed('snapchat');
+                      }}
+                      className={`${btnClass(false)} text-[9px] font-black px-1.5`}
+                    >
+                      SC
                     </button>
                     <button
                       type="button"

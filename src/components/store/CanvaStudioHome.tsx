@@ -48,10 +48,14 @@ import {
 } from '../../data/storeGoogleFontsCatalog';
 import {
   resolveDesignTitle,
-  resolveTemplatePreviewUrl,
   detectTemplateLanguage,
   hasArabicChars,
 } from '../../services/canvaTemplateTitles';
+import {
+  loadPptxPackIndex,
+  resolvePackThumbUrl,
+  matchPptxPackIndexItem,
+} from '../../services/canvaPptxPackIndex';
 
 export type CanvaHomeOpenTarget =
   | { kind: 'premade'; template: CanvaDesignTemplate }
@@ -280,7 +284,11 @@ const PptxGridCard: React.FC<{
       : tpl.source === 'psd'
         ? 'PSD'
         : isAr ? 'قالب' : 'Template';
-  const previewSrc = resolveTemplatePreviewUrl(tpl) || tpl.previewDataUrl;
+  const previewSrc = resolvePackThumbUrl(tpl) || tpl.previewDataUrl;
+  const [imgSrc, setImgSrc] = React.useState<string | undefined>(previewSrc);
+  React.useEffect(() => {
+    setImgSrc(previewSrc);
+  }, [previewSrc, tpl.id]);
 
   return (
     <button
@@ -291,13 +299,19 @@ const PptxGridCard: React.FC<{
       style={{ contentVisibility: 'auto', containIntrinsicSize: '240px' }}
     >
       <div className="relative aspect-[3/4] w-full overflow-hidden rounded-2xl ring-1 ring-black/5 bg-slate-100 shadow-sm transition-all group-hover:shadow-md">
-        {previewSrc ? (
+        {imgSrc ? (
           <img
-            src={previewSrc}
+            src={imgSrc}
             alt=""
             className="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
             loading="lazy"
             decoding="async"
+            onError={() => {
+              const hit = matchPptxPackIndexItem(tpl);
+              const fallback = hit?.previewUrl && hit.previewUrl !== imgSrc ? hit.previewUrl : undefined;
+              if (fallback) setImgSrc(fallback);
+              else setImgSrc(undefined);
+            }}
           />
         ) : (
           <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-[10px] font-bold text-slate-700 px-3 text-center bg-gradient-to-br from-amber-500/15 via-orange-500/10 to-slate-200">
@@ -363,14 +377,16 @@ export const CanvaStudioHome: React.FC<Props> = ({
   const [myTemplates, setMyTemplates] = useState<CanvaMyTemplate[]>([]);
   const [pptxHydrating, setPptxHydrating] = useState(true);
   const [pptxOpeningId, setPptxOpeningId] = useState<string | null>(null);
-  const [continueLimit, setContinueLimit] = useState(12);
-  const [pptxLimit, setPptxLimit] = useState(12);
+  const [continueLimit, setContinueLimit] = useState(8);
+  const [pptxLimit, setPptxLimit] = useState(8);
   const [pptxApiPage, setPptxApiPage] = useState(1);
   const [pptxApiHasMore, setPptxApiHasMore] = useState(false);
   const [pptxLoadingMore, setPptxLoadingMore] = useState(false);
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [homeFontPreview, setHomeFontPreview] = useState(isAr ? 'Cairo' : 'Inter');
+  /** Bumps when pack index loads so PPTX cards re-resolve bgUrl thumbs immediately */
+  const [packIndexTick, setPackIndexTick] = useState(0);
 
   const forYouRef = React.useRef<HTMLDivElement | null>(null);
   const mixedSectionRef = React.useRef<HTMLDivElement | null>(null);
@@ -384,13 +400,21 @@ export const CanvaStudioHome: React.FC<Props> = ({
     setPptxHydrating(true);
     setPptxApiPage(1);
 
-    // Guaranteed failsafe: Never leave PPTX in stuck loading state past 1.2 seconds
+    // Failsafe: never leave home stuck loading
     const safetyTimer = window.setTimeout(() => {
       if (!cancelled) setPptxHydrating(false);
-    }, 1200);
+    }, 800);
+
+    const patchPngThumbs = (rows: CanvaMyTemplate[]) =>
+      rows.map((t) => {
+        if (!isPptxOrImportTemplate(t)) return t;
+        const next = resolvePackThumbUrl(t);
+        // Prefer pack PNG path for grid — skip heavy canvas composites on home
+        return next && next !== t.previewDataUrl ? { ...t, previewDataUrl: next } : t;
+      });
 
     void (async () => {
-      // 1) Instant paint from IndexedDB — 0 delay, super fast
+      // 1) INSTANT paint from IndexedDB (0 network) — UI first
       try {
         const cached = await listMyCanvaTemplates(store.id);
         if (!cancelled) {
@@ -402,19 +426,33 @@ export const CanvaStudioHome: React.FC<Props> = ({
         if (!cancelled) setPptxHydrating(false);
       }
 
-      // 2) Background lean API stubs (top 15) — timeout-safe
+      // 2) Pack index (cached) + lean API stubs in parallel — PNG thumbs without canvas warm
       try {
-        const { hydratePptxStudioPackForStore } = await import('../../services/canvaPptxPackHydrate');
-        const result = await hydratePptxStudioPackForStore(store.id, { page: 1, perPage: 15 });
+        const [, hydrateMod] = await Promise.all([
+          loadPptxPackIndex(false).catch(() => []),
+          import('../../services/canvaPptxPackHydrate'),
+        ]);
+        if (cancelled) return;
+        setPackIndexTick((n) => n + 1);
+
+        // Re-patch cached rows now that pack index (bgUrl PNGs) is ready
+        setMyTemplates((prev) => patchPngThumbs(prev));
+
+        const result = await hydrateMod.hydratePptxStudioPackForStore(store.id, {
+          page: 1,
+          perPage: 12,
+        });
         if (cancelled) return;
         setPptxApiHasMore(Boolean(result.hasMore));
         setPptxApiPage(result.page || 1);
         const rows = await listMyCanvaTemplates(store.id);
         if (!cancelled) {
-          setMyTemplates(rows);
+          setMyTemplates(patchPngThumbs(rows));
           setPptxHydrating(false);
           window.clearTimeout(safetyTimer);
         }
+        // No mount-time canvas composite warm — home uses PNG bgUrl directly (full speed).
+        // Click still loads full layers (fonts/icons/bg) via ensurePptxTemplateLayers.
       } catch {
         if (!cancelled) setPptxHydrating(false);
       }
@@ -816,7 +854,7 @@ export const CanvaStudioHome: React.FC<Props> = ({
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4">
             {pptxDesigns.map((tpl) => (
               <PptxGridCard
-                key={`all-pptx-${tpl.id}`}
+                key={`all-pptx-${tpl.id}-${packIndexTick}`}
                 tpl={tpl}
                 isAr={isAr}
                 isOpening={pptxOpeningId === tpl.id}
@@ -1348,11 +1386,11 @@ export const CanvaStudioHome: React.FC<Props> = ({
                       ? 'PSD'
                       : isAr ? 'مستورد' : 'PRO';
 
-                const rowPreviewSrc = resolveTemplatePreviewUrl(tpl) || tpl.previewDataUrl;
+                const rowPreviewSrc = resolvePackThumbUrl(tpl) || tpl.previewDataUrl;
 
                 return (
                   <button
-                    key={`pptx-${tpl.id}`}
+                    key={`pptx-${tpl.id}-${packIndexTick}`}
                     type="button"
                     onClick={() => void openMineTemplate(tpl)}
                     onMouseEnter={handlePreloadEditor}
@@ -1371,6 +1409,15 @@ export const CanvaStudioHome: React.FC<Props> = ({
                           className="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                           loading="lazy"
                           decoding="async"
+                          onError={(e) => {
+                            const hit = matchPptxPackIndexItem(tpl);
+                            const el = e.currentTarget;
+                            if (hit?.previewUrl && el.src !== hit.previewUrl) {
+                              el.src = hit.previewUrl;
+                            } else {
+                              el.style.display = 'none';
+                            }
+                          }}
                         />
                       ) : (
                         <span className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-[10px] font-bold text-slate-700 px-3 text-center bg-gradient-to-br from-amber-500/15 via-orange-500/10 to-slate-200">

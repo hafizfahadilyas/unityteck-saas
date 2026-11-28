@@ -110,6 +110,21 @@ class BlogController extends Controller
     }
 
     /**
+     * Latin slug when possible; Arabic-only titles fall back to article id (never empty "article").
+     */
+    protected function makeArticleSlug(string $title, string $fallbackId = ''): string
+    {
+        $slug = Str::slug($title);
+        if ($slug === '' || $slug === 'article') {
+            $fromId = strtolower(preg_replace('/[^a-z0-9_-]+/i', '-', $fallbackId) ?: '');
+            $fromId = trim($fromId, '-');
+            $slug = $fromId !== '' ? $fromId : ('post-'.substr(md5($title.microtime(true)), 0, 8));
+        }
+
+        return $slug;
+    }
+
+    /**
      * List all articles with search, filter, and pagination.
      */
     public function index(Request $request, ?string $storeId = null): JsonResponse
@@ -171,18 +186,21 @@ class BlogController extends Controller
         $publishedCount = count(array_filter($allArticles, fn($a) => ($a['status'] ?? '') === 'published'));
         $draftsCount = count(array_filter($allArticles, fn($a) => ($a['status'] ?? '') === 'draft'));
 
-        $featuredId = $payload['featured_article_id'] ?? 'art-2';
+        $featuredId = $payload['featured_article_id'] ?? null;
         $featuredArticle = null;
-        foreach ($allArticles as $art) {
-            if (($art['id'] ?? '') === $featuredId) {
-                $featuredArticle = $art;
-                break;
+        if (is_string($featuredId) && $featuredId !== '') {
+            foreach ($allArticles as $art) {
+                if (($art['id'] ?? '') === $featuredId) {
+                    $featuredArticle = $art;
+                    break;
+                }
             }
         }
         if (! $featuredArticle && count($allArticles) > 0) {
             $featuredArticle = $allArticles[0];
         }
 
+        // Locale-neutral metric chips — UI localizes labels (no English chrome in AR).
         return response()->json([
             'success' => true,
             'data' => array_values($articles),
@@ -192,9 +210,9 @@ class BlogController extends Controller
                 'total_comments' => $totalComments,
                 'published' => $publishedCount,
                 'drafts' => $draftsCount,
-                'weekly_articles_growth' => "+{$publishedCount} active",
-                'weekly_views_growth' => "{$totalViews} total views",
-                'weekly_comments_growth' => "{$totalComments} comments",
+                'weekly_articles_growth' => (string) $publishedCount,
+                'weekly_views_growth' => (string) $totalViews,
+                'weekly_comments_growth' => (string) $totalComments,
             ],
             'featured_article' => $featuredArticle,
             'post_settings' => $payload['blog_post_settings'] ?? [],
@@ -229,18 +247,19 @@ class BlogController extends Controller
         $payload = $this->getStorePayload($id);
         $articles = $payload['blog_articles'] ?? [];
 
+        $articleId = 'art-' . Str::random(8);
         $newArticle = [
-            'id' => 'art-' . Str::random(8),
+            'id' => $articleId,
             'store_id' => $id,
             'title' => $data['title'],
-            'slug' => Str::slug($data['title']),
+            'slug' => $this->makeArticleSlug($data['title'], $articleId),
             'excerpt' => $data['excerpt'] ?? '',
             'content' => $data['content'] ?? '',
             'category' => $data['category'],
             'author' => [
-                'name' => $data['author_name'] ?? 'Admin',
+                'name' => $data['author_name'] ?? '',
                 'avatar' => $data['author_avatar'] ?? '',
-                'role' => 'Store Staff',
+                'role' => '',
             ],
             'status' => $data['status'],
             'views' => 0,
@@ -304,7 +323,7 @@ class BlogController extends Controller
             if ($art['id'] === $articleId) {
                 if (isset($data['title'])) {
                     $art['title'] = $data['title'];
-                    $art['slug'] = Str::slug($data['title']);
+                    $art['slug'] = $this->makeArticleSlug($data['title'], (string) ($art['id'] ?? $articleId));
                 }
                 if (isset($data['excerpt'])) $art['excerpt'] = $data['excerpt'];
                 if (isset($data['content'])) $art['content'] = $data['content'];
@@ -678,7 +697,7 @@ class BlogController extends Controller
             ],
             'social_sharing' => [
                 'enabled' => false,
-                'platforms' => ['pinterest', 'twitter', 'linkedin', 'facebook', 'instagram'],
+                'platforms' => ['pinterest', 'twitter', 'linkedin', 'facebook', 'instagram', 'tiktok', 'snapchat', 'youtube'],
                 'button_style' => 'Icon + Text',
                 'button_size' => 'Medium',
                 'show_share_count' => false,
@@ -732,6 +751,20 @@ class BlogController extends Controller
                 'display_delay_seconds' => 0,
                 'show_on_mobile' => true,
                 'coupon_code' => '',
+            ],
+            'promo_banner' => [
+                'enabled' => false,
+                'image_url' => '',
+                'title' => '',
+                'subtitle' => '',
+                'cta_text' => '',
+                'cta_url' => '',
+                'open_in_new_tab' => true,
+            ],
+            'article_faq' => [
+                'enabled' => false,
+                'section_title' => '',
+                'items' => [],
             ],
         ];
     }

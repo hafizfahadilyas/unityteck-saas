@@ -598,7 +598,16 @@ export interface Order {
   deliveryLocation: string;
   status: OrderStatus;
   paymentMethod: PaymentMethod;
-  paymentStatus?: 'Paid' | 'Pending' | 'Failed' | 'Refunded';
+  paymentStatus?:
+    | 'Paid'
+    | 'Pending'
+    | 'Pending Payment'
+    | 'Failed'
+    | 'Payment Failed'
+    | 'Refunded'
+    | 'Partially Paid'
+    | 'Partially Refunded'
+    | 'Unpaid';
   transactionId?: string;
   paymentDate?: string;
   date: string;

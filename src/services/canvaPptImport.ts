@@ -112,6 +112,20 @@ function extractAllText(xmlChunk: string): string {
   return parts.join(' ').replace(/\s+/g, ' ').trim();
 }
 
+function extractFontFamily(xmlChunk: string, text: string): string | undefined {
+  const latin =
+    xmlChunk.match(/<a:latin[^>]*\btypeface="([^"]+)"/i)?.[1] ||
+    xmlChunk.match(/<a:ea[^>]*\btypeface="([^"]+)"/i)?.[1] ||
+    xmlChunk.match(/<a:cs[^>]*\btypeface="([^"]+)"/i)?.[1];
+  if (!latin) return undefined;
+  const f = latin.trim();
+  const arHint = /[\u0600-\u06FF]/.test(text);
+  if (arHint && /amiri|cairo|tajawal|noto.*arabic|almarai/i.test(f)) {
+    return f.replace(/^.*$/i, (n) => (n.toLowerCase().includes('tajawal') ? 'Tajawal' : n));
+  }
+  return f;
+}
+
 function extractFontSizePt(xmlChunk: string): number {
   // a:sz is in hundredths of a point
   const m = xmlChunk.match(/<a:sz[^>]*\bval="(\d+)"/i) || xmlChunk.match(/\bsz="(\d+)"/i);
@@ -578,6 +592,7 @@ async function pushTextOrShapeLayer(chunk: string, box: BoxPx, ctx: ParseCtx): P
     const bgColor = addedImage || hasNoFill || !shapeBgColor || shapeBgColor.toLowerCase() === fontColor.toLowerCase()
       ? undefined
       : shapeBgColor;
+    const fontFamily = extractFontFamily(txBodyChunk, text);
     ctx.layers.push({
       id: uid('txt'),
       type: fontSize >= 36 ? 'headline' : text.includes('\n') ? 'subtitle' : 'custom_text',
@@ -588,6 +603,7 @@ async function pushTextOrShapeLayer(chunk: string, box: BoxPx, ctx: ParseCtx): P
       height: Math.max(40, box.h),
       fontSize: Math.round(fontSize * 1.33),
       fontColor,
+      fontFamily,
       bgColor: bgColor || undefined,
       isBold: isBold(chunk),
       isItalic: isItalic(chunk),

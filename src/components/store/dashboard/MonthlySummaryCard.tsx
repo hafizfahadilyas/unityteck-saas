@@ -76,13 +76,10 @@ export const MonthlySummaryCard: React.FC<MonthlySummaryCardProps> = React.memo(
       className="u-card p-3.5 sm:p-5 rounded-[1.25rem] shadow-xs flex flex-col justify-between w-full h-full min-h-[280px] min-w-0"
       style={{ fontFamily: 'var(--font-ui)', color: 'var(--card-fg)' }}
     >
-      {/* ── Card Header ── */}
-      <div
-        className="flex items-center justify-between pb-3 mb-3 gap-2"
-        style={{ borderBottom: '1px solid var(--glass-border-soft, var(--border))' }}
-      >
+      {/* ── Card Header (no section border — BAQI A3) ── */}
+      <div className="flex items-center justify-between pb-3 mb-3 gap-2">
         <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-          <div className="u-icon w-8 h-8 flex items-center justify-center border shrink-0 rounded-xl" style={{ borderColor: 'var(--glass-border, var(--border))' }}>
+          <div className="u-icon w-8 h-8 flex items-center justify-center shrink-0 rounded-xl" style={{ background: 'var(--icon-box-bg)' }}>
             <Calendar className="w-4 h-4" strokeWidth={1.75} />
           </div>
           <div className="min-w-0">
@@ -116,7 +113,7 @@ export const MonthlySummaryCard: React.FC<MonthlySummaryCardProps> = React.memo(
           return (
             <div
               key={item.id}
-              className="store-glass-kpi p-2.5 sm:p-3 xl:p-3.5 flex flex-col justify-between group transition-colors min-w-0"
+              className="store-glass-kpi p-2.5 sm:p-3 xl:p-3.5 flex flex-col justify-between group min-w-0 cursor-default"
             >
               <div className="flex items-start gap-2 sm:gap-2.5 min-w-0">
                 <div

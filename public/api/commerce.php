@@ -753,7 +753,7 @@ function souq_require_merchant_bearer(): bool
     return true;
 }
 
-/** Guest checkout OFF by default (owner lifetime). Merchant may set checkout.allowGuest=true. */
+/** Guest checkout ON by default; merchant may set checkout.allowGuest=false to require login. */
 function souq_store_allows_guest_checkout(PDO $pdo, string $storeId): bool
 {
     if ($storeId === '' || !function_exists('souq_store_data')) {
@@ -780,7 +780,7 @@ function souq_store_allows_guest_checkout(PDO $pdo, string $storeId): bool
             return (bool) $nested['allowGuest'];
         }
     }
-    return false;
+    return true;
 }
 
 function souq_ensure_sf_sessions_table(PDO $pdo): void
@@ -3184,13 +3184,25 @@ function souq_commerce_dispatch(PDO $pdo, string $uri, string $method, string $s
             return true;
         }
         souq_ensure_customer_profile_columns($pdo);
-        $st = $pdo->prepare('SELECT * FROM customers WHERE store_id = ? ORDER BY created_at DESC');
-        $st->execute([$storeId]);
+        $all = !empty($_GET['all']);
+        $perPage = min(200, max(1, (int) ($_GET['per_page'] ?? 0)));
+        $page = max(1, (int) ($_GET['page'] ?? 1));
+        // Dashboard boot sends per_page — full Customers tab can pass all=1.
+        if (!$all && $perPage > 0) {
+            $offset = ($page - 1) * $perPage;
+            $st = $pdo->prepare(
+                'SELECT * FROM customers WHERE store_id = ? ORDER BY created_at DESC LIMIT ' . (int) $perPage . ' OFFSET ' . (int) $offset
+            );
+            $st->execute([$storeId]);
+        } else {
+            $st = $pdo->prepare('SELECT * FROM customers WHERE store_id = ? ORDER BY created_at DESC');
+            $st->execute([$storeId]);
+        }
         $rows = [];
         while ($row = $st->fetch()) {
             $rows[] = souq_customer_row($row);
         }
-        echo json_encode(['data' => $rows]);
+        echo json_encode(['data' => $rows, 'store_id' => $storeId]);
         return true;
     }
 

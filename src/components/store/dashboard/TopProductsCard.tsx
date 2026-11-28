@@ -54,11 +54,11 @@ export const TopProductsCard: React.FC<TopProductsCardProps> = React.memo(({
 
   return (
     <div
-      className="u-card p-3.5 sm:p-4 rounded-2xl shadow-xs flex flex-col h-full min-h-[280px] max-h-[320px]"
+      className="u-card p-3.5 sm:p-4 rounded-2xl shadow-xs flex flex-col h-full min-h-[280px] w-full"
       style={{ fontFamily: 'var(--font-ui)' }}
     >
-      {/* ── Card Header ── */}
-      <div className="flex items-center justify-between pb-2.5 mb-2 shrink-0" style={{ borderBottom: '1px solid var(--border)' }}>
+      {/* ── Card Header (no section border — BAQI A3) ── */}
+      <div className="flex items-center justify-between pb-2.5 mb-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <div className="u-icon-brand w-7 h-7 rounded-xl flex items-center justify-center shrink-0">
             <Crown className="w-3.5 h-3.5" />
@@ -102,7 +102,7 @@ export const TopProductsCard: React.FC<TopProductsCardProps> = React.memo(({
             <div
               key={item.id}
               onClick={() => onSelectProduct?.(item.id)}
-              className="flex items-center gap-2 group cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40 p-1 rounded-xl transition-colors"
+              className="u-dash-product-row flex items-center gap-2 group cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40 p-1 rounded-xl"
             >
               <span className="u-icon-brand w-4.5 h-4.5 rounded-md font-bold text-[10px] flex items-center justify-center shrink-0">
                 {index + 1}
@@ -113,7 +113,7 @@ export const TopProductsCard: React.FC<TopProductsCardProps> = React.memo(({
                   <img
                     src={item.image}
                     alt={item.name}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                    className="w-full h-full object-cover"
                   />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center text-slate-400">

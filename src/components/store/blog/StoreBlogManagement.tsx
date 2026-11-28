@@ -67,9 +67,9 @@ export const StoreBlogManagement: React.FC<StoreBlogManagementProps> = ({
     total_comments: 0,
     published: 0,
     drafts: 0,
-    weekly_articles_growth: '0 this week',
-    weekly_views_growth: '0% this week',
-    weekly_comments_growth: '0% this week',
+    weekly_articles_growth: '0',
+    weekly_views_growth: '0',
+    weekly_comments_growth: '0',
   });
   const [featuredArticle, setFeaturedArticle] = useState<BlogArticleItem | null>(null);
 
@@ -412,7 +412,11 @@ export const StoreBlogManagement: React.FC<StoreBlogManagementProps> = ({
               {metrics.total_articles}
             </div>
             <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1 mt-0.5">
-              <span>{metrics.weekly_articles_growth || (isAr ? '—' : '—')}</span>
+              <span>
+                {isAr
+                  ? `${metrics.published} منشورة`
+                  : `${metrics.published} published`}
+              </span>
             </div>
           </div>
         </div>
@@ -430,7 +434,11 @@ export const StoreBlogManagement: React.FC<StoreBlogManagementProps> = ({
               {metrics.total_views.toLocaleString()}
             </div>
             <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1 mt-0.5">
-              <span>{metrics.weekly_views_growth || (isAr ? '—' : '—')}</span>
+              <span>
+                {isAr
+                  ? `${metrics.total_views.toLocaleString()} مشاهدة`
+                  : `${metrics.total_views.toLocaleString()} views`}
+              </span>
             </div>
           </div>
         </div>
@@ -448,7 +456,11 @@ export const StoreBlogManagement: React.FC<StoreBlogManagementProps> = ({
               {metrics.total_comments}
             </div>
             <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1 mt-0.5">
-              <span>{metrics.weekly_comments_growth || (isAr ? '—' : '—')}</span>
+              <span>
+                {isAr
+                  ? `${metrics.total_comments} تعليق`
+                  : `${metrics.total_comments} comments`}
+              </span>
             </div>
           </div>
         </div>

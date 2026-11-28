@@ -307,10 +307,58 @@ export const ProductCardsForm: React.FC = () => {
                 className="w-full px-2.5 py-1.5 text-xs rounded-xl border outline-none"
                 style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--text)' }}
               >
-                <option value={3}>{isAr ? '3 منتجات' : '3 Products'}</option>
-                <option value={4}>{isAr ? '4 منتجات' : '4 Products'}</option>
-                <option value={5}>{isAr ? '5 منتجات' : '5 Products'}</option>
+                {[2, 3, 4, 5, 6, 7, 8].map((n) => (
+                  <option key={n} value={n}>
+                    {isAr ? `${n} منتجات` : `${n} products`}
+                  </option>
+                ))}
               </select>
+            </div>
+
+            <div>
+              <span className="text-[10px] font-bold uppercase text-muted block mb-1">
+                {isAr ? 'ارتفاع صورة المنتج (وحدات × 16 بكسل)' : 'Product image height (units × 16px)'}
+              </span>
+              <input
+                type="number"
+                min={5}
+                max={30}
+                value={settings.imageHeight}
+                onChange={(e) => setVal('imageHeight', Math.min(30, Math.max(5, Number(e.target.value) || 17)))}
+                className="w-full px-2.5 py-1.5 text-xs rounded-xl border outline-none"
+                style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--text)' }}
+              />
+              <p className="text-[10px] text-muted mt-1">
+                {isAr
+                  ? `الافتراضي 17 وحدة = 272 بكسل (الحالي ${Number(settings.imageHeight || 17) * 16} بكسل)`
+                  : `Default 17 units = 272px (now ${Number(settings.imageHeight || 17) * 16}px)`}
+              </p>
+            </div>
+
+            <div>
+              <span className="text-[10px] font-bold uppercase text-muted block mb-1">
+                {isAr ? 'طريقة عرض الصورة' : 'Image display'}
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setVal('imageFit', 'cover')}
+                  className={`flex-1 py-1.5 rounded-xl border text-xs font-bold ${
+                    (settings.imageFit || 'cover') === 'cover' ? 'bg-emerald-600 text-white border-emerald-600' : ''
+                  }`}
+                >
+                  {isAr ? 'تغطية' : 'Cover'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVal('imageFit', 'contain')}
+                  className={`flex-1 py-1.5 rounded-xl border text-xs font-bold ${
+                    settings.imageFit === 'contain' ? 'bg-emerald-600 text-white border-emerald-600' : ''
+                  }`}
+                >
+                  {isAr ? 'الصورة كاملة' : 'Contain'}
+                </button>
+              </div>
             </div>
 
             <div className="flex items-center justify-between">

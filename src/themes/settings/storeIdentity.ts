@@ -4,6 +4,7 @@
  */
 
 import { bumpStore } from '../../api/cacheTags';
+import { resolveStoreLogoSrc } from '../../utils/storeLogo';
 import { isRetiredContactDigits, scrubPublicEmail, syncStoreContactIntoTheme } from './storeContact';
 
 /**
@@ -46,13 +47,14 @@ export type StoreIdentitySettings = {
   updatedAt: string;
 };
 
-/** Drop Vite `/src/assets/` and other non-CDN placeholders — not valid live media. */
+/** Drop Vite `/src/assets/` and placeholder tokens (flower/store/coffee) — not valid live media. */
 export function normalizeIdentityMediaUrl(url: unknown): string {
   const raw = String(url || '').trim();
   if (!raw) return '';
   if (/^\/src\/assets\//i.test(raw)) return '';
   if (/unsplash\.com\/photo-1561181286/i.test(raw)) return '';
-  return raw;
+  // Reject keyword placeholders that are not image URLs (sidebar must never render these)
+  return resolveStoreLogoSrc(raw);
 }
 
 /**

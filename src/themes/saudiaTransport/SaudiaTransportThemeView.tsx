@@ -42,8 +42,17 @@ import { readTrafficSource } from '../../utils/trafficSource';
 import { trackStorefrontEvent } from '../../utils/storefrontAnalytics';
 import { readSfCustomer } from '../flowersPremium/sfCustomerSession';
 import {
+  blecoPageFromLocation,
+  blecoProductIdFromLocation,
+  pushBlecoHomeUrl,
+  pushBlecoPageUrl,
+  pushBlecoProductUrl,
+  type BlecoProductRouteMode,
+} from './blecoStorefrontNav';
+import {
   validateStorefrontCoupon,
   fetchStoreReviewsApi,
+  fetchWidgetCategories,
   calculateShippingRates,
   type StoreReviewRecord,
 } from '../../api/tenantApi';
@@ -82,6 +91,18 @@ import {
   AlsaeediCatalogSkeleton,
   AlsaeediReviewsSkeleton,
 } from './components/AlsaeediSkeletons';
+import { BlecoCartPage } from './pages/BlecoCartPage';
+import { BlecoCheckoutPage } from './pages/BlecoCheckoutPage';
+import { BlecoThankYouPage } from './pages/BlecoThankYouPage';
+import { BlecoTrackOrderPage } from './pages/BlecoTrackOrderPage';
+import {
+  writeBlecoLastOrder,
+  type BlecoCartItem,
+  type BlecoLastOrder,
+  type BlecoStorefrontPage,
+} from './pages/types';
+import type { PaymentMethodId } from '../../components/storefront/checkout/PaymentGatewaySelector';
+import { isValidSaudiMobile } from '../../utils/phone';
 import './saudiaTransport.css';
 
 interface SaudiaTransportThemeViewProps {
@@ -89,15 +110,7 @@ interface SaudiaTransportThemeViewProps {
   isAdmin?: boolean;
 }
 
-interface CartItem {
-  product: Product;
-  quantity: number;
-  selectedColor?: SeatColorOption | FloorMatColorOption;
-  selectedMaterial?: string;
-  selectedCoverage?: string;
-  unitPrice: number;
-  specs?: FloorMatCustomSpecs;
-}
+type CartItem = BlecoCartItem;
 
 // WhatsApp icon SVG glyph
 function WhatsAppGlyph({ className = 'w-4 h-4' }: { className?: string }) {
@@ -149,6 +162,68 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
     }
   }, [storeId, activeStore, syncTick]);
 
+  // Live categories from API (dashboard Categories) — store_id isolated
+  const [liveCategories, setLiveCategories] = useState<CategoryItem[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    if (!storeId) return;
+    fetchWidgetCategories(storeId)
+      .then((rows) => {
+        if (cancelled) return;
+        const mapped: CategoryItem[] = (rows || [])
+          .filter((r) => r?.id && !String(r.id).startsWith('cat-group-'))
+          .map((r) => ({
+            id: String(r.id),
+            name: r.name_ar || r.name || '',
+            nameAr: r.name_ar || r.name || '',
+            nameEn: r.name || r.name_ar || '',
+            image: r.image_url || undefined,
+            productCount: 0,
+          }));
+        setLiveCategories(mapped);
+      })
+      .catch(() => {
+        if (!cancelled) setLiveCategories([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [storeId, syncTick]);
+
+  const heroFromSettings = useMemo(() => {
+    const slide = themeSettings?.slider?.slides?.find((s: { image?: string; enabled?: boolean }) => s?.image) ||
+      themeSettings?.slider?.slides?.[0];
+    const banner = themeSettings?.banners?.banners?.find((b: { image?: string }) => b?.image) ||
+      themeSettings?.banners?.banners?.[0];
+    const image =
+      (slide as { image?: string } | undefined)?.image ||
+      (banner as { image?: string } | undefined)?.image ||
+      '';
+    return {
+      image: String(image || '').trim(),
+      headlineAr: String(
+        (slide as { titleAr?: string; title?: string } | undefined)?.titleAr ||
+          (slide as { titleAr?: string; title?: string } | undefined)?.title ||
+          '',
+      ).trim(),
+      headlineEn: String(
+        (slide as { titleEn?: string; title?: string } | undefined)?.titleEn ||
+          (slide as { titleEn?: string; title?: string } | undefined)?.title ||
+          '',
+      ).trim(),
+      subheadAr: String(
+        (slide as { subtitleAr?: string; subtitle?: string } | undefined)?.subtitleAr ||
+          (slide as { subtitleAr?: string; subtitle?: string } | undefined)?.subtitle ||
+          '',
+      ).trim(),
+      subheadEn: String(
+        (slide as { subtitleEn?: string; subtitle?: string } | undefined)?.subtitleEn ||
+          (slide as { subtitleEn?: string; subtitle?: string } | undefined)?.subtitle ||
+          '',
+      ).trim(),
+    };
+  }, [themeSettings]);
+
   // Bilingual State (AR / EN) — local storefront only; do not write admin prefs (avoids chrome flip).
   const [currentLang, setCurrentLang] = useState<'ar' | 'en'>(locale === 'en' ? 'en' : 'ar');
   const isAr = currentLang === 'ar';
@@ -171,9 +246,13 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
     }
   }, [storeId, recordStoreVisit]);
 
-  // View Mode: 'home' vs 'catalog' vs 'booking'
-  const [viewMode, setViewMode] = useState<'home' | 'catalog' | 'booking'>(() => {
+  // View Mode: home / catalog / booking / product + full pages (cart, checkout, thankyou, track, profile)
+  const [viewMode, setViewMode] = useState<BlecoStorefrontPage>(() => {
     if (typeof window !== 'undefined') {
+      const route = blecoProductIdFromLocation();
+      if (route.id) return 'product';
+      const fromPath = blecoPageFromLocation();
+      if (fromPath) return fromPath;
       const hash = window.location.hash.toLowerCase();
       const p = window.location.pathname.toLowerCase();
       if (hash.includes('booking') || hash.includes('services') || p.endsWith('/booking')) {
@@ -185,6 +264,14 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
     }
     return 'home';
   });
+  const [productPageId, setProductPageId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return blecoProductIdFromLocation().id;
+  });
+  const [productPageMode, setProductPageMode] = useState<BlecoProductRouteMode>(() => {
+    if (typeof window === 'undefined') return 'product-buy';
+    return blecoProductIdFromLocation().mode;
+  });
 
   useEffect(() => {
     const handleHash = () => {
@@ -195,8 +282,29 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
         setViewMode('catalog');
       }
     };
+    const handlePop = () => {
+      const route = blecoProductIdFromLocation();
+      if (route.id) {
+        setProductPageId(route.id);
+        setProductPageMode(route.mode);
+        setViewMode('product');
+        return;
+      }
+      const page = blecoPageFromLocation();
+      if (page) {
+        setViewMode(page);
+        setIsAccountModalOpen(page === 'profile');
+        return;
+      }
+      setViewMode('home');
+      setIsAccountModalOpen(false);
+    };
     window.addEventListener('hashchange', handleHash);
-    return () => window.removeEventListener('hashchange', handleHash);
+    window.addEventListener('popstate', handlePop);
+    return () => {
+      window.removeEventListener('hashchange', handleHash);
+      window.removeEventListener('popstate', handlePop);
+    };
   }, []);
 
   useEffect(() => {
@@ -378,8 +486,22 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
       return [];
     }
   });
-  const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
+
+  const navigateBleco = (page: BlecoStorefrontPage) => {
+    const slug = (activeStore as { slug?: string } | null)?.slug || null;
+    if (page === 'home') {
+      pushBlecoHomeUrl(activeStore?.id || storeId, slug);
+    } else if (page !== 'product') {
+      pushBlecoPageUrl(page, activeStore?.id || storeId, slug);
+    }
+    setViewMode(page);
+    if (page !== 'profile') setIsAccountModalOpen(false);
+    if (page === 'profile') setIsAccountModalOpen(true);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
 
   useEffect(() => {
     try {
@@ -399,24 +521,57 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
     if (p === 'catalog' || p === 'shop' || p === 'products' || p === 'fleet') {
       setViewMode('catalog');
       setSelectedProduct(null);
+      setIsAccountModalOpen(false);
+    } else if (p === 'booking' || p === 'services' || p === 'appointments') {
+      setViewMode('booking');
+      setSelectedProduct(null);
+      setIsAccountModalOpen(false);
     } else if (p === 'cart') {
-      setCartDrawerOpen(true);
-      setCheckoutOpen(false);
+      setViewMode('cart');
+      setIsAccountModalOpen(false);
     } else if (p === 'checkout') {
-      setCartDrawerOpen(false);
-      setCheckoutOpen(true);
-    } else if (p === 'profile' || p === 'crm' || p === 'account' || p === 'login') {
+      setViewMode('checkout');
+      setIsAccountModalOpen(false);
+    } else if (p === 'thankyou' || p === 'thank-you') {
+      setViewMode('thankyou');
+      setIsAccountModalOpen(false);
+    } else if (p === 'track-order' || p === 'track') {
+      setViewMode('track-order');
+      setIsAccountModalOpen(false);
+    } else if (p === 'profile' || p === 'crm' || p === 'account' || p === 'login' || p === 'orders') {
+      setViewMode('profile');
       setIsAccountModalOpen(true);
-    } else if (p === 'product' || p === 'product-detail' || p === 'detail') {
-      const firstProd = (currentProducts && currentProducts.length > 0 ? currentProducts[0] : null);
-      if (firstProd) {
-        setSelectedProduct(firstProd);
+    } else if (
+      p === 'product' ||
+      p === 'product-detail' ||
+      p === 'detail' ||
+      p === 'product-buy' ||
+      p === 'buy'
+    ) {
+      const route = blecoProductIdFromLocation();
+      if (route.id) {
+        setProductPageId(route.id);
+        setProductPageMode(route.mode);
+        setViewMode('product');
       }
     } else if (p === 'home') {
+      // Never stomp a real mount path (/bleco/products, /bleco/booking, …) with default home.
+      const fromPath = blecoPageFromLocation();
+      const route = blecoProductIdFromLocation();
+      if (route.id) {
+        setProductPageId(route.id);
+        setProductPageMode(route.mode);
+        setViewMode('product');
+        return;
+      }
+      if (fromPath && fromPath !== 'home') {
+        setViewMode(fromPath);
+        setIsAccountModalOpen(fromPath === 'profile');
+        return;
+      }
       setViewMode('home');
       setSelectedProduct(null);
-      setCartDrawerOpen(false);
-      setCheckoutOpen(false);
+      setIsAccountModalOpen(false);
     }
   }, [initialPage, currentProducts]);
   
@@ -531,8 +686,7 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
     };
   }, [storeId]);
 
-  // Checkout State
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  // Checkout State (full page — not modal)
   const [checkoutBusy, setCheckoutBusy] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [couponCode, setCouponCode] = useState('');
@@ -542,15 +696,17 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
   const [shippingFee, setShippingFee] = useState(0);
   const [shippingBusy, setShippingBusy] = useState(false);
   const [shippingLabel, setShippingLabel] = useState<string | null>(null);
-  const [orderCompleteData, setOrderCompleteData] = useState<{ orderNumber: string; total: number } | null>(null);
+  const [orderCompleteData, setOrderCompleteData] = useState<BlecoLastOrder | null>(null);
+  const [orderSuccessPopup, setOrderSuccessPopup] = useState<BlecoLastOrder | null>(null);
   const [checkoutForm, setCheckoutForm] = useState({
     name: '',
     phone: '',
     city: 'مكة المكرمة',
     address: '',
-    paymentMethod: 'cod' as 'cod' | 'mada',
+    paymentMethod: 'cod' as PaymentMethodId,
     notes: '',
   });
+  const checkoutOpen = viewMode === 'checkout';
 
   useEffect(() => {
     if (!checkoutOpen || !activeStore?.id) return;
@@ -577,9 +733,10 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
       meta: {
         city: checkoutForm.city || undefined,
         address_set: Boolean(checkoutForm.address.trim()),
+        shipping_fee: shippingFee,
       },
     });
-  }, [checkoutOpen, activeStore?.id, checkoutForm.city, checkoutForm.address]);
+  }, [checkoutOpen, activeStore?.id, checkoutForm.city, checkoutForm.address, shippingFee]);
 
   useEffect(() => {
     if (!checkoutOpen || !activeStore?.id || !checkoutForm.paymentMethod) return;
@@ -630,7 +787,7 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
   const [catalogSort, setCatalogSort] = useState<'featured' | 'price-asc' | 'price-desc'>('featured');
   const [catalogPageLimit, setCatalogPageLimit] = useState(24);
 
-  const storeCatalog = useMemo(() => {
+  const storeCatalog = useMemo<Product[]>(() => {
     // Prefer live API products for this store_id only
     if (currentProducts && currentProducts.length > 0) {
       return currentProducts;
@@ -764,6 +921,67 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
 
   const seatCoversCount = useMemo(() => storeCatalog.filter(isSeatCoverProduct).length, [storeCatalog]);
   const floorMatsCount = useMemo(() => storeCatalog.filter(isFloorMatProduct).length, [storeCatalog]);
+
+  const openBlecoProductPage = (
+    product: Product,
+    mode: BlecoProductRouteMode = 'product-buy',
+    color?: SeatColorOption | null,
+    cardImg?: string | null,
+  ) => {
+    if (color) setDetailColor(color);
+    if (cardImg) setSelectedProductGalleryImg(cardImg);
+    setProductPageId(product.id);
+    setProductPageMode(mode);
+    setViewMode('product');
+    if (isFloorMatProduct(product)) {
+      setSelectedFloorMatModal(product);
+      setSelectedProduct(null);
+    } else {
+      setSelectedProduct(product);
+      setSelectedFloorMatModal(null);
+    }
+    pushBlecoProductUrl(product.id, mode, storeId, activeStore?.slug);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const closeBlecoProductPage = () => {
+    setProductPageId(null);
+    setSelectedProduct(null);
+    setSelectedFloorMatModal(null);
+    setViewMode('home');
+    pushBlecoHomeUrl(storeId, activeStore?.slug);
+  };
+
+  const syncBlecoProductFromUrl = () => {
+    const route = blecoProductIdFromLocation();
+    if (!route.id) {
+      setViewMode((prev) => (prev === 'product' ? 'home' : prev));
+      setProductPageId(null);
+      setSelectedProduct(null);
+      setSelectedFloorMatModal(null);
+      return;
+    }
+    const live = storeCatalog.find((p) => String(p.id) === String(route.id));
+    if (!live) return;
+    setProductPageId(route.id);
+    setProductPageMode(route.mode);
+    setViewMode('product');
+    if (isFloorMatProduct(live)) {
+      setSelectedFloorMatModal(live);
+      setSelectedProduct(null);
+    } else {
+      setSelectedProduct(live);
+      setSelectedFloorMatModal(null);
+    }
+  };
+
+  useEffect(() => {
+    syncBlecoProductFromUrl();
+    const onPop = () => syncBlecoProductFromUrl();
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storeCatalog, syncTick]);
 
   const fullFilteredProducts = useMemo(() => {
     return storeCatalog.filter(product => {
@@ -950,8 +1168,7 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
   const directBuyFloorMat = (product: Product, quantity: number, specs: FloorMatCustomSpecs) => {
     addFloorMatToCart(product, quantity, specs);
     setSelectedFloorMatModal(null);
-    setCartDrawerOpen(false);
-    setCheckoutOpen(true);
+    navigateBleco('checkout');
   };
 
   const updateQuantity = (idx: number, qty: number) => {
@@ -1096,19 +1313,12 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
     setCheckoutError(null);
     const storeIdResolved = storeId || activeStore?.id || 'store-bleco';
     const sfCustomer = readSfCustomer(storeIdResolved);
-    // Lifetime: login required (no guest order)
-    if (!sfCustomer?.customerId) {
-      setCheckoutError(
-        isAr
-          ? 'يلزم تسجيل الدخول لإتمام الطلب. افتح حسابي أولاً.'
-          : 'Sign in is required to place an order. Open Account first.',
-      );
-      setCheckoutOpen(false);
-      setIsAccountModalOpen(true);
-      return;
-    }
     if (!checkoutForm.name || !checkoutForm.phone || !checkoutForm.address || !checkoutForm.city) {
       setCheckoutError(isAr ? 'يرجى تعبئة جميع الحقول المطلوبة' : 'Please fill all required fields');
+      return;
+    }
+    if (!isValidSaudiMobile(checkoutForm.phone)) {
+      setCheckoutError(isAr ? 'رقم الجوال غير صحيح' : 'Invalid Saudi mobile number');
       return;
     }
     if (cart.length === 0) {
@@ -1117,6 +1327,11 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
     }
 
     const payable = Math.max(0, cartTotal - couponDiscount) + Math.max(0, shippingFee);
+    const payLabel = checkoutForm.paymentMethod === 'cod'
+      ? 'Cash on Delivery'
+      : checkoutForm.paymentMethod === 'bank_transfer'
+        ? 'bank_transfer'
+        : checkoutForm.paymentMethod;
     const itemsPayload = cart.map((it) => {
       const sp = it.specs as any;
       const carDetail = sp
@@ -1141,12 +1356,12 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
           {
             customerName: checkoutForm.name,
             customerPhone: checkoutForm.phone,
-            customerEmail: sfCustomer.email || undefined,
-            customerId: sfCustomer.customerId,
+            customerEmail: sfCustomer?.email || undefined,
+            customerId: sfCustomer?.customerId || undefined,
             deliveryLocation: `${checkoutForm.city} - ${checkoutForm.address}`,
             total: payable,
             status: 'pending',
-            paymentMethod: checkoutForm.paymentMethod === 'cod' ? 'Cash on Delivery' : 'mada',
+            paymentMethod: payLabel,
             paymentStatus: 'pending',
             source: readTrafficSource().source,
             medium: readTrafficSource().medium || undefined,
@@ -1209,7 +1424,7 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
               discount: couponDiscount,
               shipping: shippingFee,
               status: 'pending',
-              paymentMethod: checkoutForm.paymentMethod === 'cod' ? 'Cash on Delivery' : 'mada',
+              paymentMethod: payLabel,
               paymentStatus: 'Pending',
               source: readTrafficSource().source,
               customerNotes: [
@@ -1221,19 +1436,34 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
             }),
           },
         );
-        setOrderCompleteData({ orderNumber: persisted.orderNumber, total: payable });
+        const lastOrder: BlecoLastOrder = {
+          orderNumber: persisted.orderNumber,
+          total: payable,
+          subtotal: cartTotal,
+          shippingFee,
+          discount: couponDiscount,
+          customerName: checkoutForm.name,
+          customerPhone: checkoutForm.phone,
+          city: checkoutForm.city,
+          address: checkoutForm.address,
+          paymentMethod: checkoutForm.paymentMethod,
+          createdAt: new Date().toISOString(),
+          items: cart.map((it) => ({
+            id: it.product.id,
+            name: `${it.product.nameAr || it.product.name}`.trim(),
+            quantity: it.quantity,
+            unitPrice: it.unitPrice,
+            image: it.selectedColor?.image || it.product.image,
+          })),
+        };
+        writeBlecoLastOrder(storeIdResolved, lastOrder);
+        setOrderCompleteData(lastOrder);
+        setOrderSuccessPopup(lastOrder);
         setCart([]);
         setCouponCode('');
         setCouponDiscount(0);
         setCouponMessage(null);
-        setCheckoutOpen(false);
-        addToast({
-          type: 'success',
-          title: isAr ? 'تم استلام الطلب' : 'Order received',
-          message: isAr
-            ? `رقم الطلب ${persisted.orderNumber}`
-            : `Order ${persisted.orderNumber}`,
-        });
+        navigateBleco('thankyou');
       } catch {
         setCheckoutError(isAr ? 'تعذر إتمام الطلب. حاول مرة أخرى.' : 'Could not place order. Please try again.');
       } finally {
@@ -1246,18 +1476,83 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
     ? (activeStore?.nameAr || BLECO_STORE_INFO.nameAr)
     : (activeStore?.nameEn || BLECO_STORE_INFO.nameEn);
 
+  const isProductPage = viewMode === 'product' && !!productPageId;
   const isAnyModalOpen = !!(
-    selectedProduct || 
-    selectedFloorMatModal || 
-    selectedBlogPost || 
-    vehicleMatchModalOpen || 
-    cartDrawerOpen || 
-    checkoutOpen
+    (selectedProduct && !isProductPage) ||
+    (selectedFloorMatModal && !isProductPage) ||
+    selectedBlogPost ||
+    vehicleMatchModalOpen ||
+    orderSuccessPopup
   );
 
+  // Global store color variables (syncs Customize Theme colors when set by merchant)
+  const globalColorStyle = useMemo(() => {
+    const c = themeSettings?.colors;
+    const vars: Record<string, string> = {};
+    const isDefaultFloraOrPurple = (hex?: string) => {
+      const h = String(hex || '').trim().toLowerCase();
+      return !h || h === '#3e0f77' || h === '#059669' || h === '#102a1c' || h === '#0f172a';
+    };
+    if (c?.promoLabelBgColor && !isDefaultFloraOrPurple(c.promoLabelBgColor)) {
+      vars['--alsaeedi-accent'] = c.promoLabelBgColor;
+    }
+    if (c?.mainTextColor && !isDefaultFloraOrPurple(c.mainTextColor)) {
+      vars['--alsaeedi-text'] = c.mainTextColor;
+    }
+    if (c?.productCardBgColor && /^#[0-9a-f]{3,8}$/i.test(c.productCardBgColor)) {
+      vars['--alsaeedi-card-bg'] = c.productCardBgColor;
+    }
+    return vars as React.CSSProperties;
+  }, [themeSettings?.colors]);
+
+  // Universal section navigation — works reliably from Home, Catalog, Checkout, Cart, Booking, or PDP
+  const navigateToSection = (sectionId: string) => {
+    setMobileMenuOpen(false);
+    setNavDropdownOpen(false);
+    setSearchBarOpen(false);
+    setSelectedProduct(null);
+    setSelectedFloorMatModal(null);
+    setProductPageId(null);
+    setIsAccountModalOpen(false);
+
+    if (viewMode !== 'home') {
+      pushBlecoHomeUrl(activeStore?.id || storeId, (activeStore as { slug?: string } | null)?.slug || null);
+      setViewMode('home');
+      window.setTimeout(() => {
+        const el = document.getElementById(sectionId);
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 120);
+    } else {
+      const el = document.getElementById(sectionId);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  const navigateToProductLine = (kind: 'seats' | 'mats') => {
+    setMobileMenuOpen(false);
+    setNavDropdownOpen(false);
+    setSearchBarOpen(false);
+    if (viewMode === 'catalog') {
+      const targetId = kind === 'seats' ? 'cat-clothing' : 'cat-floors';
+      const match =
+        liveCategories.find((c) => c.id === targetId) ||
+        BLECO_CATEGORIES.find((c) => c.id === targetId) ||
+        null;
+      setActiveCategory(match);
+      const topEl = document.getElementById('catalog-view-top');
+      if (topEl) topEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    navigateToSection(kind === 'seats' ? 'featured-seats-section' : 'floor-mats-section');
+  };
+
   return (
-    <div className="alsaeedi-theme-container pb-20 lg:pb-0" dir={isAr ? 'rtl' : 'ltr'}>
-      {/* Luxury Animated Toast & Alert Notification Center (Strictly hidden when modal is open) */}
+    <div
+      className="alsaeedi-theme-container pb-20 lg:pb-0"
+      dir={isAr ? 'rtl' : 'ltr'}
+      style={globalColorStyle}
+    >
+      {/* Luxury Animated Toast & Alert Notification Center */}
       <LuxuryToastSystem 
         toasts={toasts} 
         onDismiss={dismissToast} 
@@ -1265,209 +1560,243 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
         hasOpenModal={isAnyModalOpen}
       />
 
-      {/* 1. SLIM TOP MICRO-BAR */}
-      <div className="alsaeedi-top-announce">
-        <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-2 px-3 sm:px-4">
-          <div className="flex min-w-0 items-center gap-2 sm:gap-5 text-[10px] sm:text-xs">
-            <span className="flex min-w-0 items-center gap-1.5 text-slate-600">
-              <MapPin className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />
-              <span className="truncate">{isAr ? 'مكة المكرمة — بطحاء قريش' : 'Makkah Al-Mukarramah'}</span>
+      {/* LUXURY ANIMATED ORDER SUCCESS POPUP OVERLAY */}
+      {orderSuccessPopup && (
+        <div
+          className="fixed inset-0 z-[150] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-fadeIn"
+          onClick={() => setOrderSuccessPopup(null)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="alsaeedi-overlay-panel alsaeedi-success-pop relative w-full max-w-md rounded-3xl border border-[var(--alsaeedi-border)] bg-white p-6 sm:p-8 text-center space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setOrderSuccessPopup(null)}
+              className="absolute top-4 end-4 h-8 w-8 rounded-full bg-[var(--alsaeedi-surface)] border border-[var(--alsaeedi-border)] text-slate-500 hover:text-slate-900 inline-flex items-center justify-center cursor-pointer"
+              aria-label={isAr ? 'إغلاق' : 'Close'}
+            >
+              <X className="h-4 w-4" />
+            </button>
+
+            <div className="relative mx-auto flex h-20 w-20 items-center justify-center">
+              <span className="alsaeedi-ring-ripple absolute inset-0 rounded-full border-2 border-emerald-500/50" />
+              <div className="relative flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50 border-2 border-emerald-500 text-emerald-600">
+                <svg className="h-8 w-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path className="alsaeedi-check-path" d="M20 6L9 17l-5-5" />
+                </svg>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-0.5 text-[11px] font-black text-emerald-700">
+                <Sparkles className="h-3 w-3" />
+                <span>{isAr ? 'تم تأكيد الطلب بنجاح' : 'Order Placed Successfully'}</span>
+              </span>
+              <h3 className="text-lg sm:text-xl font-black text-[var(--alsaeedi-text)]">
+                {isAr ? 'شكراً لطلبك من متجر السعيدي' : 'Thank You for Ordering with Al-Saeedi'}
+              </h3>
+              <p className="text-xs text-[var(--alsaeedi-muted)]">
+                {isAr
+                  ? 'تم تسجيل طلبك وسيتواصل معك فريقنا لتأكيد المقاس والشحن.'
+                  : 'Your order is registered and our team will confirm fitment & shipping.'}
+              </p>
+            </div>
+
+            <div className="rounded-2xl bg-[var(--alsaeedi-surface)] border border-[var(--alsaeedi-border)] p-3.5 flex items-center justify-between text-xs">
+              <span className="font-bold text-[var(--alsaeedi-muted)]">
+                {isAr ? 'رقم الطلب:' : 'Order Ref:'}{' '}
+                <strong className="font-mono text-[var(--alsaeedi-text)]">{orderSuccessPopup.orderNumber}</strong>
+              </span>
+              <span className="font-black text-sm text-[var(--alsaeedi-accent)]">
+                {orderSuccessPopup.total} ⃁
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setOrderSuccessPopup(null);
+                  navigateBleco('thankyou');
+                }}
+                className="alsaeedi-btn-primary py-3 text-xs font-black cursor-pointer"
+              >
+                {isAr ? 'عرض الفاتورة' : 'View Invoice'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOrderSuccessPopup(null);
+                  navigateBleco('track-order');
+                }}
+                className="alsaeedi-btn-secondary py-3 text-xs font-black cursor-pointer"
+              >
+                {isAr ? 'تتبع الطلب' : 'Track Order'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 1. SLIM TOP MICRO-BAR (DESKTOP ONLY — MOBILE STAYS SINGLE CLEAN BAR) */}
+      <div className="alsaeedi-top-announce hidden lg:block">
+        <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-2 px-4 lg:px-6">
+          <div className="flex min-w-0 items-center gap-5 text-xs">
+            <span className="flex min-w-0 items-center gap-1.5 text-[var(--alsaeedi-muted)]">
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--alsaeedi-accent)]" aria-hidden="true" />
+              <span className="truncate">{isAr ? 'مكة المكرمة — بطحاء قريش' : 'Makkah Al-Mukarramah — Batha Quraish'}</span>
             </span>
-            <span className="hidden items-center gap-1.5 text-slate-500 md:flex">
+            <span className="flex items-center gap-1.5 text-[var(--alsaeedi-muted)]">
               <Truck className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
-              <span>{isAr ? 'شحن سريع لجميع مناطق المملكة (3-5 أيام)' : 'Express 3-5 Day Delivery Across KSA'}</span>
+              <span>{isAr ? 'شحن سريع لجميع مناطق المملكة (3-5 أيام)' : 'Express 3–5 Day Delivery Across KSA'}</span>
             </span>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
-            <a
-              href={storeWhatsApp ? `https://wa.me/${storeWhatsApp}` : undefined}
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center gap-1 text-[10px] font-bold text-amber-700 hover:underline sm:text-xs"
-            >
-              <WhatsAppGlyph className="h-3.5 w-3.5 shrink-0" />
-              <span className="hidden sm:inline" dir="ltr">{storeWhatsApp || '—'}</span>
-            </a>
+          <div className="flex shrink-0 items-center gap-3">
+            {storeWhatsApp ? (
+              <a
+                href={`https://wa.me/${storeWhatsApp}`}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center gap-1.5 text-xs font-bold text-[var(--alsaeedi-accent)] hover:underline"
+              >
+                <WhatsAppGlyph className="h-3.5 w-3.5 shrink-0" />
+                <span dir="ltr">{storeWhatsApp}</span>
+              </a>
+            ) : null}
             <button
               type="button"
               onClick={toggleLanguage}
-              className="flex cursor-pointer items-center gap-1 rounded-full bg-slate-50 px-2.5 py-1 text-[10px] font-bold text-[#915f3c] transition-all hover:bg-[#faede4] sm:gap-1.5 sm:px-3 sm:text-[11px]"
+              className="flex cursor-pointer items-center gap-1.5 rounded-full bg-white border border-[var(--alsaeedi-border)] px-3 py-1 text-[11px] font-bold text-[var(--alsaeedi-accent)] transition-colors hover:bg-[var(--alsaeedi-accent-soft)]"
               aria-label={isAr ? 'التبديل إلى الإنجليزية' : 'Switch to Arabic'}
             >
-              <Globe className="h-3.5 w-3.5 text-[#915f3c]" aria-hidden="true" />
-              <span>{isAr ? 'إنجليزي' : 'العربية'}</span>
+              <Globe className="h-3.5 w-3.5 text-[var(--alsaeedi-accent)]" aria-hidden="true" />
+              <span>{isAr ? 'English' : 'العربية'}</span>
             </button>
           </div>
         </div>
       </div>
 
-      {/* 2. MAIN MODERN LUXURY NAVBAR */}
-      <header className="sticky top-0 z-50 bg-white/95 text-slate-900 shadow-[0_4px_20px_-8px_rgba(15,23,42,0.06)] backdrop-blur-xl">
-        <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-6 py-2.5 flex items-center justify-between gap-2 lg:gap-4">
-          {/* Logo & Store Identity (Compact & Responsive) */}
-          <div 
-            className="flex items-center gap-2 sm:gap-2.5 cursor-pointer min-w-0 shrink-0" 
-            onClick={() => handleResetFilter()}
+      {/* 2. MAIN ULTRA-LUXURY RESPONSIVE NAVBAR */}
+      <header className="sticky top-0 z-50 bg-white/95 text-[var(--alsaeedi-text)] border-b border-[var(--alsaeedi-border)] backdrop-blur-xl">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-6 h-15 sm:h-16 flex items-center justify-between gap-2 lg:gap-4">
+          {/* Logo & Store Identity (Clean & Responsive — Never Overflows on Mobile) */}
+          <button
+            type="button"
+            onClick={() => {
+              handleResetFilter();
+              navigateBleco('home');
+            }}
+            className="flex items-center gap-2 sm:gap-2.5 cursor-pointer min-w-0 text-start"
           >
             <img 
-              src={BLECO_STORE_INFO.logo} 
-              alt={isAr ? "متجر السعيدي لخدمات السيارات" : "Al-Saeedi VIP Automotive Services"} 
-              className="h-8 sm:h-9 w-auto object-contain filter drop-shadow shrink-0"
+              src={activeStore?.logo || BLECO_STORE_INFO.logo} 
+              alt={storeDisplayName} 
+              className="h-8 sm:h-9 w-auto max-w-[44px] sm:max-w-[52px] object-contain shrink-0"
             />
             <div className="min-w-0">
-              <h1 className="text-[11px] sm:text-xs xl:text-[13px] font-extrabold text-slate-900 leading-snug flex items-center gap-1.5">
-                <span className="truncate max-w-[145px] sm:max-w-[200px] xl:max-w-[240px]">
-                  {storeDisplayName}
-                </span>
-                <span className="text-[8px] sm:text-[9px] bg-[#915f3c] text-white px-1.5 py-0.5 rounded font-black tracking-wider shadow-xs shrink-0 leading-none">
-                  VIP
-                </span>
-              </h1>
-              <p className="text-[9px] sm:text-[10px] text-[#915f3c] font-medium hidden sm:block truncate max-w-[190px] xl:max-w-[240px] leading-tight">
-                {isAr ? 'تنجيد وتلابيس مقاعد وأرضيات ليزر 5D' : 'Luxury Seat Covers & 5D Laser Mats'}
-              </p>
+              <span className="block text-xs sm:text-sm font-black text-[var(--alsaeedi-text)] truncate max-w-[135px] sm:max-w-[210px] xl:max-w-[250px] leading-tight">
+                {storeDisplayName}
+              </span>
+              <span className="hidden sm:block text-[10px] text-[var(--alsaeedi-accent)] font-semibold truncate max-w-[190px] xl:max-w-[240px] leading-tight mt-0.5">
+                {isAr ? 'تنجيد مقاعد وأرضيات ليزر فاخرة' : 'Luxury Seat Covers & Laser Mats'}
+              </span>
             </div>
-          </div>
+          </button>
 
-          {/* Clean Desktop Nav Links + Categories Dropdown */}
-          <nav className="hidden lg:flex items-center justify-center gap-3 xl:gap-4 text-[11px] xl:text-xs font-semibold text-slate-600 whitespace-nowrap">
-            <button 
+          {/* Desktop Navigation — Only Working Essential Items, Zero Dead Anchors */}
+          <nav className="hidden lg:flex items-center justify-center gap-1.5 xl:gap-2 text-xs font-bold text-[var(--alsaeedi-muted)] whitespace-nowrap">
+            <button
               type="button"
-              onClick={() => { setViewMode('home'); handleResetFilter(); }}
-              className={`hover:text-amber-800 transition-colors cursor-pointer py-1 ${viewMode === 'home' ? 'text-amber-800' : ''}`}
+              onClick={() => {
+                handleResetFilter();
+                navigateBleco('home');
+              }}
+              className={`px-3 py-2 rounded-xl transition-colors cursor-pointer ${
+                viewMode === 'home'
+                  ? 'bg-[var(--alsaeedi-accent-soft)] text-[var(--alsaeedi-accent)] font-black'
+                  : 'hover:text-[var(--alsaeedi-text)] hover:bg-[var(--alsaeedi-surface)]'
+              }`}
             >
               {isAr ? 'الرئيسية' : 'Home'}
             </button>
 
-            {/* Categories Interactive Dropdown */}
-            <div 
-              className="relative"
-              onMouseEnter={() => setNavDropdownOpen(true)}
-              onMouseLeave={() => setNavDropdownOpen(false)}
-            >
-              <button
-                type="button"
-                onClick={() => setNavDropdownOpen(prev => !prev)}
-                className={`flex items-center gap-1 py-1.5 hover:text-[#f6c344] transition-colors cursor-pointer ${navDropdownOpen ? 'text-[#f6c344]' : ''}`}
-              >
-                <span>{isAr ? 'أقسامنا' : 'Categories'}</span>
-                <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${navDropdownOpen ? 'rotate-180 text-[#f6c344]' : 'text-slate-400'}`} />
-              </button>
-
-              {navDropdownOpen && (
-                <div className={`absolute top-full pt-2 w-64 z-50 animate-fadeIn ${isAr ? 'right-0' : 'left-0'}`}>
-                  <div className="bg-white/98 border border-[#d5a027]/40 rounded-2xl shadow-2xl p-2 backdrop-blur-xl space-y-1">
-                    <a
-                      href="#featured-seats-section"
-                      onClick={() => { if (viewMode !== 'home') setViewMode('home'); setNavDropdownOpen(false); }}
-                      className="flex items-center gap-3 p-2.5 rounded-xl hover:bg-slate-50 transition-colors group"
-                    >
-                      <div className="w-8 h-8 rounded-lg bg-[#d5a027]/15 border border-[#d5a027]/30 flex items-center justify-center text-[#f6c344] shrink-0 group-hover:bg-[#d5a027] group-hover:text-slate-900 transition-colors">
-                        <Palette className="w-4 h-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-xs font-extrabold text-slate-900 group-hover:text-amber-700 transition-colors">
-                          {isAr ? 'تلابيس المقاعد الملكية' : 'VIP Seat Covers'}
-                        </div>
-                        <div className="text-[10px] text-slate-400 truncate">
-                          {isAr ? 'جلد ألماني، قماش، ودايموند' : 'Leather, Fabric & Diamond Fit'}
-                        </div>
-                      </div>
-                    </a>
-
-                    <a
-                      href="#floor-mats-section"
-                      onClick={() => { if (viewMode !== 'home') setViewMode('home'); setNavDropdownOpen(false); }}
-                      className="flex items-center gap-3 p-2.5 rounded-xl hover:bg-slate-50 transition-colors group"
-                    >
-                      <div className="w-8 h-8 rounded-lg bg-[#d5a027]/15 border border-[#d5a027]/30 flex items-center justify-center text-[#f6c344] shrink-0 group-hover:bg-[#d5a027] group-hover:text-slate-900 transition-colors">
-                        <Sparkles className="w-4 h-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-xs font-extrabold text-slate-900 group-hover:text-amber-700 transition-colors">
-                          {isAr ? 'أرضيات ليزر 5D' : '5D Laser Floor Mats'}
-                        </div>
-                        <div className="text-[10px] text-slate-400 truncate">
-                          {isAr ? 'حماية 5 طبقات مقاومة للماء' : '5-Layer Waterproof Protection'}
-                        </div>
-                      </div>
-                    </a>
-
-                    <a
-                      href="#brands-section"
-                      onClick={() => { if (viewMode !== 'home') setViewMode('home'); setNavDropdownOpen(false); }}
-                      className="flex items-center gap-3 p-2.5 rounded-xl hover:bg-slate-50 transition-colors group"
-                    >
-                      <div className="w-8 h-8 rounded-lg bg-[#d5a027]/15 border border-[#d5a027]/30 flex items-center justify-center text-[#f6c344] shrink-0 group-hover:bg-[#d5a027] group-hover:text-slate-900 transition-colors">
-                        <Car className="w-4 h-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-xs font-extrabold text-slate-900 group-hover:text-amber-700 transition-colors">
-                          {isAr ? 'ماركات السيارات' : 'Car Brands'}
-                        </div>
-                        <div className="text-[10px] text-slate-400 truncate">
-                          {isAr ? 'فلترة حسب ماركة سيارتك' : 'Filter by your car brand'}
-                        </div>
-                      </div>
-                    </a>
-
-                    <div className="border-t border-white/10 my-1 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setViewMode('catalog');
-                          setNavDropdownOpen(false);
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-gradient-to-r from-[#d5a027]/20 to-[#f6c344]/10 hover:from-[#d5a027] hover:to-[#f6c344] text-[#f6c344] hover:text-slate-900 text-[11px] font-black transition-all cursor-pointer"
-                      >
-                        <span>{isAr ? 'تصفح جميع المنتجات' : 'Browse Full Catalog'}</span>
-                        {isAr ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <a href="#featured-seats-section" className="hover:text-amber-800 transition-colors py-1">
-              {isAr ? 'تلابيس' : 'Seats'}
-            </a>
-            <a href="#floor-mats-section" className="hover:text-amber-800 transition-colors py-1">
-              {isAr ? 'أرضيات' : 'Mats'}
-            </a>
             <button
               type="button"
               onClick={() => {
-                setViewMode('booking');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                setActiveCategory(null);
+                navigateBleco('catalog');
               }}
-              className={`transition-colors py-1 px-3 rounded-full font-bold cursor-pointer ${
-                viewMode === 'booking'
-                  ? 'bg-[#faede4] text-[#915f3c] shadow-2xs'
-                  : 'text-slate-700 hover:text-[#915f3c] hover:bg-[#faede4]'
+              className={`px-3 py-2 rounded-xl transition-colors cursor-pointer ${
+                viewMode === 'catalog' && !activeCategory
+                  ? 'bg-[var(--alsaeedi-accent-soft)] text-[var(--alsaeedi-accent)] font-black'
+                  : 'hover:text-[var(--alsaeedi-text)] hover:bg-[var(--alsaeedi-surface)]'
               }`}
             >
-              {isAr ? 'حجز موعد واستفسار' : 'Book & Inquire'}
+              {isAr ? 'جميع المنتجات' : 'All Products'}
             </button>
-            <a href="#brands-section" className="hover:text-amber-800 transition-colors py-1">
-              {isAr ? 'ماركات' : 'Brands'}
-            </a>
-            <a href="#reviews-section" className="hover:text-amber-800 transition-colors py-1">
-              {isAr ? 'آراء' : 'Reviews'}
-            </a>
+
+            <button
+              type="button"
+              onClick={() => navigateToProductLine('seats')}
+              className={`px-3 py-2 rounded-xl transition-colors cursor-pointer ${
+                viewMode === 'catalog' && activeCategory?.id === 'cat-clothing'
+                  ? 'bg-[var(--alsaeedi-accent-soft)] text-[var(--alsaeedi-accent)] font-black'
+                  : 'hover:text-[var(--alsaeedi-text)] hover:bg-[var(--alsaeedi-surface)]'
+              }`}
+            >
+              {isAr ? 'تلابيس المقاعد' : 'Seat Covers'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigateToProductLine('mats')}
+              className={`px-3 py-2 rounded-xl transition-colors cursor-pointer ${
+                viewMode === 'catalog' && activeCategory?.id === 'cat-floors'
+                  ? 'bg-[var(--alsaeedi-accent-soft)] text-[var(--alsaeedi-accent)] font-black'
+                  : 'hover:text-[var(--alsaeedi-text)] hover:bg-[var(--alsaeedi-surface)]'
+              }`}
+            >
+              {isAr ? 'أرضيات السيارة' : 'Floor Mats'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigateBleco('booking')}
+              className={`px-3.5 py-2 rounded-xl transition-colors cursor-pointer ${
+                viewMode === 'booking'
+                  ? 'bg-[var(--alsaeedi-accent)] text-white font-black'
+                  : 'bg-[var(--alsaeedi-accent-soft)] text-[var(--alsaeedi-accent)] hover:bg-[var(--alsaeedi-accent)] hover:text-white font-extrabold'
+              }`}
+            >
+              {isAr ? 'حجز موعد' : 'Book Service'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigateBleco('track-order')}
+              className={`px-3 py-2 rounded-xl transition-colors cursor-pointer ${
+                viewMode === 'track-order'
+                  ? 'bg-[var(--alsaeedi-accent-soft)] text-[var(--alsaeedi-accent)] font-black'
+                  : 'hover:text-[var(--alsaeedi-text)] hover:bg-[var(--alsaeedi-surface)]'
+              }`}
+            >
+              {isAr ? 'تتبع الطلب' : 'Track Order'}
+            </button>
           </nav>
 
-          {/* Right Action Icons: Search, Account, WhatsApp, Cart, Mobile Menu */}
-          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          {/* Desktop Action Icons (lg+) */}
+          <div className="hidden lg:flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={() => setSearchBarOpen((prev) => !prev)}
-              className={`flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-all sm:h-9 sm:w-9 shadow-xs ${
+              className={`flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border transition-colors ${
                 searchBarOpen
-                  ? 'bg-[#915f3c] text-white'
-                  : 'bg-slate-50 text-slate-700 hover:bg-[#faede4] hover:text-[#915f3c]'
+                  ? 'bg-[var(--alsaeedi-accent)] border-[var(--alsaeedi-accent)] text-white'
+                  : 'bg-[var(--alsaeedi-surface)] border-[var(--alsaeedi-border)] text-slate-700 hover:border-[var(--alsaeedi-accent-border)] hover:text-[var(--alsaeedi-accent)]'
               }`}
               title={isAr ? 'بحث عن سيارة أو موديل' : 'Search car model'}
               aria-label={isAr ? 'بحث' : 'Search'}
@@ -1477,8 +1806,8 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
 
             <button
               type="button"
-              onClick={() => setIsAccountModalOpen(true)}
-              className="hidden h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-slate-50 text-slate-700 transition-all hover:bg-[#faede4] hover:text-[#915f3c] sm:flex sm:h-9 sm:w-9 shadow-xs"
+              onClick={() => navigateBleco('profile')}
+              className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[var(--alsaeedi-border)] bg-[var(--alsaeedi-surface)] text-slate-700 transition-colors hover:border-[var(--alsaeedi-accent-border)] hover:text-[var(--alsaeedi-accent)]"
               title={isAr ? 'حسابي والطلبات' : 'My Account & Orders'}
               aria-label={isAr ? 'حسابي' : 'My Account'}
             >
@@ -1487,25 +1816,42 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
 
             <button
               type="button"
-              onClick={() => openWhatsAppOrder()}
-              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-emerald-600 text-white transition-all hover:bg-emerald-500 sm:h-9 sm:w-9 shadow-xs"
-              title={isAr ? 'تواصل عبر واتساب' : 'WhatsApp Order'}
-              aria-label={isAr ? 'واتساب' : 'WhatsApp'}
-            >
-              <WhatsAppGlyph className="h-4 w-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setCartDrawerOpen(true)}
-              className="relative flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#915f3c] px-2.5 text-xs font-bold text-white transition-all hover:bg-[#7e5233] sm:h-9 sm:px-3.5 shadow-sm"
+              onClick={() => navigateBleco('cart')}
+              className="alsaeedi-btn-primary relative flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 px-3.5 text-xs font-bold"
               title={isAr ? 'سلة المشتريات' : 'Shopping Cart'}
               aria-label={isAr ? 'السلة' : 'Cart'}
             >
               <ShoppingCart className="h-4 w-4 shrink-0 text-white" />
-              <span className="hidden sm:inline">{isAr ? 'السلة' : 'Cart'}</span>
+              <span>{isAr ? 'السلة' : 'Cart'}</span>
               {cartCount > 0 && (
-                <span className="absolute -top-1.5 -end-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#faede4] px-1 text-[10px] font-black text-[#915f3c] shadow-xs">
+                <span className="ms-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-white px-1 text-[10px] font-black text-[var(--alsaeedi-accent)]">
+                  {cartCount}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {/* Mobile Action Bar (< lg): ONLY EN/AR Toggle + Cart Icon + Menu Button Icon */}
+          <div className="flex lg:hidden shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={toggleLanguage}
+              className="flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-xl border border-[var(--alsaeedi-border)] bg-[var(--alsaeedi-surface)] px-2.5 text-[11px] font-extrabold text-[var(--alsaeedi-accent)] active:scale-95 transition-all"
+              aria-label={isAr ? 'Switch to English' : 'التبديل إلى العربية'}
+            >
+              <Globe className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{isAr ? 'EN' : 'عربي'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigateBleco('cart')}
+              className="alsaeedi-btn-primary relative flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center !rounded-xl active:scale-95"
+              aria-label={isAr ? 'السلة' : 'Cart'}
+            >
+              <ShoppingCart className="h-4 w-4 text-white" />
+              {cartCount > 0 && (
+                <span className="absolute -top-1.5 -end-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 border border-white px-1 text-[9px] font-black text-white">
                   {cartCount}
                 </span>
               )}
@@ -1514,7 +1860,7 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-slate-100 text-[#915f3c] transition-all hover:bg-[#faede4] lg:hidden sm:h-9 sm:w-9 shadow-xs"
+              className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[var(--alsaeedi-border)] bg-[var(--alsaeedi-surface)] text-[var(--alsaeedi-text)] active:scale-95 transition-all"
               aria-label={isAr ? 'فتح القائمة' : 'Open Menu'}
             >
               <Menu className="h-4 w-4" />
@@ -1522,9 +1868,9 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
           </div>
         </div>
 
-        {/* Collapsible Search Dropdown Bar */}
+        {/* Collapsible Desktop Search Dropdown Bar */}
         {searchBarOpen && (
-          <div className="bg-white/95 backdrop-blur-xl px-3 sm:px-6 py-2.5 animate-fadeIn shadow-md">
+          <div className="bg-white border-t border-[var(--alsaeedi-border)] px-4 sm:px-6 py-3 animate-fadeIn">
             <div className="max-w-2xl mx-auto flex items-center gap-2">
               <div className="relative flex-1">
                 <input 
@@ -1533,16 +1879,15 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
                   onChange={e => setSearchQuery(e.target.value)}
                   onKeyDown={e => { 
                     if (e.key === 'Enter') {
-                      handleApplyFilter();
+                      handleOpenCatalogFromFilter();
                       setSearchBarOpen(false);
                     }
                   }}
                   autoFocus
                   placeholder={isAr ? "ابحث باسم السيارة أو الموديل (مثال: كامري، لاندكروزر، إلنترا)..." : "Search car make or model (e.g., Camry, Land Cruiser, Sonata)..."}
-                  style={{ backgroundColor: '#f8fafc', color: '#1e293b' }}
-                  className="w-full !bg-slate-50 !text-slate-900 placeholder-slate-400 text-xs rounded-full pl-9 pr-9 py-2 focus:outline-none focus:ring-2 focus:ring-[#915f3c] transition-all"
+                  className="alsaeedi-input !py-2 ps-9 pe-9 !text-xs"
                 />
-                <Search className={`w-3.5 h-3.5 text-[#915f3c] absolute ${isAr ? 'right-3.5' : 'left-3.5'} top-1/2 -translate-y-1/2 pointer-events-none`} />
+                <Search className={`w-3.5 h-3.5 text-[var(--alsaeedi-accent)] absolute ${isAr ? 'right-3.5' : 'left-3.5'} top-1/2 -translate-y-1/2 pointer-events-none`} />
                 {searchQuery && (
                   <button
                     type="button"
@@ -1556,10 +1901,10 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
               <button
                 type="button"
                 onClick={() => {
-                  handleApplyFilter();
+                  handleOpenCatalogFromFilter();
                   setSearchBarOpen(false);
                 }}
-                className="px-4 py-2 rounded-full btn-bashayer-gold text-xs font-black shrink-0 cursor-pointer"
+                className="alsaeedi-btn-primary px-4 py-2 text-xs font-black shrink-0 cursor-pointer"
               >
                 {isAr ? 'بحث' : 'Search'}
               </button>
@@ -1568,50 +1913,37 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
         )}
       </header>
 
-      {/* MOBILE SLIDE-OUT DRAWER */}
+      {/* MOBILE SLIDE-OUT DRAWER (CLEAN WORKING ITEMS ONLY) */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-[100] flex">
           <div 
-            className="fixed inset-0 bg-black/75 backdrop-blur-sm transition-opacity"
+            className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity"
             onClick={() => setMobileMenuOpen(false)}
           />
 
-          <div className={`relative w-[85%] max-w-sm h-full bg-white text-slate-900 z-10 flex flex-col justify-between shadow-2xl border-l border-r border-[#d5a027]/30 ${
+          <div className={`alsaeedi-overlay-panel relative w-[84%] max-w-xs h-full bg-white text-[var(--alsaeedi-text)] z-10 flex flex-col justify-between border-e border-[var(--alsaeedi-border)] ${
             isAr ? 'mr-auto animate-drawer-rtl' : 'ml-auto animate-drawer-ltr'
           }`}>
-            <div className="p-5 space-y-5 overflow-y-auto">
-              <div className="flex items-center justify-between border-b border-white/10 pb-4">
-                <div className="flex items-center gap-2.5">
-                  <img src={BLECO_STORE_INFO.logo} alt="Logo" className="h-8 w-auto object-contain" />
-                  <div>
-                    <h3 className="text-sm font-black text-slate-900">{storeDisplayName}</h3>
-                    <span className="text-[10px] text-[#f6c344] font-bold">VIP Studio · Makkah</span>
+            <div className="p-4 sm:p-5 space-y-4 overflow-y-auto">
+              <div className="flex items-center justify-between border-b border-[var(--alsaeedi-border)] pb-3.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <img src={activeStore?.logo || BLECO_STORE_INFO.logo} alt="" className="h-8 w-auto object-contain shrink-0" />
+                  <div className="min-w-0">
+                    <h3 className="text-xs font-black text-[var(--alsaeedi-text)] truncate">{storeDisplayName}</h3>
+                    <span className="text-[10px] text-[var(--alsaeedi-accent)] font-bold block truncate">
+                      {isAr ? 'مكة المكرمة — بطحاء قريش' : 'Makkah — Batha Quraish'}
+                    </span>
                   </div>
                 </div>
                 <button 
+                  type="button"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-slate-300 hover:text-slate-900 cursor-pointer"
+                  className="h-8 w-8 rounded-lg border border-[var(--alsaeedi-border)] bg-[var(--alsaeedi-surface)] text-slate-600 flex items-center justify-center cursor-pointer shrink-0"
+                  aria-label={isAr ? 'إغلاق القائمة' : 'Close Menu'}
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
-
-              {/* Language Switcher in Drawer */}
-              <button
-                onClick={() => {
-                  toggleLanguage();
-                  setMobileMenuOpen(false);
-                }}
-                className="w-full flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-[#d5a027]/30 hover:bg-slate-100 transition-all cursor-pointer"
-              >
-                <div className="flex items-center gap-2 text-xs font-bold text-slate-600">
-                  <Globe className="w-4 h-4 text-[#f6c344]" />
-                  <span>{isAr ? 'اللغة الحالية: العربية' : 'Current Language: English'}</span>
-                </div>
-                <span className="text-[10px] bg-gradient-to-r from-[#d5a027] to-[#f6c344] text-slate-900 px-2.5 py-0.5 rounded-full font-black">
-                  {isAr ? 'التبديل إلى الإنجليزية' : 'التحويل للعربية'}
-                </span>
-              </button>
 
               {/* Search Inside Drawer */}
               <div className="relative">
@@ -1621,109 +1953,112 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
                   onChange={e => setSearchQuery(e.target.value)}
                   onKeyDown={e => { 
                     if (e.key === 'Enter') { 
-                      handleApplyFilter(); 
+                      handleOpenCatalogFromFilter(); 
                       setMobileMenuOpen(false); 
                     } 
                   }}
                   placeholder={isAr ? "ابحث بالماركة أو الموديل..." : "Search car model..."}
-                  className="w-full bg-slate-50 text-slate-900 placeholder-slate-400 text-xs rounded-xl pl-9 pr-9 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#d5a027] border border-white/15"
+                  className="alsaeedi-input !py-2.5 ps-9 !text-xs"
                 />
-                <Search className={`w-4 h-4 text-slate-400 absolute ${isAr ? 'right-3' : 'left-3'} top-1/2 -translate-y-1/2 pointer-events-none`} />
+                <Search className={`w-4 h-4 text-[var(--alsaeedi-muted)] absolute ${isAr ? 'right-3' : 'left-3'} top-1/2 -translate-y-1/2 pointer-events-none`} />
               </div>
 
-              {/* Navigation Links with Icons */}
-              <nav className="space-y-1 text-xs font-bold text-slate-600">
+              {/* Clean Working Navigation Links */}
+              <nav className="space-y-1 text-xs font-bold text-[var(--alsaeedi-text)]">
                 <button
+                  type="button"
                   onClick={() => {
-                    setViewMode('home');
                     handleResetFilter();
                     setMobileMenuOpen(false);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    navigateBleco('home');
                   }}
-                  className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer text-left rtl:text-right"
+                  className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-[var(--alsaeedi-surface)] transition-colors cursor-pointer text-start"
                 >
-                  <Car className="w-4 h-4 text-[#f6c344]" />
-                  <span>{isAr ? 'الصفحة الرئيسية' : 'Home'}</span>
+                  <Car className="w-4 h-4 text-[var(--alsaeedi-accent)]" />
+                  <span>{isAr ? 'الرئيسية' : 'Home'}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => {
+                    setActiveCategory(null);
                     setMobileMenuOpen(false);
-                    setIsAccountModalOpen(true);
+                    navigateBleco('catalog');
                   }}
-                  className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer text-left rtl:text-right text-[#f6c344]"
+                  className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-[var(--alsaeedi-surface)] transition-colors cursor-pointer text-start"
                 >
-                  <User className="w-4 h-4 text-[#f6c344]" />
-                  <span>{isAr ? 'حسابي والطلبات' : 'My Account & Orders'}</span>
+                  <ShoppingBag className="w-4 h-4 text-[var(--alsaeedi-accent)]" />
+                  <span>{isAr ? 'جميع المنتجات' : 'All Products'}</span>
                 </button>
 
-                <a
-                  href="#featured-seats-section"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-3 p-3 rounded-xl hover:bg-slate-50 transition-colors"
+                <button
+                  type="button"
+                  onClick={() => navigateToProductLine('seats')}
+                  className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-[var(--alsaeedi-surface)] transition-colors cursor-pointer text-start"
                 >
-                  <Palette className="w-4 h-4 text-[#f6c344]" />
+                  <Palette className="w-4 h-4 text-[var(--alsaeedi-accent)]" />
                   <span>{isAr ? 'تلابيس المقاعد' : 'Seat Covers'}</span>
-                </a>
+                </button>
 
-                <a
-                  href="#floor-mats-section"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-3 p-3 rounded-xl hover:bg-slate-50 transition-colors"
+                <button
+                  type="button"
+                  onClick={() => navigateToProductLine('mats')}
+                  className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-[var(--alsaeedi-surface)] transition-colors cursor-pointer text-start"
                 >
-                  <Sparkles className="w-4 h-4 text-[#f6c344]" />
-                  <span>{isAr ? 'أرضيات 5D' : '5D Floor Mats'}</span>
-                </a>
+                  <Sparkles className="w-4 h-4 text-[var(--alsaeedi-accent)]" />
+                  <span>{isAr ? 'أرضيات السيارة' : 'Floor Mats'}</span>
+                </button>
 
                 <button
                   type="button"
                   onClick={() => {
-                    setViewMode('booking');
                     setMobileMenuOpen(false);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    navigateBleco('booking');
                   }}
-                  className="w-full flex items-center gap-3 p-3 rounded-xl bg-[#faede4] text-[#915f3c] font-black hover:bg-[#f5e1d3] transition-colors cursor-pointer text-left rtl:text-right"
+                  className="w-full flex items-center gap-3 p-3 rounded-xl bg-[var(--alsaeedi-accent-soft)] border border-[var(--alsaeedi-accent-border)] text-[var(--alsaeedi-accent)] font-black transition-colors cursor-pointer text-start"
                 >
-                  <Calendar className="w-4 h-4 text-[#915f3c]" />
-                  <span>{isAr ? 'حجز موعد واستفسار' : 'Book & Inquire'}</span>
+                  <Calendar className="w-4 h-4 text-[var(--alsaeedi-accent)]" />
+                  <span>{isAr ? 'حجز موعد خدمة' : 'Book Workshop Service'}</span>
                 </button>
 
-                <a
-                  href="#brands-section"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-3 p-3 rounded-xl hover:bg-slate-50 transition-colors"
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    navigateBleco('track-order');
+                  }}
+                  className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-[var(--alsaeedi-surface)] transition-colors cursor-pointer text-start"
                 >
-                  <Car className="w-4 h-4 text-[#f6c344]" />
-                  <span>{isAr ? 'ماركات السيارات' : 'Car Brands'}</span>
-                </a>
+                  <Truck className="w-4 h-4 text-[var(--alsaeedi-accent)]" />
+                  <span>{isAr ? 'تتبع الطلب' : 'Track Order'}</span>
+                </button>
 
-                <a
-                  href="#reviews-section"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-3 p-3 rounded-xl hover:bg-slate-50 transition-colors"
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    navigateBleco('profile');
+                  }}
+                  className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-[var(--alsaeedi-surface)] transition-colors cursor-pointer text-start"
                 >
-                  <Star className="w-4 h-4 text-[#f6c344]" />
-                  <span>{isAr ? 'آراء العملاء' : 'Customer Reviews'}</span>
-                </a>
+                  <User className="w-4 h-4 text-[var(--alsaeedi-accent)]" />
+                  <span>{isAr ? 'حسابي وطلباتي' : 'My Account & Orders'}</span>
+                </button>
               </nav>
             </div>
 
-            <div className="p-4 bg-black/40 border-t border-white/10 space-y-2.5">
+            <div className="p-4 bg-[var(--alsaeedi-surface)] border-t border-[var(--alsaeedi-border)] space-y-2.5">
               <button
+                type="button"
                 onClick={() => {
                   setMobileMenuOpen(false);
                   openWhatsAppOrder();
                 }}
-                className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-2 cursor-pointer shadow"
+                className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
               >
                 <WhatsAppGlyph className="w-4 h-4" />
-                <span>{isAr ? 'محادثة واتساب مباشرة' : 'Direct WhatsApp Chat'}</span>
+                <span>{isAr ? 'تواصل عبر واتساب' : 'Direct WhatsApp Chat'}</span>
               </button>
-
-              <div className="text-center text-[10px] text-slate-400">
-                <span>{isAr ? 'فرع مكة المكرمة · بطحاء قريش' : 'Makkah Studio · Batha Quraish'}</span>
-              </div>
             </div>
           </div>
         </div>
@@ -1733,8 +2068,13 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
       {viewMode === 'home' && (
         <>
           {/* 3. ULTRA-LUXURY MODERN RESPONSIVE SAUDI HERO SECTION */}
-          <AlsaeediLuxuryHero 
+          <AlsaeediLuxuryHero
             isAr={isAr}
+            heroImageUrl={heroFromSettings.image}
+            headlineAr={heroFromSettings.headlineAr}
+            headlineEn={heroFromSettings.headlineEn}
+            subheadAr={heroFromSettings.subheadAr}
+            subheadEn={heroFromSettings.subheadEn}
             formMake={formMake}
             setFormMake={setFormMake}
             formModel={formModel}
@@ -1751,6 +2091,12 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
             onPillClick={handlePillClick}
             onOpenWhatsApp={(msg) => openWhatsAppOrder(undefined, undefined, undefined, msg)}
             onSelectCategory={(catId) => {
+              const live = liveCategories.find((c) => c.id === catId);
+              if (live) {
+                setActiveCategory(live);
+                setViewMode('catalog');
+                return;
+              }
               if (catId === 'cat-clothing') {
                 const el = document.getElementById('featured-seats-section');
                 if (el) el.scrollIntoView({ behavior: 'smooth' });
@@ -1779,7 +2125,21 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
             <CoreTwoCategoriesSection 
               isAr={isAr}
               activeCategoryId={activeCategory?.id}
+              categories={liveCategories
+                .filter((c) => c.id === 'cat-clothing' || c.id === 'cat-floors')
+                .map((c) => ({
+                  id: c.id,
+                  nameAr: c.nameAr || c.name,
+                  nameEn: c.nameEn || c.name,
+                  image: c.image,
+                }))}
               onSelectCategory={(catId) => {
+                const live = liveCategories.find((c) => c.id === catId);
+                if (live) {
+                  setActiveCategory(live);
+                  setViewMode('catalog');
+                  return;
+                }
                 if (catId === 'cat-clothing') {
                   const el = document.getElementById('featured-seats-section');
                   if (el) el.scrollIntoView({ behavior: 'smooth' });
@@ -1829,17 +2189,19 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
                   currentProducts={currentProducts}
                   cardSelectedColors={cardSelectedColors}
                   setCardSelectedColors={setCardSelectedColors}
+                  onGoToProductPage={(liveProd, mode, activeCol, cardImg) => {
+                    openBlecoProductPage(liveProd, mode, activeCol, cardImg);
+                    setDetailQuantity(1);
+                  }}
                   onSelectProduct={(liveProd, cardImg, activeCol) => {
-                    setSelectedProduct(liveProd);
-                    if (cardImg) setSelectedProductGalleryImg(cardImg);
-                    if (activeCol) setDetailColor(activeCol);
+                    openBlecoProductPage(liveProd, 'product-buy', activeCol, cardImg);
                     setDetailQuantity(1);
                   }}
                   onOpenWhatsApp={(prod, col, price, customMsg) => {
                     openWhatsAppOrder(prod, col, price, customMsg);
                   }}
                   onAddToCart={(prod, qty, col) => {
-                    addToCart(prod, qty, col);
+                    openBlecoProductPage(prod, 'product-buy', col);
                   }}
                   onViewAll={() => {
                     const el = document.getElementById('catalog-view-top');
@@ -1880,7 +2242,7 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
                   String(p.id || '').startsWith('prod-mat')
                 );
               }) || []).slice(0, 300)}
-              onSelectMat={(mat) => setSelectedFloorMatModal(mat)}
+              onSelectMat={(mat) => openBlecoProductPage(mat, 'product-buy')}
               onOpenWhatsApp={(mat, selectedColorName) => {
                 const customMsg = isAr
                   ? `مرحباً متجر السعيدي، أرغب بالطلب والاستفسار عن أرضيات 5D ليزر:\n*النوع:*${mat.nameAr || mat.name}\n${selectedColorName ?`*اللون المفضل:* ${selectedColorName}\n` : ''}*السعر:* ${mat.price} ⃁\n*المطلوب:* تفصيل ليزري لموديل سيارتي.`
@@ -2150,49 +2512,66 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
             </span>
           </div>
 
-          {/* 2 CORE CATEGORIES SELECTOR TABS (seats cover or mats bs overall) */}
+          {/* Live category tabs from dashboard Categories (store_id isolated, blank names filtered) */}
           <div className="flex items-center gap-2 overflow-x-auto overscroll-x-contain touch-pan-x pb-1 scrollbar-none" style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x pinch-zoom' }}>
             <button
+              type="button"
               onClick={() => setActiveCategory(null)}
-              className={`px-4 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer flex items-center gap-1.5 shrink-0 shadow-xs ${
+              className={`px-4 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer flex items-center gap-1.5 shrink-0 border ${
                 activeCategory === null
-                  ? 'bg-slate-800 text-white shadow-md'
-                  : 'bg-white text-slate-700 border border-slate-200 hover:border-slate-300'
+                  ? 'bg-[var(--alsaeedi-accent)] border-[var(--alsaeedi-accent)] text-white font-black'
+                  : 'bg-white text-[var(--alsaeedi-text)] border-[var(--alsaeedi-border)] hover:border-[var(--alsaeedi-accent-border)]'
               }`}
             >
-              <span>{isAr ? 'الكل (جميع المنتجات)' : 'All Products'}</span>
-              <span className="text-[10px] opacity-80">({storeCatalog.length})</span>
+              <span>{isAr ? 'جميع المنتجات' : 'All Products'}</span>
+              <span className="text-[10px] opacity-85">({storeCatalog.length})</span>
             </button>
 
-            <button
-              onClick={() => setActiveCategory(BLECO_CATEGORIES[0])}
-              className={`px-4 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer flex items-center gap-1.5 shrink-0 shadow-xs ${
-                activeCategory?.id === 'cat-clothing'
-                  ? 'bg-slate-800 text-white shadow-md'
-                  : 'bg-white text-slate-700 border border-slate-200 hover:border-slate-300'
-              }`}
-            >
-              <Palette className="w-3.5 h-3.5" />
-              <span>{isAr ? 'تلابيس وتنجيد المقاعد' : 'Custom Seat Covers'}</span>
-              <span className="text-[10px] opacity-80">({seatCoversCount})</span>
-            </button>
-
-            <button
-              onClick={() => setActiveCategory(BLECO_CATEGORIES[1])}
-              className={`px-4 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer flex items-center gap-1.5 shrink-0 shadow-xs ${
-                activeCategory?.id === 'cat-floors'
-                  ? 'bg-[#d5a027] text-slate-900 font-black shadow-md'
-                  : 'bg-white text-slate-700 border border-slate-200 hover:border-[#d5a027]'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>{isAr ? 'أرضيات ودعاسات 5D' : '5D Floor Mats'}</span>
-              <span className="text-[10px] opacity-80">({floorMatsCount})</span>
-            </button>
+            {(liveCategories.length > 0 ? liveCategories : BLECO_CATEGORIES.slice(0, 2))
+              .filter((cat) => Boolean((isAr ? cat.nameAr || cat.name : cat.nameEn || cat.name)?.trim()))
+              .map((cat) => {
+                const label = (isAr ? cat.nameAr || cat.name : cat.nameEn || cat.name).trim();
+                const count =
+                  cat.id === 'cat-clothing'
+                    ? seatCoversCount
+                    : cat.id === 'cat-floors'
+                      ? floorMatsCount
+                      : storeCatalog.filter((p) => {
+                          const blob = `${p.category || ''} ${p.categoryAr || ''} ${p.name || ''} ${p.nameAr || ''}`.toLowerCase();
+                          const en = (cat.nameEn || '').toLowerCase();
+                          const ar = (cat.nameAr || '').toLowerCase();
+                          return (
+                            String(p.category || '') === cat.id ||
+                            (en && blob.includes(en)) ||
+                            (ar && blob.includes(ar))
+                          );
+                        }).length;
+                const active = activeCategory?.id === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setActiveCategory(cat)}
+                    className={`px-4 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer flex items-center gap-1.5 shrink-0 border ${
+                      active
+                        ? 'bg-[var(--alsaeedi-accent)] border-[var(--alsaeedi-accent)] text-white font-black'
+                        : 'bg-white text-[var(--alsaeedi-text)] border-[var(--alsaeedi-border)] hover:border-[var(--alsaeedi-accent-border)]'
+                    }`}
+                  >
+                    {cat.id === 'cat-floors' ? (
+                      <Sparkles className="w-3.5 h-3.5" />
+                    ) : (
+                      <Palette className="w-3.5 h-3.5" />
+                    )}
+                    <span>{label}</span>
+                    <span className="text-[10px] opacity-85">({count})</span>
+                  </button>
+                );
+              })}
           </div>
 
-          {/* SAUDI TRUST & SPECIFICATIONS STRIP (حسب متطلبات السوق السعودي) */}
-          <div className="bg-gradient-to-r from-slate-100 via-white to-slate-50 text-slate-800 p-3 sm:p-3.5 rounded-2xl shadow-sm flex flex-wrap items-center justify-between gap-2.5 text-[11px] font-bold">
+          {/* SAUDI TRUST & SPECIFICATIONS STRIP */}
+          <div className="bg-[var(--alsaeedi-surface)] border border-[var(--alsaeedi-border)] text-[var(--alsaeedi-text)] p-3 sm:p-3.5 rounded-2xl flex flex-wrap items-center justify-between gap-2.5 text-[11px] font-bold">
             <div className="flex min-w-0 items-center gap-1.5">
               <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
               <span className="truncate">{isAr ? 'مطابق لمقاس الوكالة السعودية 100%' : '100% Saudi Agency Fit Guaranteed'}</span>
@@ -2261,7 +2640,14 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
                           : 'bg-white border-slate-200 hover:border-slate-300 text-slate-700'
                       }`}
                     >
-                      <img src={b.logo} alt={b.nameEn} className="w-4 h-4 object-contain" />
+                      <img
+                        src={b.logo}
+                        alt={b.nameEn}
+                        width={16}
+                        height={16}
+                        decoding="async"
+                        className="alsaeedi-brand-pill-logo w-4 h-4 object-contain"
+                      />
                       <span>{isAr ? b.nameAr : b.nameEn}</span>
                       <span className="text-[10px] font-mono px-1 py-0.2 rounded-full bg-slate-100 text-slate-600">
                         {realCount}
@@ -2467,14 +2853,8 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
                 <div key={liveProd.id} className="alsaeedi-product-card alsaeedi-reveal-scale group relative flex flex-col justify-between transition-all duration-300 rounded-xl sm:rounded-2xl md:rounded-3xl overflow-hidden">
                   <div 
                     className="relative aspect-square overflow-hidden bg-slate-50 cursor-pointer"
-                    onClick={() => { 
-                      if (liveProd.type === 'floor-mat') {
-                        setSelectedFloorMatModal(liveProd);
-                      } else {
-                        setSelectedProduct(liveProd); 
-                        setSelectedProductGalleryImg(cardImg);
-                        setDetailColor(activeColor); 
-                      }
+                    onClick={() => {
+                      openBlecoProductPage(liveProd, 'product-buy', activeColor, cardImg);
                     }}
                   >
                     <img
@@ -2501,8 +2881,8 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
 
                     {/* Tag / Badge */}
                     {liveProd.type === 'floor-mat' ? (
-                      <span className="absolute top-2 left-2 sm:top-2.5 sm:left-2.5 bg-emerald-600 text-white text-[8.5px] sm:text-[9.5px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full shadow-xs">
-                        5D OEM
+                      <span className="absolute top-2 left-2 sm:top-2.5 sm:left-2.5 bg-emerald-600 text-white text-[8.5px] sm:text-[9.5px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full">
+                        {isAr ? 'تفصيل وكالة' : '5D OEM'}
                       </span>
                     ) : (
                       <span className="absolute top-2 left-2 sm:top-2.5 sm:left-2.5 bg-amber-500 text-white text-[8px] sm:text-[9px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full shadow-xs">
@@ -2513,15 +2893,9 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
 
                   <div className="p-2.5 sm:p-3.5 md:p-4 flex-1 flex flex-col justify-between space-y-2 text-xs">
                     <div>
-                      <h4 
-                        onClick={() => { 
-                          if (liveProd.type === 'floor-mat') {
-                            setSelectedFloorMatModal(liveProd);
-                          } else {
-                            setSelectedProduct(liveProd); 
-                            setSelectedProductGalleryImg(cardImg);
-                            setDetailColor(activeColor); 
-                          }
+                      <h4
+                        onClick={() => {
+                          openBlecoProductPage(liveProd, 'product-buy', activeColor, cardImg);
                         }}
                         className="font-bold text-slate-900 line-clamp-2 hover:text-slate-800 cursor-pointer text-xs sm:text-sm leading-snug"
                       >
@@ -2582,13 +2956,7 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
 
                       <button 
                         onClick={() => {
-                          if (liveProd.type === 'floor-mat') {
-                            setSelectedFloorMatModal(liveProd);
-                          } else {
-                            setSelectedProduct(liveProd);
-                            setSelectedProductGalleryImg(cardImg);
-                            setDetailColor(activeColor);
-                          }
+                          openBlecoProductPage(liveProd, 'product-buy', activeColor, cardImg);
                         }}
                         className="w-full py-1.5 sm:py-2 rounded-xl btn-bashayer-gold font-black text-[11px] sm:text-xs cursor-pointer flex items-center justify-center gap-1 shadow-xs transition-transform active:scale-95"
                       >
@@ -2729,7 +3097,7 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
           (متجر السعيدي - أرضيات الدايموند، الليزر، الفاخر، المثلثات)
           ======================================================== */}
       <FloorMatLuxuryModal
-        isOpen={!!selectedFloorMatModal}
+        isOpen={!!selectedFloorMatModal && !isProductPage}
         onClose={() => setSelectedFloorMatModal(null)}
         product={selectedFloorMatModal}
         isAr={isAr}
@@ -2755,10 +3123,60 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
       )}
 
       {/* ========================================================
-          MODAL 3: PRODUCT CUSTOMIZER & DETAIL MODAL (Saudi VIP Luxury)
+          SINGLE PRODUCT FULL-WIDTH PAGE & CONFIGURATOR MODAL
           ======================================================== */}
+      {isProductPage && (
+        <section className="w-full bg-[var(--alsaeedi-surface)] border-b border-[var(--alsaeedi-border)] py-4 sm:py-6" data-bleco-product-page={productPageId || ''}>
+          <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-4">
+            <button
+              type="button"
+              onClick={closeBlecoProductPage}
+              className="alsaeedi-btn-secondary inline-flex items-center gap-2 px-4 py-2 text-xs font-bold cursor-pointer alsaeedi-anim-fadeup"
+            >
+              {isAr ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+              <span>{isAr ? 'العودة إلى المتجر' : 'Back to Store'}</span>
+            </button>
+            {selectedProduct ? (
+              <SeatCoverLuxuryModal
+                layout="page"
+                isOpen
+                onClose={closeBlecoProductPage}
+                product={selectedProduct}
+                isAr={isAr}
+                defaultMake={formMake !== 'all' ? formMake : 'toyota'}
+                defaultModel={formModel !== 'all' ? formModel : 'كامري'}
+                defaultYear={formYear !== 'all' ? formYear : '2025'}
+                onAddToCart={(prod, qty, col, mat, cov, pr, specs) => {
+                  addToCart(prod, qty, col, mat, cov, pr, specs);
+                  navigateBleco('cart');
+                }}
+                onDirectBuy={(prod, qty, col, mat, cov, pr, specs) => {
+                  addToCart(prod, qty, col, mat, cov, pr, specs);
+                  navigateBleco('checkout');
+                }}
+                onWhatsAppOrder={(prod, col, pr, customMsg) => {
+                  openWhatsAppOrder(prod, col, pr, customMsg);
+                }}
+              />
+            ) : null}
+            {selectedFloorMatModal ? (
+              <FloorMatLuxuryModal
+                layout="page"
+                isOpen
+                onClose={closeBlecoProductPage}
+                product={selectedFloorMatModal}
+                isAr={isAr}
+                onSelectProduct={(p) => openBlecoProductPage(p, productPageMode)}
+                onAddToCart={addFloorMatToCart}
+                onDirectBuy={directBuyFloorMat}
+              />
+            ) : null}
+          </div>
+        </section>
+      )}
+
       <SeatCoverLuxuryModal
-        isOpen={!!selectedProduct}
+        isOpen={!!selectedProduct && !isProductPage}
         onClose={() => setSelectedProduct(null)}
         product={selectedProduct}
         isAr={isAr}
@@ -2767,287 +3185,88 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
         defaultYear={formYear !== 'all' ? formYear : '2025'}
         onAddToCart={(prod, qty, col, mat, cov, pr, specs) => {
           addToCart(prod, qty, col, mat, cov, pr, specs);
-          setCartDrawerOpen(true); // Open cart drawer immediately so customer sees their item!
+          navigateBleco('cart');
         }}
         onDirectBuy={(prod, qty, col, mat, cov, pr, specs) => {
           addToCart(prod, qty, col, mat, cov, pr, specs);
-          setCheckoutOpen(true); // Immediate checkout!
+          navigateBleco('checkout');
         }}
         onWhatsAppOrder={(prod, col, pr, customMsg) => {
           openWhatsAppOrder(prod, col, pr, customMsg);
         }}
       />
 
-      {/* ========================================================
-          MODAL 4: CART DRAWER
-          ======================================================== */}
-      {cartDrawerOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex justify-end">
-          <div className="bg-white w-full max-w-sm h-full flex flex-col justify-between shadow-2xl text-xs">
-            <div className="p-4 bg-slate-800 text-white flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <ShoppingCart className="w-4 h-4 text-[#f6c344]" />
-                <h4 className="font-black text-sm">{isAr ? `السلة (${cartCount})` : `Cart (${cartCount})`}</h4>
-              </div>
-              <button onClick={() => setCartDrawerOpen(false)} className="p-1 rounded-full bg-white/10 cursor-pointer">
-                <X className="w-4 h-4 text-white" />
-              </button>
-            </div>
-
-            <div className="p-4 flex-1 overflow-y-auto space-y-2.5">
-              {cart.length === 0 ? (
-                <div className="py-16 text-center space-y-2 text-slate-400">
-                  <ShoppingBag className="w-10 h-10 mx-auto text-slate-300" />
-                  <p>{isAr ? 'السلة فارغة' : 'Your cart is empty'}</p>
-                </div>
-              ) : (
-                cart.map((item, idx) => (
-                  <div key={idx} className="p-2.5 bg-slate-50 rounded-xl border border-slate-200 flex items-center gap-2.5">
-                    <img src={item.selectedColor?.image || item.product.image} alt="cart item" className="w-12 h-12 rounded-lg object-contain" />
-                    <div className="flex-1 min-w-0">
-                      <h5 className="font-bold text-slate-900 line-clamp-1">{isAr ? item.product.nameAr : item.product.nameEn}</h5>
-                      <span className="text-[10px] text-slate-800 font-bold block">{item.selectedColor?.nameAr || 'مخصص'} · {item.unitPrice * item.quantity} {'⃁'}</span>
-                      {item.specs && (
-                        <div className="text-[9px] text-slate-500 space-y-0.5">
-                          <span className="block truncate font-semibold text-slate-700">
-                            {item.specs.brandNameAr} {item.specs.model} ({item.specs.year})
-                            {item.specs.fuelTypeLabelAr ? ` · ${item.specs.fuelTypeLabelAr}` : ''}
-                          </span>
-                          <span className="block truncate text-[#b07e16] font-bold">
-                            {item.specs.coverageLabelAr || (item.specs.seats === '7_seats' ? (isAr ? '٧ مقاعد' : '7 Seats') : (isAr ? '٥ مقاعد' : '5 Seats'))}
-                            {item.specs.heelPad === 'metal_sport' ? ` + ${isAr ? 'كعبية حديد' : 'Heel pad'}` : ''}
-                            {item.specs.doubleLayer ? ` + ${isAr ? 'سجاد شعر' : 'Carpet layer'}` : ''}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <button onClick={() => updateQuantity(idx, item.quantity - 1)} className="p-1 rounded bg-white border border-slate-200 cursor-pointer">
-                        <Minus className="w-3 h-3" />
-                      </button>
-                      <span className="font-bold text-xs">{item.quantity}</span>
-                      <button onClick={() => updateQuantity(idx, item.quantity + 1)} className="p-1 rounded bg-white border border-slate-200 cursor-pointer">
-                        <Plus className="w-3 h-3" />
-                      </button>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-
-            {cart.length > 0 && (
-              <div className="p-4 bg-slate-50 border-t border-slate-200 space-y-2.5">
-                <div className="flex items-center justify-between font-black text-sm text-slate-900">
-                  <span>{isAr ? 'الإجمالي:' : 'Total:'}</span>
-                  <span className="text-slate-800">{cartTotal} {'⃁'}</span>
-                </div>
-                <button 
-                  onClick={() => { setCartDrawerOpen(false); setCheckoutOpen(true); }}
-                  className="w-full py-3 btn-bashayer-gold font-black text-xs cursor-pointer shadow"
-                >
-                  {isAr ? 'إتمام الطلب' : 'Checkout'}
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
+      {/* Full pages: cart / checkout / thank you / track / profile */}
+      {viewMode === 'cart' && (
+        <BlecoCartPage
+          isAr={isAr}
+          cart={cart}
+          cartTotal={cartTotal}
+          onUpdateQuantity={updateQuantity}
+          onCheckout={() => navigateBleco('checkout')}
+          onContinueShopping={() => navigateBleco('catalog')}
+        />
       )}
-
-      {/* ========================================================
-          MODAL 5: FAST CHECKOUT MODAL
-          ======================================================== */}
-      {checkoutOpen && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-md rounded-3xl overflow-hidden shadow-2xl border border-slate-200 text-xs">
-            <div className="p-4 bg-slate-800 text-white flex items-center justify-between">
-              <h4 className="font-black text-sm">{isAr ? 'إتمام الطلب' : 'Checkout'}</h4>
-              <button onClick={() => setCheckoutOpen(false)} className="p-1 rounded-full bg-white/10 cursor-pointer">
-                <X className="w-4 h-4 text-white" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCheckoutSubmit} className="max-h-[80vh] space-y-3 overflow-y-auto p-5">
-              <div>
-                <label className="mb-1 block font-bold text-slate-700">{isAr ? 'الاسم' : 'Name'}</label>
-                <input
-                  type="text"
-                  required
-                  value={checkoutForm.name}
-                  onChange={(e) => setCheckoutForm((prev) => ({ ...prev, name: e.target.value }))}
-                  className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 font-bold focus:outline-none focus:ring-2 focus:ring-[#d5a027]/40"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block font-bold text-slate-700">{isAr ? 'الجوال' : 'Phone'}</label>
-                <input
-                  type="tel"
-                  required
-                  value={checkoutForm.phone}
-                  onChange={(e) => setCheckoutForm((prev) => ({ ...prev, phone: e.target.value }))}
-                  placeholder="05XXXXXXXX"
-                  className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 font-bold focus:outline-none focus:ring-2 focus:ring-[#d5a027]/40"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block font-bold text-slate-700">{isAr ? 'المدينة' : 'City'}</label>
-                <select
-                  required
-                  value={checkoutForm.city}
-                  onChange={(e) => setCheckoutForm((prev) => ({ ...prev, city: e.target.value }))}
-                  className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 font-bold focus:outline-none focus:ring-2 focus:ring-[#d5a027]/40"
-                >
-                  {(isAr
-                    ? ['مكة المكرمة', 'جدة', 'الرياض', 'الدمام', 'المدينة المنورة', 'الطائف', 'أبها', 'تبوك']
-                    : ['Makkah', 'Jeddah', 'Riyadh', 'Dammam', 'Madinah', 'Taif', 'Abha', 'Tabuk']
-                  ).map((city) => (
-                    <option key={city} value={city}>{city}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-1 block font-bold text-slate-700">{isAr ? 'العنوان / الحي والشارع' : 'Address'}</label>
-                <input
-                  type="text"
-                  required
-                  value={checkoutForm.address}
-                  onChange={(e) => setCheckoutForm((prev) => ({ ...prev, address: e.target.value }))}
-                  className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 font-bold focus:outline-none focus:ring-2 focus:ring-[#d5a027]/40"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block font-bold text-slate-700">{isAr ? 'طريقة الدفع' : 'Payment'}</label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setCheckoutForm((prev) => ({ ...prev, paymentMethod: 'cod' }))}
-                    className={`rounded-xl border px-3 py-2 text-[11px] font-black cursor-pointer ${
-                      checkoutForm.paymentMethod === 'cod'
-                        ? 'border-slate-800 bg-slate-900 text-white'
-                        : 'border-slate-200 bg-white text-slate-700'
-                    }`}
-                  >
-                    {isAr ? 'الدفع عند الاستلام' : 'Cash on Delivery'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCheckoutForm((prev) => ({ ...prev, paymentMethod: 'mada' }))}
-                    className={`rounded-xl border px-3 py-2 text-[11px] font-black cursor-pointer ${
-                      checkoutForm.paymentMethod === 'mada'
-                        ? 'border-[#d5a027] bg-amber-50 text-amber-950'
-                        : 'border-slate-200 bg-white text-slate-700'
-                    }`}
-                  >
-                    {isAr ? 'مدى / تحويل' : 'Mada / Transfer'}
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1 block font-bold text-slate-700">{isAr ? 'رمز الكوبون' : 'Coupon code'}</label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={couponCode}
-                    onChange={(e) => {
-                      setCouponCode(e.target.value);
-                      setCouponDiscount(0);
-                      setCouponMessage(null);
-                    }}
-                    placeholder={isAr ? 'أدخل الرمز' : 'Enter code'}
-                    className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 font-bold focus:outline-none focus:ring-2 focus:ring-[#d5a027]/40"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => void applyCoupon()}
-                    disabled={couponBusy}
-                    aria-busy={couponBusy}
-                    className="shrink-0 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-[11px] font-black text-white cursor-pointer disabled:opacity-60"
-                  >
-                    {couponBusy ? (isAr ? '...' : '...') : isAr ? 'تطبيق' : 'Apply'}
-                  </button>
-                </div>
-                {couponMessage ? (
-                  <p className={`mt-1 text-[10px] font-bold ${couponDiscount > 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
-                    {couponMessage}
-                  </p>
-                ) : null}
-              </div>
-
-              <div className="space-y-1 border-t border-slate-100 pt-2 text-sm font-black">
-                <div className="flex items-center justify-between text-xs text-slate-500">
-                  <span>{isAr ? 'المجموع الفرعي' : 'Subtotal'}</span>
-                  <span>{cartTotal} ⃁</span>
-                </div>
-                {couponDiscount > 0 ? (
-                  <div className="flex items-center justify-between text-xs text-emerald-700">
-                    <span>{isAr ? 'خصم الكوبون' : 'Coupon discount'}</span>
-                    <span>-{couponDiscount} ⃁</span>
-                  </div>
-                ) : null}
-                <div className="flex items-center justify-between text-xs text-slate-600">
-                  <span>{isAr ? 'الشحن' : 'Shipping'}</span>
-                  <span>
-                    {shippingBusy
-                      ? '…'
-                      : shippingFee <= 0
-                        ? (shippingLabel || (isAr ? '—' : '—'))
-                        : `${shippingFee} ⃁`}
-                  </span>
-                </div>
-                {shippingLabel && shippingFee > 0 ? (
-                  <p className="text-[10px] font-medium text-slate-400">{shippingLabel}</p>
-                ) : null}
-                <div className="flex items-center justify-between">
-                  <span>{isAr ? 'الإجمالي' : 'Total'}</span>
-                  <span className="text-slate-900">{checkoutPayable} ⃁</span>
-                </div>
-              </div>
-
-              {checkoutError ? (
-                <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-bold text-rose-700">
-                  {checkoutError}
-                </p>
-              ) : null}
-
-              <button
-                type="submit"
-                disabled={checkoutBusy}
-                aria-busy={checkoutBusy}
-                className="w-full cursor-pointer py-3 text-xs font-black shadow btn-bashayer-gold disabled:opacity-60"
-              >
-                {checkoutBusy
-                  ? (isAr ? 'جاري الإرسال...' : 'Submitting...')
-                  : (isAr ? 'تأكيد وإرسال الطلب' : 'Confirm Order')}
-              </button>
-            </form>
-          </div>
-        </div>
+      {viewMode === 'checkout' && (
+        <BlecoCheckoutPage
+          isAr={isAr}
+          storeId={storeId}
+          cart={cart}
+          form={checkoutForm}
+          onChange={setCheckoutForm}
+          cartTotal={cartTotal}
+          couponCode={couponCode}
+          couponBusy={couponBusy}
+          couponDiscount={couponDiscount}
+          couponMessage={couponMessage}
+          onCouponCodeChange={(v) => {
+            setCouponCode(v);
+            setCouponDiscount(0);
+            setCouponMessage(null);
+          }}
+          onApplyCoupon={() => void applyCoupon()}
+          shippingFee={shippingFee}
+          shippingBusy={shippingBusy}
+          shippingLabel={shippingLabel}
+          payable={checkoutPayable}
+          busy={checkoutBusy}
+          error={checkoutError}
+          cartEmpty={cart.length === 0}
+          onBackToCart={() => navigateBleco('cart')}
+          onSubmit={handleCheckoutSubmit}
+        />
       )}
-
-      {/* ========================================================
-          MODAL 6: ORDER COMPLETE MODAL
-          ======================================================== */}
-      {orderCompleteData && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-sm rounded-3xl p-6 text-center space-y-3 shadow-2xl text-xs">
-            <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
-              <CheckCircle2 className="w-8 h-8" />
-            </div>
-            <h4 className="text-base font-black text-slate-900">{isAr ? 'تم استلام طلبك بنجاح!' : 'Order Received!'}</h4>
-            <p className="text-slate-600 font-mono">{isAr ? 'رقم الطلب:' : 'Order ID:'} <strong className="text-slate-800">{orderCompleteData.orderNumber}</strong></p>
-            <p className="text-slate-500">{isAr ? 'سيتواصل معك فريق خدمة العملاء لتأكيد المقاس وموعد الشحن.' : 'Our team will contact you to verify fitment and dispatch.'}</p>
-            <button 
-              onClick={() => setOrderCompleteData(null)}
-              className="px-5 py-2 btn-bashayer-gold font-black cursor-pointer"
-            >
-              {isAr ? 'حسناً' : 'OK'}
-            </button>
-          </div>
-        </div>
+      {viewMode === 'thankyou' && (
+        <BlecoThankYouPage
+          isAr={isAr}
+          storeId={storeId}
+          order={orderCompleteData}
+          onTrack={() => navigateBleco('track-order')}
+          onHome={() => navigateBleco('home')}
+          onProfile={() => navigateBleco('profile')}
+        />
+      )}
+      {viewMode === 'track-order' && (
+        <BlecoTrackOrderPage
+          isAr={isAr}
+          storeId={storeId}
+          initialOrderRef={orderCompleteData?.orderNumber || ''}
+          onBack={() => navigateBleco('home')}
+        />
+      )}
+      {viewMode === 'profile' && (
+        <CustomerAccountModal
+          isOpen
+          layout="page"
+          onClose={() => navigateBleco('home')}
+          isAr={isAr}
+          onApplyGarageVehicle={(brand, model, year) => {
+            setFormMake(brand);
+            setFormModel(model);
+            setFormYear(year);
+            navigateBleco('catalog');
+          }}
+        />
       )}
 
       {/* ========================================================
@@ -3085,87 +3304,99 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
       />
 
       {/* ========================================================
-          ADVANCE LUXURY FOOTER & FLOATING ACTIONS
+          ADVANCE LUXURY FOOTER
           ======================================================== */}
       <AlsaeediLuxuryFooter
         isAr={isAr}
         storeDisplayName={storeDisplayName}
-        onNavigateHome={() => {
-          setViewMode('home');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+        categories={liveCategories}
+        contact={{
+          whatsapp:
+            themeSettings?.identity?.whatsapp ||
+            (activeStore as { phone?: string } | null)?.phone ||
+            undefined,
+          phone:
+            themeSettings?.identity?.phone ||
+            (activeStore as { phone?: string } | null)?.phone ||
+            undefined,
+          email:
+            themeSettings?.identity?.email ||
+            (activeStore as { email?: string } | null)?.email ||
+            undefined,
+          addressAr:
+            themeSettings?.identity?.addressAr ||
+            (activeStore as { city?: string } | null)?.city ||
+            undefined,
+          addressEn:
+            themeSettings?.identity?.addressEn ||
+            (activeStore as { city?: string } | null)?.city ||
+            undefined,
         }}
-        onNavigateCatalog={() => {
-          setViewMode('catalog');
-          const el = document.getElementById('catalog-view-top');
-          if (el) el.scrollIntoView({ behavior: 'smooth' });
-        }}
+        onNavigateHome={() => navigateBleco('home')}
+        onNavigateCatalog={() => navigateBleco('catalog')}
         onSelectCategory={(cat) => {
           setActiveCategory(cat);
-          setViewMode('catalog');
-          const el = document.getElementById('catalog-view-top');
-          if (el) el.scrollIntoView({ behavior: 'smooth' });
+          navigateBleco('catalog');
         }}
         onOpenBlog={(post) => setSelectedBlogPost(post)}
-        onOpenFaq={() => {
-          const el = document.getElementById('services-booking');
-          if (el) el.scrollIntoView({ behavior: 'smooth' });
-        }}
-        onOpenReviews={() => {
-          const el = document.getElementById('reviews-section');
-          if (el) el.scrollIntoView({ behavior: 'smooth' });
-        }}
+        onOpenFaq={() => navigateToSection('services-booking')}
+        onOpenReviews={() => navigateToSection('reviews-section')}
       />
 
-      {/* Mobile Sticky Bottom Navigation Bar */}
+      {/* Mobile Sticky Bottom Navigation Bar (100% Working Buttons) */}
       <nav className="alsaeedi-mobile-bottom-nav lg:hidden flex items-stretch gap-0.5 px-1.5 pt-1.5 safe-area-inset-bottom">
         <button
           type="button"
           onClick={() => {
-            setViewMode('home');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            handleResetFilter();
+            navigateBleco('home');
           }}
-          className={`flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1 text-[9px] font-bold cursor-pointer transition-colors ${
-            viewMode === 'home' ? 'text-amber-600' : 'text-slate-500 hover:text-slate-900'
+          className={`flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1 text-[9.5px] font-bold cursor-pointer transition-colors ${
+            viewMode === 'home' ? 'text-[var(--alsaeedi-accent)] font-black' : 'text-slate-500'
           }`}
         >
           <Car className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{isAr ? 'الرئيسية' : 'Home'}</span>
         </button>
 
-        <a
-          href="#floor-mats-section"
-          className="flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1 text-[9px] font-bold text-slate-500 transition-colors hover:text-amber-600"
-        >
-          <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{isAr ? 'أرضيات' : 'Mats'}</span>
-        </a>
-
-        <a
-          href="#vehicle-filter-bar"
-          className="flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1 text-[9px] font-bold text-slate-500 transition-colors hover:text-amber-600"
-        >
-          <SlidersHorizontal className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{isAr ? 'سيارتك' : 'Fit'}</span>
-        </a>
-
         <button
           type="button"
-          onClick={() => openWhatsAppOrder()}
-          className="flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1 text-[9px] font-bold text-emerald-600 cursor-pointer hover:text-emerald-700"
+          onClick={() => {
+            setActiveCategory(null);
+            navigateBleco('catalog');
+          }}
+          className={`flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1 text-[9.5px] font-bold cursor-pointer transition-colors ${
+            viewMode === 'catalog' ? 'text-[var(--alsaeedi-accent)] font-black' : 'text-slate-500'
+          }`}
         >
-          <WhatsAppGlyph className="h-4 w-4 shrink-0" />
-          <span>{isAr ? 'واتساب' : 'Chat'}</span>
+          <ShoppingBag className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{isAr ? 'المنتجات' : 'Products'}</span>
         </button>
 
         <button
           type="button"
-          onClick={() => setCartDrawerOpen(true)}
-          className="relative flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1 text-[9px] font-bold text-slate-500 cursor-pointer hover:text-amber-600"
+          onClick={() => navigateBleco('booking')}
+          className={`flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1 text-[9.5px] font-bold cursor-pointer transition-colors ${
+            viewMode === 'booking' ? 'text-[var(--alsaeedi-accent)] font-black' : 'text-slate-500'
+          }`}
+        >
+          <Calendar className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{isAr ? 'حجز موعد' : 'Book'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => navigateBleco('cart')}
+          className={`relative flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1 text-[9.5px] font-bold cursor-pointer transition-colors ${
+            viewMode === 'cart' || viewMode === 'checkout'
+              ? 'text-[var(--alsaeedi-accent)] font-black'
+              : 'text-slate-500'
+          }`}
         >
           <span className="relative inline-flex">
             <ShoppingCart className="h-4 w-4 shrink-0" aria-hidden="true" />
             {cartCount > 0 && (
-              <span className="absolute -top-1.5 -end-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-0.5 text-[8px] font-black text-white">
+              <span className="absolute -top-1.5 -end-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-0.5 text-[8px] font-black text-white">
                 {cartCount}
               </span>
             )}
@@ -3175,29 +3406,15 @@ export const SaudiaTransportThemeView: React.FC<SaudiaTransportThemeViewProps> =
 
         <button
           type="button"
-          onClick={() => setIsAccountModalOpen(true)}
-          className={`flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1 text-[9px] font-bold cursor-pointer transition-colors ${
-            isAccountModalOpen ? 'text-amber-600' : 'text-slate-500 hover:text-slate-900'
+          onClick={() => navigateBleco('profile')}
+          className={`flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1 text-[9.5px] font-bold cursor-pointer transition-colors ${
+            viewMode === 'profile' ? 'text-[var(--alsaeedi-accent)] font-black' : 'text-slate-500'
           }`}
         >
           <User className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{isAr ? 'حسابي' : 'Profile'}</span>
         </button>
       </nav>
-
-      {/* 11. VIP CUSTOMER ACCOUNT & PROFILE CRM MODAL */}
-      <CustomerAccountModal
-        isOpen={isAccountModalOpen}
-        onClose={() => setIsAccountModalOpen(false)}
-        isAr={isAr}
-        onApplyGarageVehicle={(brand, model, year) => {
-          setFormMake(brand);
-          setFormModel(model);
-          setFormYear(year);
-          setViewMode('catalog');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-      />
     </div>
   );
 };

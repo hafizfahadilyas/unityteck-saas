@@ -233,6 +233,15 @@ export function readAuthSession(): AuthSession | null {
 
     return null;
   } catch {
+    // Never wipe a recoverable lifetime session on a transient storage/JSON error.
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage.getItem(EXPLICIT_LOGOUT_KEY) !== '1') {
+        const backup = parseSession(localStorage.getItem(BACKUP_STORAGE_KEY));
+        if (backup) return backup;
+      }
+    } catch {
+      /* ignore */
+    }
     return null;
   }
 }

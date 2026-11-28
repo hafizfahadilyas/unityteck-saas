@@ -8,6 +8,19 @@ dist/
 build/
 out/
 
+# Frozen FTP upload snapshots (lifetime: never upload from live dist/)
+.deploy-snap/
+.deploy-snap.tmp-*/
+.deploy-hold/
+.deploy-snap-az/
+.deploy-snap-canva/
+.deploy-chunk-proxy/
+.deploy-critical-snap/
+.deploy-vendor-lifetime/
+.deploy-manifests/*.pid
+.deploy-manifests/*.err
+.deploy-manifests/.deploy.lock
+
 # Testing & Coverage
 coverage/
 .nyc_output/

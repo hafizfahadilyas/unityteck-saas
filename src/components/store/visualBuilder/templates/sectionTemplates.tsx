@@ -1,4 +1,5 @@
 import React from 'react';
+import { getSouqSectionTemplates } from '../../../../themes/souqCommon/souqSectionStyleVariants';
 
 export interface SectionTemplate {
   key: string;
@@ -11,7 +12,18 @@ export interface SectionTemplate {
   presetSettings?: Record<string, any>;
 }
 
-export function getTemplatesForSection(blockType: string, isAr: boolean): SectionTemplate[] {
+export type SectionTemplateMode = 'default' | 'souq';
+
+export function getTemplatesForSection(
+  blockType: string,
+  isAr: boolean,
+  mode: SectionTemplateMode = 'default',
+): SectionTemplate[] {
+  if (mode === 'souq') {
+    const souq = getSouqSectionTemplates(blockType, isAr) as SectionTemplate[];
+    if (souq.length > 0) return souq;
+    // Fall through to shared library if this block type has no Souq pack yet
+  }
   switch (blockType) {
     // 1. NAVBAR / HEADER
     case 'header':

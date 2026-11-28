@@ -1,51 +1,46 @@
 /* =========================================================================
    Al-Saeedi VIP Automotive Store Theme (متجر السعيدي — تنجيد مكة الفاخر)
-   Style: White · Light · Silver luxury (gold accents)
-   - Silver / slate chrome: #f8fafc / #e2e8f0 / #94a3b8 / #1e293b
-   - Radiant Champagne Gold: #d5a027 / #f6c344 / #e8b948
-   - Page: white → soft silver gradient
-   - Typography: Tajawal (Arabic) / Inter (English)
+   Ultra-Modern Luxury Hairline Design System · Zero Extra Shadows · Global Tokens
+   Typography: Tajawal (Arabic) / Inter (English)
    ========================================================================= */
 
 @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&family=Inter:wght@400;500;600;700;800;900&display=swap');
 
-:root {
-  --color-brand: #1c1917;
-  --color-brand-deep: #141210;
-  --color-brand-darker: #0c0a09;
-  --color-brand-mid: #57534e;
-  --color-gold: #915f3c; /* warm pillar bronze from car image */
-  --color-gold-light: #c48957;
-  --color-gold-champagne: #faede4;
-  --color-gold-dark: #7e5233;
-  --color-bg-page: #ffffff;
-  --color-bg-card: #ffffff;
-  --color-border: transparent;
-  --color-text-main: #1c1917;
-  --color-text-muted: #78716c;
-  --color-silver: #e7e5e4;
-  --color-silver-soft: #ffffff;
-  --alsaeedi-card-shadow: 0 4px 20px -4px rgba(15, 23, 42, 0.06), 0 2px 6px -2px rgba(15, 23, 42, 0.03);
-}
-
-/* Universal border & ring elimination across car store — zero borders anywhere */
-.alsaeedi-theme-container,
-.alsaeedi-theme-container *,
-.alsaeedi-theme-container *::before,
-.alsaeedi-theme-container *::after {
-  border: none !important;
-  border-width: 0 !important;
-  border-style: none !important;
-  border-color: transparent !important;
-  outline: none !important;
-  --tw-ring-shadow: 0 0 #0000 !important;
-  --tw-ring-offset-shadow: 0 0 #0000 !important;
-}
-
 .alsaeedi-theme-container {
+  --alsaeedi-primary: var(--theme-primary, #1c1917);
+  --alsaeedi-accent: var(--theme-secondary, #915f3c);
+  --alsaeedi-accent-hover: color-mix(in srgb, var(--alsaeedi-accent) 84%, #000000);
+  --alsaeedi-accent-light: var(--theme-accent, #c48957);
+  --alsaeedi-accent-soft: color-mix(in srgb, var(--alsaeedi-accent) 9%, #ffffff);
+  --alsaeedi-accent-border: color-mix(in srgb, var(--alsaeedi-accent) 28%, #ffffff);
+  --alsaeedi-bg: var(--theme-bg, #ffffff);
+  --alsaeedi-surface: #faf8f5;
+  --alsaeedi-card-bg: var(--theme-surface, #ffffff);
+  --alsaeedi-border: #e8e3dc;
+  --alsaeedi-border-strong: #d5cdc3;
+  --alsaeedi-text: var(--theme-text, #1c1917);
+  --alsaeedi-muted: #6b645c;
+  --alsaeedi-danger: #dc2626;
+  --alsaeedi-danger-soft: #fef2f2;
+  --alsaeedi-danger-border: #f87171;
+  --alsaeedi-success: #059669;
+  --alsaeedi-success-soft: #ecfdf5;
+
+  /* Legacy aliases mapped to global tokens */
+  --color-brand: var(--alsaeedi-primary);
+  --color-gold: var(--alsaeedi-accent);
+  --color-gold-light: var(--alsaeedi-accent-light);
+  --color-gold-champagne: var(--alsaeedi-accent-soft);
+  --color-gold-dark: var(--alsaeedi-accent-hover);
+  --color-bg-page: var(--alsaeedi-bg);
+  --color-bg-card: var(--alsaeedi-card-bg);
+  --color-border: var(--alsaeedi-border);
+  --color-text-main: var(--alsaeedi-text);
+  --color-text-muted: var(--alsaeedi-muted);
+
   min-height: 100vh;
-  background: #ffffff !important;
-  color: var(--color-text-main);
+  background: var(--alsaeedi-bg) !important;
+  color: var(--alsaeedi-text);
   position: relative;
   overflow-x: hidden;
 }
@@ -58,295 +53,217 @@
   font-family: 'SaudiRiyalSign', 'Inter', system-ui, -apple-system, sans-serif;
 }
 
-/* 1. Slim Announcement Micro-Bar — pure white */
+/* =========================================================================
+   ZERO EXTRA SHADOWS RULE (Flat Architectural Luxury — Clean Hairline Borders)
+   Strip heavy drop-shadows & muddy box-shadows across the entire storefront.
+   ========================================================================= */
+.alsaeedi-theme-container .shadow-2xl:not(.alsaeedi-overlay-panel),
+.alsaeedi-theme-container .shadow-xl:not(.alsaeedi-overlay-panel),
+.alsaeedi-theme-container .shadow-lg:not(.alsaeedi-overlay-panel),
+.alsaeedi-theme-container .shadow-md:not(.alsaeedi-overlay-panel),
+.alsaeedi-theme-container .shadow-sm:not(.alsaeedi-overlay-panel),
+.alsaeedi-theme-container .shadow:not(.alsaeedi-overlay-panel),
+.alsaeedi-theme-container .shadow-xs:not(.alsaeedi-overlay-panel),
+.alsaeedi-theme-container .shadow-2xs:not(.alsaeedi-overlay-panel) {
+  box-shadow: none !important;
+}
+
+.alsaeedi-theme-container .drop-shadow,
+.alsaeedi-theme-container .drop-shadow-xs,
+.alsaeedi-theme-container .drop-shadow-2xs,
+.alsaeedi-theme-container .drop-shadow-sm,
+.alsaeedi-theme-container .drop-shadow-md,
+.alsaeedi-theme-container .drop-shadow-lg {
+  filter: none !important;
+}
+
+/* Subtle clean elevation ONLY for floating modals / dropdown menus */
+.alsaeedi-overlay-panel {
+  box-shadow: 0 16px 40px -16px rgba(28, 25, 23, 0.14) !important;
+}
+
+/* 1. Slim Desktop Announcement Bar — crisp hairline bottom */
 .alsaeedi-top-announce {
-  background: #ffffff !important;
-  color: #57534e;
+  background: var(--alsaeedi-surface) !important;
+  color: var(--alsaeedi-muted);
   padding: 7px 16px;
   font-size: 11px;
   font-weight: 600;
-  border: none !important;
-  border-bottom: none !important;
+  border-bottom: 1px solid var(--alsaeedi-border);
   position: relative;
   z-index: 40;
 }
 
-/* 2. Floating WhatsApp Action Button */
-.alsaeedi-whatsapp-floating {
-  position: fixed;
-  bottom: 84px;
-  z-index: 49;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 18px;
-  border-radius: 9999px;
-  background: linear-gradient(135deg, #25d366 0%, #128c7e 100%);
-  color: #ffffff;
-  font-weight: 800;
-  font-size: 12px;
-  box-shadow: 0 10px 25px -4px rgba(37, 211, 102, 0.45);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-  text-decoration: none;
-  will-change: transform;
-}
-
-@media (min-width: 1024px) {
-  .alsaeedi-whatsapp-floating {
-    bottom: 24px;
-    padding: 12px 20px;
-    font-size: 13px;
-  }
-}
-
-.alsaeedi-theme-container[dir="rtl"] .alsaeedi-whatsapp-floating {
-  left: 20px;
-}
-
-.alsaeedi-theme-container[dir="ltr"] .alsaeedi-whatsapp-floating {
-  right: 20px;
-}
-
-.alsaeedi-whatsapp-floating:hover {
-  transform: translateY(-3px) scale(1.03);
-  box-shadow: 0 14px 28px -4px rgba(37, 211, 102, 0.6);
-}
-
-.alsaeedi-pulse-ring {
-  position: absolute;
-  inset: -4px;
-  border-radius: 9999px;
-  border: 2px solid #25d366;
-  opacity: 0.75;
-  animation: pulseAnimation 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-}
-
-@keyframes pulseAnimation {
-  0% { transform: scale(1); opacity: 0.8; }
-  50% { transform: scale(1.15); opacity: 0.2; }
-  100% { transform: scale(1.25); opacity: 0; }
-}
-
-/* 3. Luxury Buttons — unified bronze palette and rounded geometry */
-.btn-bashayer-gold {
-  background: #915f3c !important;
+/* 2. Global Brand Buttons — zero shadow, crisp tactile press */
+.btn-bashayer-gold,
+.btn-bashayer-purple,
+.alsaeedi-btn-primary {
+  background: var(--alsaeedi-accent) !important;
   color: #ffffff !important;
   font-weight: 800;
-  border-radius: 1rem;
-  border: none !important;
-  box-shadow: 0 4px 16px rgba(145, 95, 60, 0.2) !important;
-  transition: transform 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+  border-radius: 0.875rem;
+  border: 1px solid var(--alsaeedi-accent) !important;
+  box-shadow: none !important;
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.18s ease;
   position: relative;
   overflow: hidden;
 }
 
-.btn-bashayer-gold:hover {
-  background: #7e5233 !important;
-  transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(145, 95, 60, 0.3) !important;
+.btn-bashayer-gold:hover,
+.btn-bashayer-purple:hover,
+.alsaeedi-btn-primary:hover {
+  background: var(--alsaeedi-accent-hover) !important;
+  border-color: var(--alsaeedi-accent-hover) !important;
+  transform: translateY(-1px);
+  box-shadow: none !important;
 }
 
-.btn-bashayer-purple {
-  background: #915f3c !important;
-  color: #ffffff !important;
-  font-weight: 800;
-  border-radius: 1rem;
-  border: none !important;
-  box-shadow: 0 4px 16px rgba(145, 95, 60, 0.2) !important;
-  transition: transform 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+.alsaeedi-btn-secondary {
+  background: var(--alsaeedi-card-bg);
+  color: var(--alsaeedi-text);
+  font-weight: 700;
+  border-radius: 0.875rem;
+  border: 1px solid var(--alsaeedi-border);
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 }
 
-.btn-bashayer-purple:hover {
-  background: #7e5233 !important;
-  transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(145, 95, 60, 0.3) !important;
+.alsaeedi-btn-secondary:hover {
+  background: var(--alsaeedi-accent-soft);
+  border-color: var(--alsaeedi-accent-border);
+  color: var(--alsaeedi-accent);
 }
 
-/* 4. Luxury Product Cards — pure white luxury surface, borderless */
+/* 3. Luxury Cards & Panels — Crisp 1px Hairline Border, Zero Shadow */
 .alsaeedi-product-card,
-.alsaeedi-card {
-  background: #ffffff !important;
-  border-radius: 20px;
-  border: none !important;
-  box-shadow: 0 4px 20px -4px rgba(15, 23, 42, 0.06), 0 2px 6px -2px rgba(15, 23, 42, 0.03) !important;
-  color: #1c1917;
-  transition: transform 0.28s ease, box-shadow 0.28s ease;
+.alsaeedi-card,
+.alsaeedi-seat-card {
+  background: var(--alsaeedi-card-bg) !important;
+  border-radius: 1.25rem;
+  border: 1px solid var(--alsaeedi-border) !important;
+  box-shadow: none !important;
+  color: var(--alsaeedi-text);
+  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.24s ease;
   overflow: hidden;
   display: flex;
   flex-direction: column;
 }
 
 .alsaeedi-product-card:hover,
-.alsaeedi-card:hover {
-  transform: translateY(-5px);
-  border: none !important;
-  box-shadow: 0 18px 34px -12px rgba(15, 23, 42, 0.12) !important;
+.alsaeedi-card:hover,
+.alsaeedi-seat-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--alsaeedi-accent-border) !important;
+  box-shadow: none !important;
 }
 
 .alsaeedi-card-panel {
-  background: #ffffff !important;
-  border: none !important;
-  border-radius: 1.15rem;
-  box-shadow: 0 4px 20px -4px rgba(15, 23, 42, 0.06) !important;
-  color: #1c1917;
+  background: var(--alsaeedi-card-bg) !important;
+  border: 1px solid var(--alsaeedi-border) !important;
+  border-radius: 1.25rem;
+  box-shadow: none !important;
+  color: var(--alsaeedi-text);
 }
 
 .alsaeedi-card-chip {
-  background: #ffffff !important;
-  border: none !important;
+  background: var(--alsaeedi-card-bg) !important;
+  border: 1px solid var(--alsaeedi-border) !important;
   border-radius: 1rem;
-  box-shadow: 0 2px 10px -2px rgba(15, 23, 42, 0.05) !important;
-  color: #1c1917;
+  box-shadow: none !important;
+  color: var(--alsaeedi-text);
 }
 
 .alsaeedi-card-gold {
-  background: #faede4 !important;
-  border: none !important;
-  color: #1c1917;
+  background: var(--alsaeedi-accent-soft) !important;
+  border: 1px solid var(--alsaeedi-accent-border) !important;
+  box-shadow: none !important;
+  color: var(--alsaeedi-text);
 }
 
 .alsaeedi-product-card .img-zoom {
-  transition: transform 0.4s ease;
+  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .alsaeedi-product-card:hover .img-zoom {
-  transform: scale(1.05);
+  transform: scale(1.04);
 }
 
-/* 5. Luxury Vehicle Matcher Filter Cockpit Widget */
-.alsaeedi-vehicle-filter {
-  background: #ffffff !important;
-  border-radius: 24px;
-  padding: 20px;
-  border: none !important;
-  box-shadow: 0 12px 36px -12px rgba(15, 23, 42, 0.08) !important;
+/* 4. Luxury Vehicle Finder Card — Clean Glass + Crisp Hairline */
+.alsaeedi-vehicle-filter,
+.alsaeedi-finder-card {
+  background: rgba(255, 255, 255, 0.96) !important;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--alsaeedi-border) !important;
+  border-radius: 1.35rem;
+  box-shadow: none !important;
   position: relative;
   z-index: 20;
 }
 
-@media (min-width: 640px) {
-  .alsaeedi-vehicle-filter {
-    padding: 24px;
-  }
-}
-
-/* 6. Brand Logo Cards & Luxury Circular Emblem */
+/* 5. Brand Logo Cards & Circular Emblem */
 .alsaeedi-brand-card {
-  background: #ffffff !important;
-  border-radius: 20px;
-  border: none !important;
-  transition: transform 0.25s ease, box-shadow 0.25s ease;
-  box-shadow: 0 4px 16px -4px rgba(15, 23, 42, 0.05) !important;
+  background: var(--alsaeedi-card-bg) !important;
+  border-radius: 1.15rem;
+  border: 1px solid var(--alsaeedi-border) !important;
+  box-shadow: none !important;
+  transition: transform 0.22s ease, border-color 0.22s ease, background-color 0.22s ease;
   position: relative;
   overflow: hidden;
 }
 
-.alsaeedi-brand-card::before {
-  display: none !important;
-}
-
 .alsaeedi-brand-card:hover {
-  transform: translateY(-4px);
-  border: none !important;
-  box-shadow: 0 14px 28px -4px rgba(15, 23, 42, 0.1) !important;
+  transform: translateY(-2px);
+  border-color: var(--alsaeedi-accent-border) !important;
+  background: var(--alsaeedi-surface) !important;
 }
 
 .alsaeedi-brand-card.active {
-  border: none !important;
-  background: #faede4 !important;
-  box-shadow: 0 0 0 2px #915f3c, 0 12px 26px -4px rgba(145, 95, 60, 0.18) !important;
-  transform: translateY(-2px);
+  background: var(--alsaeedi-accent-soft) !important;
+  border: 1.5px solid var(--alsaeedi-accent) !important;
+  transform: translateY(-1px);
 }
 
 .alsaeedi-brand-emblem {
-  width: 58px;
-  height: 58px;
+  width: 54px;
+  height: 54px;
   border-radius: 9999px;
-  background: #ffffff !important;
-  border: none !important;
+  background: var(--alsaeedi-surface) !important;
+  border: 1px solid var(--alsaeedi-border) !important;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06) !important;
-  transition: transform 0.3s ease, box-shadow 0.3s ease;
+  box-shadow: none !important;
+  transition: transform 0.25s ease, border-color 0.25s ease;
   position: relative;
 }
 
-.alsaeedi-brand-card:hover .alsaeedi-brand-emblem {
-  transform: scale(1.08);
-  box-shadow: 0 0 14px rgba(145, 95, 60, 0.25) !important;
-}
-
+.alsaeedi-brand-card:hover .alsaeedi-brand-emblem,
 .alsaeedi-brand-card.active .alsaeedi-brand-emblem {
-  box-shadow: 0 0 0 3px rgba(145, 95, 60, 0.25), 0 6px 14px rgba(15, 23, 42, 0.1) !important;
+  transform: scale(1.05);
+  border-color: var(--alsaeedi-accent-border) !important;
   background: #ffffff !important;
 }
 
-/* 7. Color Swatch Dots */
+/* 6. Color Swatch Dots */
 .color-swatch-dot {
   width: 18px;
   height: 18px;
   border-radius: 9999px;
-  border: none !important;
+  border: 1px solid rgba(0, 0, 0, 0.14);
   transition: transform 0.2s ease;
   cursor: pointer;
 }
 
 .color-swatch-dot:hover {
-  transform: scale(1.25);
+  transform: scale(1.2);
 }
 
 .color-swatch-dot.active {
-  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #915f3c;
-  transform: scale(1.15);
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 3.5px var(--alsaeedi-accent);
+  transform: scale(1.12);
 }
 
-/* 8. Hero — pure white base */
-.alsaeedi-hero-gradient,
-.alsaeedi-hero-gradient.alsaeedi-glow-radial {
-  background: #ffffff !important;
-}
-
-.alsaeedi-hero-pattern-veil {
-  display: none !important;
-}
-
-/* Seat product cards — pure white luxury surface */
-.alsaeedi-seat-card {
-  min-height: 100%;
-  background: #ffffff !important;
-  border: none !important;
-  box-shadow: 0 4px 20px -4px rgba(15, 23, 42, 0.06), 0 2px 6px -2px rgba(15, 23, 42, 0.03) !important;
-  transition: transform 0.28s ease, box-shadow 0.28s ease;
-}
-
-.alsaeedi-seat-card:hover {
-  transform: translateY(-5px);
-  border: none !important;
-  box-shadow: 0 18px 34px -12px rgba(15, 23, 42, 0.12) !important;
-}
-
-/* Modern vehicle finder card */
-.alsaeedi-finder-card {
-  background: rgba(255, 255, 255, 0.96) !important;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: none !important;
-  border-radius: 1.35rem;
-  box-shadow: 0 12px 36px -12px rgba(15, 23, 42, 0.08) !important;
-}
-
-@media (min-width: 640px) {
-  .alsaeedi-finder-card {
-    border-radius: 1.5rem;
-  }
-}
-
-.alsaeedi-glow-radial {
-  background-image: none !important;
-}
-
-/* 9. Mobile Sticky Bottom Navigation — pure white */
+/* 7. Mobile Sticky Bottom Navigation — Hairline Top Border, Zero Fog */
 .alsaeedi-mobile-bottom-nav {
   position: fixed;
   bottom: 0;
@@ -354,13 +271,12 @@
   right: 0;
   z-index: 50;
   background: rgba(255, 255, 255, 0.98) !important;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: none !important;
-  border-top: none !important;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-top: 1px solid var(--alsaeedi-border) !important;
   padding-bottom: max(6px, env(safe-area-inset-bottom));
-  box-shadow: 0 -4px 20px rgba(15, 23, 42, 0.05);
-  color: #1c1917;
+  box-shadow: none !important;
+  color: var(--alsaeedi-text);
 }
 
 .alsaeedi-mobile-bottom-nav > * {
@@ -378,7 +294,200 @@
   line-height: 1.15;
 }
 
-/* 10. Drawer Slide-in Animations */
+/* 8. Section Shells on Home Page — Clean Flat Architectural Surfaces, Zero Shadow */
+.alsaeedi-section {
+  position: relative;
+  border-radius: 1.5rem;
+  background: var(--alsaeedi-card-bg) !important;
+  border: 1px solid var(--alsaeedi-border) !important;
+  box-shadow: none !important;
+  overflow-x: clip;
+  overflow-y: visible;
+  color: var(--alsaeedi-text);
+}
+
+.alsaeedi-section-soft {
+  background: var(--alsaeedi-surface) !important;
+  border: 1px solid var(--alsaeedi-border) !important;
+  border-radius: 1.5rem;
+  box-shadow: none !important;
+  color: var(--alsaeedi-text);
+}
+
+@media (max-width: 640px) {
+  .alsaeedi-section,
+  .alsaeedi-section-soft {
+    border-radius: 1.25rem;
+  }
+  #brands-section.alsaeedi-section,
+  #services-booking.alsaeedi-section {
+    overflow: visible;
+  }
+  #brands-section .alsaeedi-brand-card {
+    overflow: visible;
+  }
+}
+
+.alsaeedi-main-stack {
+  gap: 2rem;
+}
+
+@media (min-width: 768px) {
+  .alsaeedi-main-stack {
+    gap: 2.75rem;
+  }
+}
+
+/* 9. Form Inputs & Checkout Controls — Crisp Visible Borders & Validation States */
+.alsaeedi-input {
+  width: 100%;
+  border-radius: 0.875rem;
+  border: 1.5px solid var(--alsaeedi-border-strong);
+  background: #ffffff;
+  color: var(--alsaeedi-text);
+  padding: 0.75rem 0.95rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+  outline: none;
+}
+
+.alsaeedi-input::placeholder {
+  color: #9ca3af;
+  font-weight: 500;
+}
+
+.alsaeedi-input:hover {
+  border-color: color-mix(in srgb, var(--alsaeedi-accent) 45%, var(--alsaeedi-border-strong));
+}
+
+.alsaeedi-input:focus {
+  border-color: var(--alsaeedi-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--alsaeedi-accent) 14%, transparent) !important;
+}
+
+.alsaeedi-input-error {
+  border-color: var(--alsaeedi-danger) !important;
+  background-color: var(--alsaeedi-danger-soft) !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12) !important;
+}
+
+/* 10. Scrollbars & Smooth Chip / Carousel Containers */
+.alsaeedi-theme-container ::-webkit-scrollbar,
+.alsaeedi-drawer-scroll::-webkit-scrollbar,
+.alsaeedi-custom-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.alsaeedi-theme-container ::-webkit-scrollbar-track,
+.alsaeedi-drawer-scroll::-webkit-scrollbar-track,
+.alsaeedi-custom-scroll::-webkit-scrollbar-track {
+  background: var(--alsaeedi-accent-soft) !important;
+  border-radius: 9999px;
+}
+
+.alsaeedi-theme-container ::-webkit-scrollbar-thumb,
+.alsaeedi-drawer-scroll::-webkit-scrollbar-thumb,
+.alsaeedi-custom-scroll::-webkit-scrollbar-thumb {
+  background: var(--alsaeedi-accent) !important;
+  border-radius: 9999px;
+}
+
+.alsaeedi-theme-container {
+  scrollbar-width: thin;
+  scrollbar-color: var(--alsaeedi-accent) var(--alsaeedi-accent-soft);
+}
+
+.no-scrollbar::-webkit-scrollbar,
+.scrollbar-none::-webkit-scrollbar,
+.alsaeedi-chip-scroll::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+.no-scrollbar,
+.scrollbar-none,
+.alsaeedi-chip-scroll {
+  -ms-overflow-style: none !important;
+  scrollbar-width: none !important;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x pinch-zoom;
+}
+
+.alsaeedi-chip-scroll {
+  scroll-snap-type: x proximity;
+}
+.alsaeedi-chip-scroll > * {
+  scroll-snap-align: start;
+}
+
+/* 11. Media & Logo Sizing Rules */
+#faq-section,
+#blog-section,
+#reviews-section,
+#featured-seats-section,
+#floor-mats-section,
+#core-categories-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 720px;
+}
+
+#brands-section,
+#services-booking {
+  content-visibility: visible;
+  contain: none;
+}
+
+.alsaeedi-theme-container img {
+  transform: translateZ(0);
+  backface-visibility: hidden;
+}
+
+.alsaeedi-theme-container .alsaeedi-card img:not([class*='object-contain']),
+.alsaeedi-theme-container .alsaeedi-card-panel img:not([class*='object-contain']),
+.alsaeedi-theme-container .alsaeedi-section img:not([class*='object-contain']):not([class*='object-cover']),
+.alsaeedi-theme-container .alsaeedi-section-soft img:not([class*='object-contain']):not([class*='object-cover']),
+.alsaeedi-theme-container [class*='aspect-'] > img:not([class*='object-contain']),
+.alsaeedi-theme-container .img-zoom {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.alsaeedi-theme-container .alsaeedi-card-panel button img[class*='object-contain'],
+.alsaeedi-theme-container .alsaeedi-card-panel .alsaeedi-brand-pill-logo {
+  width: 1rem !important;
+  height: 1rem !important;
+  max-width: 1rem !important;
+  max-height: 1rem !important;
+  object-fit: contain !important;
+}
+
+.alsaeedi-theme-container .alsaeedi-product-card img,
+.alsaeedi-theme-container .alsaeedi-seat-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+
+.alsaeedi-theme-container .alsaeedi-brand-emblem img {
+  width: auto !important;
+  height: 1.85rem !important;
+  max-width: 44px !important;
+  max-height: 1.85rem !important;
+  object-fit: contain !important;
+}
+
+.alsaeedi-theme-container img[data-broken='1'] {
+  opacity: 0;
+}
+
+/* 12. Smooth GPU Animations (Reveal, Drawer, Validation Shake, Order Success) */
 @keyframes slideDrawerInRTL {
   from { transform: translateX(100%); }
   to { transform: translateX(0); }
@@ -403,77 +512,7 @@
 }
 
 .animate-fadeIn {
-  animation: fadeIn 0.3s ease-out forwards;
-}
-
-/* Custom luxury theme scrollbar for all scrollable containers, sidebars, mobile drawers, modals */
-.alsaeedi-theme-container ::-webkit-scrollbar,
-.alsaeedi-drawer-scroll::-webkit-scrollbar,
-.alsaeedi-sidebar-scroll::-webkit-scrollbar,
-.alsaeedi-custom-scroll::-webkit-scrollbar,
-[data-theme="saudiaTransport"] ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-.alsaeedi-theme-container ::-webkit-scrollbar-track,
-.alsaeedi-drawer-scroll::-webkit-scrollbar-track,
-.alsaeedi-sidebar-scroll::-webkit-scrollbar-track,
-.alsaeedi-custom-scroll::-webkit-scrollbar-track,
-[data-theme="saudiaTransport"] ::-webkit-scrollbar-track {
-  background: #faede4 !important;
-  border-radius: 9999px;
-}
-
-.alsaeedi-theme-container ::-webkit-scrollbar-thumb,
-.alsaeedi-drawer-scroll::-webkit-scrollbar-thumb,
-.alsaeedi-sidebar-scroll::-webkit-scrollbar-thumb,
-.alsaeedi-custom-scroll::-webkit-scrollbar-thumb,
-[data-theme="saudiaTransport"] ::-webkit-scrollbar-thumb {
-  background: #915f3c !important;
-  border-radius: 9999px;
-}
-
-.alsaeedi-theme-container ::-webkit-scrollbar-thumb:hover,
-.alsaeedi-drawer-scroll::-webkit-scrollbar-thumb:hover,
-.alsaeedi-sidebar-scroll::-webkit-scrollbar-thumb:hover,
-.alsaeedi-custom-scroll::-webkit-scrollbar-thumb:hover,
-[data-theme="saudiaTransport"] ::-webkit-scrollbar-thumb:hover {
-  background: #7e5233 !important;
-}
-
-/* Firefox scrollbar styling */
-.alsaeedi-theme-container,
-.alsaeedi-drawer-scroll,
-.alsaeedi-sidebar-scroll,
-.alsaeedi-custom-scroll,
-[data-theme="saudiaTransport"] {
-  scrollbar-width: thin;
-  scrollbar-color: #915f3c #faede4;
-}
-
-.no-scrollbar::-webkit-scrollbar,
-.scrollbar-none::-webkit-scrollbar,
-.alsaeedi-chip-scroll::-webkit-scrollbar {
-  display: none;
-}
-.no-scrollbar,
-.scrollbar-none,
-.alsaeedi-chip-scroll {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior-x: contain;
-  touch-action: pan-x pinch-zoom;
-  scroll-behavior: auto;
-}
-
-/* Filter / brand chip rows — proximity snap (mandatory fights finger on Android) */
-.alsaeedi-chip-scroll {
-  scroll-snap-type: x proximity;
-}
-.alsaeedi-chip-scroll > * {
-  scroll-snap-align: start;
+  animation: fadeIn 0.26s ease-out forwards;
 }
 
 @keyframes toastCountdown {
@@ -481,212 +520,13 @@
   to { transform: scaleX(0); }
 }
 
-/* Soft paint hint only — avoid content-visibility size containment (clips tall brand/booking sections on mobile) */
-#faq-section,
-#blog-section,
-#reviews-section,
-#featured-seats-section,
-#floor-mats-section,
-#core-categories-section {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 720px;
-}
-
-#brands-section,
-#services-booking {
-  content-visibility: visible;
-  contain: none;
-}
-
-.alsaeedi-theme-container img {
-  transform: translateZ(0);
-  backface-visibility: hidden;
-}
-
-/* Product / card media: never stretch (fill warps H/W). Photos = cover, cutouts = contain. */
-.alsaeedi-theme-container .alsaeedi-card img,
-.alsaeedi-theme-container .alsaeedi-card-panel img,
-.alsaeedi-theme-container .alsaeedi-section img:not([class*='object-contain']):not([class*='object-cover']),
-.alsaeedi-theme-container .alsaeedi-section-soft img:not([class*='object-contain']):not([class*='object-cover']),
-.alsaeedi-theme-container [class*='aspect-'] > img:not([class*='object-contain']),
-.alsaeedi-theme-container .img-zoom {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center;
-}
-
-/* Seat / catalog cutouts: keep true aspect inside fixed card frame */
-.alsaeedi-theme-container .alsaeedi-product-card img,
-.alsaeedi-theme-container .alsaeedi-seat-card img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  object-position: center;
-}
-
-/* Brand logos stay proportional inside circular emblem */
-.alsaeedi-theme-container .alsaeedi-brand-emblem img {
-  width: auto;
-  height: 2rem;
-  max-width: 46px;
-  object-fit: contain;
-}
-
-.alsaeedi-theme-container img[data-broken='1'] {
-  opacity: 0;
-}
-
-/* Lighter chrome helpers for remapped light surfaces */
-.alsaeedi-theme-container header.sticky {
-  box-shadow: 0 4px 18px -6px rgba(15, 23, 42, 0.08);
-}
-
-/* =========================================================================
-   Modern Luxury Section Shell + Soft Gradient Shades
-   ========================================================================= */
-.alsaeedi-section {
-  position: relative;
-  border-radius: 1.5rem;
-  background: #ffffff !important;
-  border: none !important;
-  box-shadow: 0 4px 24px -6px rgba(15, 23, 42, 0.05) !important;
-  /* clip-x only — never hide brand/booking rows on mobile */
-  overflow-x: clip;
-  overflow-y: visible;
-  color: #1c1917;
-}
-
-@media (max-width: 640px) {
-  #brands-section.alsaeedi-section,
-  #services-booking.alsaeedi-section {
-    overflow: visible;
-  }
-  #brands-section .alsaeedi-brand-card {
-    overflow: visible;
-  }
-}
-
-.alsaeedi-section::before {
-  display: none !important;
-}
-
-.alsaeedi-section-soft {
-  background: #ffffff !important;
-  border: none !important;
-  border-radius: 1.5rem;
-  box-shadow: 0 4px 24px -6px rgba(15, 23, 42, 0.05) !important;
-  color: #1c1917;
-}
-
-.alsaeedi-main-stack {
-  gap: 2.75rem;
-}
-
-.alsaeedi-main-stack > .alsaeedi-section:nth-child(even),
-.alsaeedi-main-stack > .alsaeedi-section-soft:nth-child(even) {
-  background: #ffffff !important;
-}
-
-@media (min-width: 768px) {
-  .alsaeedi-main-stack {
-    gap: 3.5rem;
-  }
-}
-
-/* Scroll reveal — modern motion while scrolling */
-.alsaeedi-reveal {
-  opacity: 0;
-  transform: translate3d(0, 24px, 0);
-  transition:
-    opacity 0.55s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: opacity, transform;
-}
-
-/* Booking / product cards must paint even if nested reveal classes linger */
-#services-booking .alsaeedi-card,
-#services-booking .alsaeedi-card-panel,
-#services-booking .alsaeedi-card-gold,
-#featured-seats-section .alsaeedi-seat-card,
-#floor-mats-section .alsaeedi-card,
-.alsaeedi-theme-container .alsaeedi-product-card {
-  opacity: 1 !important;
-  transform: none !important;
-  filter: none !important;
-}
-
-.alsaeedi-reveal.is-visible {
-  opacity: 1;
-  transform: translate3d(0, 0, 0) scale(1);
-  filter: blur(0);
-}
-
-.alsaeedi-reveal-left {
-  opacity: 0;
-  transform: translate3d(-28px, 12px, 0);
-  transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1), transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.alsaeedi-reveal-left.is-visible {
-  opacity: 1;
-  transform: none;
-}
-
-.alsaeedi-reveal-scale {
-  opacity: 0;
-  transform: scale(0.92);
-  transition: opacity 0.55s cubic-bezier(0.16, 1, 0.3, 1), transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.alsaeedi-reveal-scale.is-visible {
-  opacity: 1;
-  transform: scale(1);
-}
-
-.alsaeedi-theme-container[dir="rtl"] .alsaeedi-reveal-left {
-  transform: translate3d(28px, 12px, 0);
-}
-
-.alsaeedi-theme-container[dir="rtl"] .alsaeedi-reveal-left.is-visible {
-  transform: none;
-}
-
-/* Nested cards: wait for parent section, then stagger — avoid double-hide */
-.alsaeedi-reveal:not(.is-visible) .alsaeedi-reveal-scale,
-.alsaeedi-reveal:not(.is-visible) .alsaeedi-reveal,
-.alsaeedi-reveal:not(.is-visible) .alsaeedi-stagger > * {
-  opacity: 1;
-  transform: none;
-  filter: none;
-  animation: none;
-}
-
-.alsaeedi-reveal.is-visible .alsaeedi-stagger > * {
-  animation: alsaeediFadeUp 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.alsaeedi-chip-scroll {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
-.alsaeedi-chip-scroll::-webkit-scrollbar {
-  display: none;
-}
-
-/* =========================================================================
-   10 Intentional Luxury Animations (CSS-only, GPU-friendly)
-   1 fadeUp · 2 scaleIn · 3 softPulse · 4 goldShimmer · 5 floatY
-   6 cardLift · 7 goldGlow · 8 slideSoft · 9 stagger · 10 drawer/toast
-   ========================================================================= */
-
 @keyframes alsaeediFadeUp {
-  from { opacity: 0; transform: translate3d(0, 18px, 0); }
+  from { opacity: 0; transform: translate3d(0, 14px, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
 @keyframes alsaeediScaleIn {
-  from { opacity: 0; transform: scale(0.94); }
+  from { opacity: 0; transform: scale(0.95); }
   to { opacity: 1; transform: scale(1); }
 }
 
@@ -702,137 +542,180 @@
 
 @keyframes alsaeediFloatY {
   0%, 100% { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(0, -6px, 0); }
-}
-
-@keyframes alsaeediGoldGlow {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(213, 160, 39, 0.2); }
-  50% { box-shadow: 0 0 0 8px rgba(213, 160, 39, 0); }
+  50% { transform: translate3d(0, -4px, 0); }
 }
 
 @keyframes alsaeediSlideSoft {
-  from { opacity: 0; transform: translate3d(-12px, 0, 0); }
+  from { opacity: 0; transform: translate3d(-10px, 0, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
 @keyframes alsaeediSlideSoftRtl {
-  from { opacity: 0; transform: translate3d(12px, 0, 0); }
+  from { opacity: 0; transform: translate3d(10px, 0, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
+@keyframes alsaeediToastDrop {
+  from { opacity: 0; transform: translate3d(0, -16px, 0) scale(0.97); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
 @keyframes animate-scaleIn {
-  from { opacity: 0; transform: scale(0.6); }
+  from { opacity: 0; transform: scale(0.9); }
   to { opacity: 1; transform: scale(1); }
 }
 
-.animate-scaleIn {
-  animation: animate-scaleIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+@keyframes alsaeediShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
 }
 
-/* 1 */ .alsaeedi-anim-fadeup { animation: alsaeediFadeUp 0.55s cubic-bezier(0.16, 1, 0.3, 1) both; }
-/* 2 */ .alsaeedi-anim-scalein { animation: alsaeediScaleIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) both; }
-/* 3 */ .alsaeedi-anim-pulse { animation: alsaeediSoftPulse 2.4s ease-in-out infinite; }
-/* 4 */ .alsaeedi-anim-shimmer {
-  background: linear-gradient(110deg, #d5a027 0%, #f6c344 35%, #fff6d6 50%, #f6c344 65%, #d5a027 100%);
-  background-size: 220% 100%;
-  animation: alsaeediGoldShimmer 2.8s linear infinite;
-  color: #0f172a;
+@keyframes alsaeediSuccessPop {
+  0% { opacity: 0; transform: scale(0.75) translateY(14px); }
+  60% { opacity: 1; transform: scale(1.03) translateY(-2px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
 }
-/* 5 */ .alsaeedi-anim-float { animation: alsaeediFloatY 3.2s ease-in-out infinite; }
-/* 6 */ .alsaeedi-anim-lift {
-  transition: transform 0.28s ease, box-shadow 0.28s ease, border-color 0.28s ease;
-  will-change: transform;
+
+@keyframes alsaeediCheckDraw {
+  0% { stroke-dashoffset: 64; }
+  100% { stroke-dashoffset: 0; }
+}
+
+@keyframes alsaeediRingExpand {
+  0% { transform: scale(0.85); opacity: 0.75; }
+  100% { transform: scale(1.55); opacity: 0; }
+}
+
+.alsaeedi-shake {
+  animation: alsaeediShake 0.38s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.alsaeedi-success-pop {
+  animation: alsaeediSuccessPop 0.48s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.alsaeedi-check-path {
+  stroke-dasharray: 64;
+  stroke-dashoffset: 64;
+  animation: alsaeediCheckDraw 0.55s 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.alsaeedi-ring-ripple {
+  animation: alsaeediRingExpand 1.6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.animate-scaleIn {
+  animation: animate-scaleIn 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.alsaeedi-toast-stack .alsaeedi-anim-slide {
+  animation: alsaeediToastDrop 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.alsaeedi-reveal {
+  opacity: 0;
+  transform: translate3d(0, 18px, 0);
+  transition: opacity 0.48s cubic-bezier(0.16, 1, 0.3, 1), transform 0.48s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+#services-booking .alsaeedi-card,
+#services-booking .alsaeedi-card-panel,
+#services-booking .alsaeedi-card-gold,
+#featured-seats-section .alsaeedi-seat-card,
+#floor-mats-section .alsaeedi-card,
+.alsaeedi-theme-container .alsaeedi-product-card {
+  opacity: 1 !important;
+  transform: none !important;
+  filter: none !important;
+}
+
+.alsaeedi-reveal.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.alsaeedi-reveal-left {
+  opacity: 0;
+  transform: translate3d(-20px, 8px, 0);
+  transition: opacity 0.5s cubic-bezier(0.16, 1, 0.3, 1), transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.alsaeedi-reveal-left.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+.alsaeedi-reveal-scale {
+  opacity: 0;
+  transform: scale(0.96);
+  transition: opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1), transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.alsaeedi-reveal-scale.is-visible {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.alsaeedi-theme-container[dir="rtl"] .alsaeedi-reveal-left {
+  transform: translate3d(20px, 8px, 0);
+}
+.alsaeedi-theme-container[dir="rtl"] .alsaeedi-reveal-left.is-visible {
+  transform: none;
+}
+
+.alsaeedi-reveal:not(.is-visible) .alsaeedi-reveal-scale,
+.alsaeedi-reveal:not(.is-visible) .alsaeedi-reveal,
+.alsaeedi-reveal:not(.is-visible) .alsaeedi-stagger > * {
+  opacity: 1;
+  transform: none;
+  animation: none;
+}
+
+.alsaeedi-anim-fadeup { animation: alsaeediFadeUp 0.48s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.alsaeedi-anim-scalein { animation: alsaeediScaleIn 0.36s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.alsaeedi-anim-pulse { animation: alsaeediSoftPulse 2.4s ease-in-out infinite; }
+.alsaeedi-anim-shimmer {
+  background: var(--alsaeedi-accent);
+  color: #ffffff;
+}
+.alsaeedi-anim-float { animation: alsaeediFloatY 3.2s ease-in-out infinite; }
+.alsaeedi-anim-lift {
+  transition: transform 0.24s ease, border-color 0.24s ease;
 }
 .alsaeedi-anim-lift:hover {
-  transform: translateY(-5px);
-  box-shadow: 0 18px 34px -14px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(213, 160, 39, 0.35);
-  border-color: rgba(213, 160, 39, 0.55);
+  transform: translateY(-2px);
+  border-color: var(--alsaeedi-accent-border);
 }
-/* 7 */ .alsaeedi-anim-glow { animation: alsaeediGoldGlow 2.6s ease-out infinite; }
-/* 8 */ .alsaeedi-anim-slide { animation: alsaeediSlideSoft 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.alsaeedi-anim-slide { animation: alsaeediSlideSoft 0.4s cubic-bezier(0.16, 1, 0.3, 1) both; }
 .alsaeedi-theme-container[dir="rtl"] .alsaeedi-anim-slide {
   animation-name: alsaeediSlideSoftRtl;
 }
-/* 9 stagger delays */
-.alsaeedi-stagger > *:nth-child(1) { animation-delay: 0.04s; }
-.alsaeedi-stagger > *:nth-child(2) { animation-delay: 0.1s; }
-.alsaeedi-stagger > *:nth-child(3) { animation-delay: 0.16s; }
-.alsaeedi-stagger > *:nth-child(4) { animation-delay: 0.22s; }
-.alsaeedi-stagger > *:nth-child(5) { animation-delay: 0.28s; }
-.alsaeedi-stagger > *:nth-child(6) { animation-delay: 0.34s; }
-.alsaeedi-stagger > *:nth-child(7) { animation-delay: 0.4s; }
-.alsaeedi-stagger > *:nth-child(8) { animation-delay: 0.46s; }
-.alsaeedi-stagger > *:nth-child(n+9) { animation-delay: 0.5s; }
-.alsaeedi-stagger > * { animation: alsaeediFadeUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
-/* 10 drawer + toastCountdown already defined above */
 
+.alsaeedi-stagger > *:nth-child(1) { animation-delay: 0.03s; }
+.alsaeedi-stagger > *:nth-child(2) { animation-delay: 0.07s; }
+.alsaeedi-stagger > *:nth-child(3) { animation-delay: 0.11s; }
+.alsaeedi-stagger > *:nth-child(4) { animation-delay: 0.15s; }
+.alsaeedi-stagger > *:nth-child(5) { animation-delay: 0.19s; }
+.alsaeedi-stagger > *:nth-child(6) { animation-delay: 0.23s; }
+.alsaeedi-stagger > *:nth-child(n+7) { animation-delay: 0.26s; }
+.alsaeedi-stagger > * { animation: alsaeediFadeUp 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
 
 @media (prefers-reduced-motion: reduce) {
   .alsaeedi-anim-fadeup,
   .alsaeedi-anim-scalein,
   .alsaeedi-anim-pulse,
-  .alsaeedi-anim-shimmer,
   .alsaeedi-anim-float,
-  .alsaeedi-anim-glow,
   .alsaeedi-anim-slide,
   .alsaeedi-stagger > *,
-  .animate-fadeIn,
-  .animate-scaleIn,
-  .animate-drawer-rtl,
-  .animate-drawer-ltr {
-    animation: none !important;
-  }
-  .alsaeedi-anim-lift:hover,
-  .alsaeedi-seat-card:hover,
-  .alsaeedi-card:hover,
-  .alsaeedi-product-card:hover {
-    transform: none;
-  }
   .alsaeedi-reveal,
   .alsaeedi-reveal-left,
   .alsaeedi-reveal-scale {
+    animation: none !important;
+    transition: none !important;
     opacity: 1 !important;
     transform: none !important;
-    filter: none !important;
-    transition: none !important;
-  }
-}
-
-/* Responsive luxury cards */
-@media (max-width: 640px) {
-  .alsaeedi-section {
-    border-radius: 1.15rem;
-  }
-}
-
-/* =========================================================================
-   Loading skeletons (GPU-friendly shimmer)
-   ========================================================================= */
-@keyframes alsaeediSkeletonShimmer {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
-}
-
-.alsaeedi-skeleton {
-  background: linear-gradient(
-    90deg,
-    #e8eef4 0%,
-    #f8fafc 40%,
-    #e2e8f0 80%,
-    #e8eef4 100%
-  );
-  background-size: 200% 100%;
-  animation: alsaeediSkeletonShimmer 1.35s ease-in-out infinite;
-  border-radius: 0.5rem;
-}
-
-.alsaeedi-skeleton-card {
-  box-shadow: 0 4px 14px -6px rgba(15, 23, 42, 0.06);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .alsaeedi-skeleton {
-    animation: none;
-    background: #e8eef4;
   }
 }

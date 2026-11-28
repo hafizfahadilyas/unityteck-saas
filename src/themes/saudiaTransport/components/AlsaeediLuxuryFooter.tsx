@@ -31,9 +31,28 @@ import {
   BLECO_FAQ 
 } from '../../../data/blecoStoreData';
 
+export type FooterCategoryLink = {
+  id: string;
+  nameAr?: string;
+  nameEn?: string;
+  name?: string;
+};
+
+export type FooterContact = {
+  whatsapp?: string;
+  phone?: string;
+  email?: string;
+  addressAr?: string;
+  addressEn?: string;
+};
+
 interface AlsaeediLuxuryFooterProps {
   isAr: boolean;
   storeDisplayName: string;
+  /** Live dashboard categories — empty keeps lean seat/mats links from pack */
+  categories?: FooterCategoryLink[];
+  /** Customize Themes identity / store row — empty falls back to BLECO_STORE_INFO */
+  contact?: FooterContact;
   onNavigateHome?: () => void;
   onNavigateCatalog?: () => void;
   onSelectCategory?: (category: any) => void;
@@ -198,7 +217,7 @@ const BackToTopButton: React.FC<{ isAr: boolean }> = React.memo(({ isAr }) => {
     <button
       onClick={scrollToTop}
       aria-label={isAr ? 'العودة إلى أعلى الصفحة' : 'Back to top'}
-      className={`fixed z-50 transition-all duration-300 ease-out group flex items-center justify-center cursor-pointer ${
+      className={`hidden lg:flex fixed z-40 transition-all duration-300 ease-out group items-center justify-center cursor-pointer ${
         showTopBtn ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-75 translate-y-8 pointer-events-none'
       } ${isAr ? 'right-5 sm:right-7' : 'left-5 sm:left-7'} bottom-6 sm:bottom-8`}
       style={{
@@ -244,6 +263,8 @@ const BackToTopButton: React.FC<{ isAr: boolean }> = React.memo(({ isAr }) => {
 const AlsaeediLuxuryFooterComponent: React.FC<AlsaeediLuxuryFooterProps> = ({
   isAr,
   storeDisplayName,
+  categories,
+  contact,
   onNavigateHome,
   onNavigateCatalog,
   onSelectCategory,
@@ -254,6 +275,18 @@ const AlsaeediLuxuryFooterComponent: React.FC<AlsaeediLuxuryFooterProps> = ({
   // Newsletter Form State
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [newsletterSuccess, setNewsletterSuccess] = useState(false);
+
+  const waDigits = String(
+    contact?.whatsapp || contact?.phone || BLECO_STORE_INFO.whatsapp || '',
+  ).replace(/[^0-9]/g, '');
+  const phoneDisplay = String(contact?.phone || BLECO_STORE_INFO.phone || '').trim();
+  const addressDisplay = isAr
+    ? String(contact?.addressAr || contact?.addressEn || BLECO_STORE_INFO.addressAr || '').trim()
+    : String(contact?.addressEn || contact?.addressAr || BLECO_STORE_INFO.addressEn || '').trim();
+  const footerCats =
+    categories && categories.length > 0
+      ? categories.slice(0, 6)
+      : BLECO_CATEGORIES.slice(0, 4);
 
   const handleNewsletterSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -269,10 +302,10 @@ const AlsaeediLuxuryFooterComponent: React.FC<AlsaeediLuxuryFooterProps> = ({
       <BackToTopButton isAr={isAr} />
 
       {/* ========================================================
-          2. LUXURY FLOATING WHATSAPP BUTTON (SMALL CIRCLE)
+          2. LUXURY FLOATING WHATSAPP BUTTON (DESKTOP ONLY — MOBILE USES DRAWER/NAV)
           ======================================================== */}
       <a 
-        href={`https://wa.me/${BLECO_STORE_INFO.whatsapp.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(
+        href={`https://wa.me/${waDigits}?text=${encodeURIComponent(
           isAr 
             ? 'مرحباً متجر السعيدي، أريد الاستفسار عن تلابيس المقاعد وأرضيات سيارتي' 
             : 'Hello Al-Saeedi Store, I would like to inquire about car seat covers and custom 5D floor mats'
@@ -280,9 +313,9 @@ const AlsaeediLuxuryFooterComponent: React.FC<AlsaeediLuxuryFooterProps> = ({
         target="_blank" 
         rel="noreferrer"
         title={isAr ? 'تواصل واتساب مباشر' : 'Chat on WhatsApp'}
-        className={`fixed z-50 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-gradient-to-tr from-[#128C7E] to-[#25D366] hover:brightness-110 text-white flex items-center justify-center shadow-xl shadow-emerald-950/40 hover:shadow-emerald-500/40 hover:scale-110 active:scale-95 transition-all duration-300 border-2 border-white/80 cursor-pointer group ${
-          isAr ? 'left-5 sm:left-7' : 'right-5 sm:right-7'
-        } bottom-6 sm:bottom-8`}
+        className={`hidden lg:flex fixed z-40 w-11 h-11 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white items-center justify-center hover:scale-105 active:scale-95 transition-all duration-300 border-2 border-white cursor-pointer group ${
+          isAr ? 'left-7' : 'right-7'
+        } bottom-8`}
         aria-label={isAr ? 'تواصل واتساب' : 'WhatsApp Contact'}
       >
         {/* WhatsApp Icon */}
@@ -299,7 +332,7 @@ const AlsaeediLuxuryFooterComponent: React.FC<AlsaeediLuxuryFooterProps> = ({
       {/* ========================================================
           3. MAIN LUXURY FOOTER WRAPPER — pure clean base, zero white shaded fog
           ======================================================== */}
-      <footer className="alsaeedi-footer-shell alsaeedi-reveal text-slate-900 pt-10 pb-28 md:pb-14 relative overflow-hidden select-none bg-white">
+      <footer className="alsaeedi-footer-shell alsaeedi-reveal text-slate-900 pt-10 pb-28 md:pb-14 relative overflow-hidden select-none bg-white border-t border-[var(--alsaeedi-border)]">
         {/* Inner Container */}
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10 relative z-10">
 
@@ -323,7 +356,7 @@ const AlsaeediLuxuryFooterComponent: React.FC<AlsaeediLuxuryFooterProps> = ({
                 </p>
                 <div className="pt-2 flex flex-wrap items-center gap-2.5">
                   <a
-                    href={`https://wa.me/${BLECO_STORE_INFO.whatsapp.replace(/[^0-9]/g, '')}`}
+                    href={`https://wa.me/${waDigits}`}
                     target="_blank"
                     rel="noreferrer"
                     className="h-11 px-5 rounded-2xl bg-[#915f3c] hover:bg-[#7e5233] text-white text-xs font-black inline-flex items-center gap-2 shadow-xs transition-all cursor-pointer"
@@ -525,7 +558,7 @@ const AlsaeediLuxuryFooterComponent: React.FC<AlsaeediLuxuryFooterProps> = ({
                   </a>
 
                   <a
-                    href={`https://wa.me/${BLECO_STORE_INFO.whatsapp.replace(/[^0-9]/g, '')}`}
+                    href={`https://wa.me/${waDigits}`}
                     target="_blank"
                     rel="noreferrer"
                     className="w-9 h-9 rounded-2xl bg-[#faede4] hover:bg-[#915f3c] text-[#915f3c] hover:text-white flex items-center justify-center transition-all duration-200 shadow-2xs hover:scale-105"
@@ -638,7 +671,7 @@ const AlsaeediLuxuryFooterComponent: React.FC<AlsaeediLuxuryFooterProps> = ({
                 <span>{isAr ? 'أقسامنا الرئيسية' : 'Core Categories'}</span>
               </h4>
               <ul className="space-y-2 text-xs text-slate-800 font-semibold">
-                {BLECO_CATEGORIES.map((cat) => (
+                {footerCats.map((cat) => (
                   <li key={cat.id}>
                     <button
                       type="button"
@@ -651,7 +684,7 @@ const AlsaeediLuxuryFooterComponent: React.FC<AlsaeediLuxuryFooterProps> = ({
                       className="hover:text-[#915f3c] transition-colors cursor-pointer text-start flex items-center gap-1.5"
                     >
                       <span className="text-[#915f3c]">•</span>
-                      <span>{isAr ? cat.nameAr : cat.nameEn}</span>
+                      <span>{isAr ? cat.nameAr || cat.name : cat.nameEn || cat.name}</span>
                     </button>
                   </li>
                 ))}
@@ -680,7 +713,7 @@ const AlsaeediLuxuryFooterComponent: React.FC<AlsaeediLuxuryFooterProps> = ({
               </h4>
               <div className="space-y-2 text-xs text-slate-800 font-medium">
                 <p className="leading-relaxed text-[11px] text-slate-700">
-                  {isAr ? BLECO_STORE_INFO.addressAr : BLECO_STORE_INFO.addressEn}
+                  {addressDisplay}
                 </p>
 
                 {/* Live Working Hours Status */}
@@ -707,11 +740,11 @@ const AlsaeediLuxuryFooterComponent: React.FC<AlsaeediLuxuryFooterProps> = ({
                   </a>
 
                   <a 
-                    href={`tel:${BLECO_STORE_INFO.phone}`} 
+                    href={`tel:${phoneDisplay}`} 
                     className="text-slate-800 hover:text-[#915f3c] font-mono text-[11px] font-bold inline-flex items-center gap-1 transition-colors"
                   >
                     <Phone className="w-3 h-3 text-emerald-700" />
-                    <span>{BLECO_STORE_INFO.phone}</span>
+                    <span>{phoneDisplay}</span>
                   </a>
                 </div>
               </div>
@@ -770,7 +803,7 @@ const AlsaeediLuxuryFooterComponent: React.FC<AlsaeediLuxuryFooterProps> = ({
                 <span>{isAr ? 'طرق الدفع الآمنة والمعتمدة بالمملكة' : 'Secure & Certified Payment Methods'}</span>
               </h5>
               <p className="text-[10px] text-slate-600 font-semibold">
-                {isAr ? 'دفع إلكتروني مشفر 256-bit خاضع للبنك المركزي السعودي (ساما)' : '256-bit encrypted checkout compliant with Saudi Central Bank (SAMA)'}
+                {isAr ? 'دفع إلكتروني مشفر بالكامل وخاضع للبنك المركزي السعودي (ساما)' : '256-bit encrypted checkout compliant with Saudi Central Bank (SAMA)'}
               </p>
             </div>
 

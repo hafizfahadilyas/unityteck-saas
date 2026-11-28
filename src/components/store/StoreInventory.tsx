@@ -1,16 +1,22 @@
-import React, { useState, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Boxes,
   Search,
-  Filter,
   AlertTriangle,
   CheckCircle2,
   PackageX,
-  ArrowUpDown,
-  RefreshCw,
-  Save,
   Plus,
   Minus,
+  Warehouse,
+  ArrowLeftRight,
+  SlidersHorizontal,
+  Download,
+  PackagePlus,
+  Eye,
+  History,
+  LayoutDashboard,
+  List,
+  Settings,
 } from 'lucide-react';
 import { useTenant } from '../../context/TenantContext';
 import { usePrefs } from '../../i18n/PrefsContext';
@@ -18,6 +24,104 @@ import { useToast } from '../common/ToastProvider';
 import { WindowedPagination } from '../common/WindowedPagination';
 import { handleImageError, FALLBACK_PRODUCT_IMAGE } from '../../utils/imageFallback';
 import { getProductDisplayCategory, getProductDisplayName } from '../../utils/storeLocalization';
+import type { Product } from '../../types';
+import { createStockMovementApi, listWarehousesApi } from '../../services/inventoryWarehousesApi';
+import { InventoryWarehousesPanel } from './inventory/InventoryWarehousesPanel';
+import { InventoryMovementsPanel } from './inventory/InventoryMovementsPanel';
+import { InventoryTransfersPanel } from './inventory/InventoryTransfersPanel';
+import { InventoryAdjustmentsPanel } from './inventory/InventoryAdjustmentsPanel';
+import { InventorySettingsPanel } from './inventory/InventorySettingsPanel';
+
+export type InventoryView =
+  | 'dashboard'
+  | 'all'
+  | 'warehouses'
+  | 'movements'
+  | 'transfers'
+  | 'adjustments'
+  | 'settings';
+
+const VIEW_KEY = 'unityteck-inventory-view';
+const VIEW_EVENT = 'unityteck-inventory-view';
+
+const VALID_VIEWS: InventoryView[] = [
+  'dashboard',
+  'all',
+  'warehouses',
+  'movements',
+  'transfers',
+  'adjustments',
+  'settings',
+];
+
+function readInventoryView(): InventoryView {
+  try {
+    const v = sessionStorage.getItem(VIEW_KEY);
+    if (v && (VALID_VIEWS as string[]).includes(v)) return v as InventoryView;
+  } catch {
+    /* ignore */
+  }
+  return 'dashboard';
+}
+
+function productStock(p: Product | Record<string, unknown>): number {
+  const row = p as Product & { inventory?: number };
+  if (typeof row.stock === 'number' && Number.isFinite(row.stock)) return Math.max(0, row.stock);
+  if (typeof row.inventory === 'number' && Number.isFinite(row.inventory)) return Math.max(0, row.inventory);
+  return 0;
+}
+
+function reorderLevel(p: Product): number {
+  if (typeof p.lowStockAlert === 'number' && Number.isFinite(p.lowStockAlert) && p.lowStockAlert >= 0) {
+    return p.lowStockAlert;
+  }
+  return 5;
+}
+
+type StockTone = 'in' | 'low' | 'out';
+
+function stockTone(p: Product, qty: number): StockTone {
+  if (qty <= 0) return 'out';
+  if (qty <= reorderLevel(p)) return 'low';
+  return 'in';
+}
+
+function exportInventoryCsv(
+  rows: Array<{ product: Product; qty: number; tone: StockTone }>,
+  isAr: boolean,
+) {
+  const headers = isAr
+    ? ['الاسم', 'رمز المنتج', 'التصنيف', 'الكمية', 'حد إعادة الطلب', 'الحالة']
+    : ['Name', 'SKU', 'Category', 'Qty', 'Reorder Level', 'Status'];
+  const statusLabel = (t: StockTone) =>
+    t === 'out'
+      ? isAr
+        ? 'نفد المخزون'
+        : 'Out of Stock'
+      : t === 'low'
+        ? isAr
+          ? 'مخزون منخفض'
+          : 'Low Stock'
+        : isAr
+          ? 'متوفر'
+          : 'In Stock';
+  const lines = [
+    headers.join(','),
+    ...rows.map(({ product, qty, tone }) => {
+      const name = getProductDisplayName(product, isAr ? 'ar' : 'en').replace(/"/g, '""');
+      const sku = String(product.sku || '').replace(/"/g, '""');
+      const cat = (getProductDisplayCategory(product, isAr ? 'ar' : 'en') || '').replace(/"/g, '""');
+      return `"${name}","${sku}","${cat}",${qty},${reorderLevel(product)},"${statusLabel(tone)}"`;
+    }),
+  ];
+  const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `inventory-${Date.now()}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 export const StoreInventory: React.FC = () => {
   const { activeStore, currentProducts, updateProduct } = useTenant();
@@ -25,321 +129,789 @@ export const StoreInventory: React.FC = () => {
   const { toast } = useToast();
   const isAr = locale === 'ar';
 
+  const [view, setView] = useState<InventoryView>(() => readInventoryView());
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState<'all' | 'low' | 'out' | 'in'>('all');
+  const [filterCategory, setFilterCategory] = useState('all');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
-  const [stockMap, setStockMap] = useState<Record<string, number>>(() => {
-    const map: Record<string, number> = {};
-    (currentProducts || []).forEach((p: any) => {
-      map[p.id] = typeof p.stock === 'number' ? p.stock : typeof p.inventory === 'number' ? p.inventory : 0;
-    });
-    return map;
-  });
+  const [warehouseCount, setWarehouseCount] = useState(0);
 
-  const productsList = useMemo(() => {
-    return (currentProducts || []).map((p: any) => ({
-      ...p,
-      currentStock: stockMap[p.id] !== undefined ? stockMap[p.id] : (p.stock ?? p.inventory ?? 0),
-    }));
-  }, [currentProducts, stockMap]);
+  const setInventoryView = useCallback((next: InventoryView) => {
+    setView(next);
+    try {
+      sessionStorage.setItem(VIEW_KEY, next);
+    } catch {
+      /* ignore */
+    }
+  }, []);
 
-  const filteredProducts = useMemo(() => {
-    return productsList.filter((p: any) => {
-      const q = search.toLowerCase();
-      const matchSearch =
-        !search ||
-        (p.name && p.name.toLowerCase().includes(q)) ||
-        (p.nameEn && p.nameEn.toLowerCase().includes(q)) ||
-        (p.sku && p.sku.toLowerCase().includes(q)) ||
-        (p.category && p.category.toLowerCase().includes(q));
+  useEffect(() => {
+    const onView = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      if (detail && (VALID_VIEWS as string[]).includes(detail)) {
+        setInventoryView(detail as InventoryView);
+      }
+    };
+    window.addEventListener(VIEW_EVENT, onView);
+    return () => window.removeEventListener(VIEW_EVENT, onView);
+  }, [setInventoryView]);
 
-      if (!matchSearch) return false;
+  useEffect(() => {
+    const sid = activeStore?.id;
+    if (!sid) {
+      setWarehouseCount(0);
+      return;
+    }
+    let cancelled = false;
+    void listWarehousesApi(sid)
+      .then((res) => {
+        if (cancelled) return;
+        const n = Array.isArray(res.data) ? res.data.filter((r) => r.status !== 'archived').length : 0;
+        setWarehouseCount(n);
+      })
+      .catch(() => {
+        if (!cancelled) setWarehouseCount(0);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeStore?.id, view]);
 
-      if (filterStatus === 'low') return p.currentStock > 0 && p.currentStock <= 5;
-      if (filterStatus === 'out') return p.currentStock <= 0;
-      if (filterStatus === 'in') return p.currentStock > 5;
-      return true;
-    });
-  }, [productsList, search, filterStatus]);
+  const products = useMemo(() => (currentProducts || []) as Product[], [currentProducts]);
 
-  // Pagination
-  const totalCount = filteredProducts.length;
-  const pageCount = Math.max(1, Math.ceil(totalCount / pageSize));
-  const safePage = Math.min(page, pageCount);
-  const pagedProducts = useMemo(() => {
-    const start = (safePage - 1) * pageSize;
-    return filteredProducts.slice(start, start + pageSize);
-  }, [filteredProducts, safePage, pageSize]);
+  const enriched = useMemo(
+    () =>
+      products.map((p) => {
+        const qty = productStock(p);
+        return { product: p, qty, tone: stockTone(p, qty), reorder: reorderLevel(p) };
+      }),
+    [products],
+  );
 
   const stats = useMemo(() => {
-    const total = productsList.length;
-    const inStock = productsList.filter((p: any) => p.currentStock > 5).length;
-    const lowStock = productsList.filter((p: any) => p.currentStock > 0 && p.currentStock <= 5).length;
-    const outOfStock = productsList.filter((p: any) => p.currentStock <= 0).length;
-    return { total, inStock, lowStock, outOfStock };
-  }, [productsList]);
+    const totalProducts = enriched.length;
+    const totalStockQty = enriched.reduce((sum, r) => sum + r.qty, 0);
+    const lowStock = enriched.filter((r) => r.tone === 'low').length;
+    const outOfStock = enriched.filter((r) => r.tone === 'out').length;
+    const inStock = enriched.filter((r) => r.tone === 'in').length;
+    return {
+      totalProducts,
+      totalStockQty,
+      totalWarehouses: warehouseCount,
+      lowStock,
+      outOfStock,
+      reserved: 0,
+      inStock,
+    };
+  }, [enriched, warehouseCount]);
 
-  const handleStockChange = (id: string, delta: number) => {
-    setStockMap((prev) => {
-      const current = prev[id] !== undefined ? prev[id] : 25;
-      const next = Math.max(0, current + delta);
-      updateProduct(id, { stock: next, badge: next === 0 ? 'out_of_stock' : undefined }, activeStore.id);
-      return { ...prev, [id]: next };
+  const categories = useMemo(() => {
+    const set = new Set<string>();
+    for (const { product } of enriched) {
+      const c = getProductDisplayCategory(product, locale) || '';
+      if (c) set.add(c);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [enriched, locale]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return enriched.filter(({ product, qty, tone }) => {
+      if (filterStatus === 'low' && tone !== 'low') return false;
+      if (filterStatus === 'out' && tone !== 'out') return false;
+      if (filterStatus === 'in' && tone !== 'in') return false;
+      if (filterCategory !== 'all') {
+        const cat = getProductDisplayCategory(product, locale) || '';
+        if (cat !== filterCategory) return false;
+      }
+      if (!q) return true;
+      const name = getProductDisplayName(product, locale).toLowerCase();
+      const sku = String(product.sku || '').toLowerCase();
+      return name.includes(q) || sku.includes(q);
     });
+  }, [enriched, search, filterStatus, filterCategory, locale]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, filterStatus, filterCategory, view]);
+
+  const totalCount = filtered.length;
+  const pageCount = Math.max(1, Math.ceil(totalCount / pageSize));
+  const safePage = Math.min(page, pageCount);
+  const paged = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filtered.slice(start, start + pageSize);
+  }, [filtered, safePage, pageSize]);
+
+  const lowAlerts = useMemo(
+    () => enriched.filter((r) => r.tone === 'low' || r.tone === 'out').slice(0, 8),
+    [enriched],
+  );
+
+  const persistStock = useCallback(
+    (id: string, next: number, before: number) => {
+      const qty = Math.max(0, Math.floor(next));
+      const prev = Math.max(0, Math.floor(before));
+      updateProduct(
+        id,
+        {
+          stock: qty,
+          badge: qty === 0 ? 'out_of_stock' : undefined,
+          stockStatus: qty === 0 ? 'out_of_stock' : qty <= 5 ? 'low_stock' : 'in_stock',
+        },
+        activeStore?.id,
+      );
+      const sid = activeStore?.id;
+      if (!sid || qty === prev) return;
+      const product = products.find((p) => p.id === id);
+      const changed = qty - prev;
+      void createStockMovementApi(sid, {
+        product_id: id,
+        product_name: product ? getProductDisplayName(product, locale) : undefined,
+        product_sku: product?.sku || undefined,
+        movement_type: changed > 0 ? 'addition' : changed < 0 ? 'deduction' : 'adjustment',
+        quantity_changed: changed,
+        quantity_before: prev,
+        quantity_after: qty,
+        performed_by: 'merchant',
+        notes: 'inventory_adjust',
+      }).catch(() => {
+        /* movement log optional — stock write already applied */
+      });
+    },
+    [activeStore?.id, updateProduct, products, locale],
+  );
+
+  const handleStockDelta = (id: string, current: number, delta: number) => {
+    persistStock(id, current + delta, current);
   };
 
-  const handleDirectStockInput = (id: string, val: string) => {
+  const handleStockInput = (id: string, val: string, current: number) => {
     const num = parseInt(val, 10);
-    const next = isNaN(num) ? 0 : Math.max(0, num);
-    setStockMap((prev) => ({
-      ...prev,
-      [id]: next,
-    }));
-    updateProduct(id, { stock: next, badge: next === 0 ? 'out_of_stock' : undefined }, activeStore.id);
+    persistStock(id, Number.isFinite(num) ? num : 0, current);
   };
 
-  const handleSaveAll = () => {
-    Object.entries(stockMap).forEach(([id, stock]) => {
-      updateProduct(id, { stock, badge: stock === 0 ? 'out_of_stock' : undefined }, activeStore.id);
-    });
-    toast(isAr ? 'تم حفظ وتحديث مستويات المخزون بنجاح' : 'Inventory stock levels saved successfully', 'success');
+  const goWarehouses = () => setInventoryView('warehouses');
+
+  const handleExport = () => {
+    if (enriched.length === 0) {
+      toast(isAr ? 'لا توجد سجلات للتصدير' : 'No records to export', 'info');
+      return;
+    }
+    exportInventoryCsv(enriched, isAr);
+    toast(isAr ? 'تم تصدير تقرير المخزون' : 'Inventory report exported', 'success');
+  };
+
+  const kpiCards = [
+    {
+      key: 'products',
+      label: isAr ? 'إجمالي المنتجات' : 'Total Products',
+      value: stats.totalProducts,
+      tone: 'neutral' as const,
+    },
+    {
+      key: 'qty',
+      label: isAr ? 'إجمالي كمية المخزون' : 'Total Stock Quantity',
+      value: stats.totalStockQty,
+      tone: 'neutral' as const,
+    },
+    {
+      key: 'wh',
+      label: isAr ? 'إجمالي المستودعات' : 'Total Warehouses',
+      value: stats.totalWarehouses,
+      tone: 'neutral' as const,
+    },
+    {
+      key: 'low',
+      label: isAr ? 'منتجات منخفضة المخزون' : 'Low Stock Products',
+      value: stats.lowStock,
+      tone: 'amber' as const,
+    },
+    {
+      key: 'out',
+      label: isAr ? 'منتجات نفد مخزونها' : 'Out of Stock Products',
+      value: stats.outOfStock,
+      tone: 'rose' as const,
+    },
+    {
+      key: 'reserved',
+      label: isAr ? 'كميات محجوزة' : 'Reserved Quantities',
+      value: stats.reserved,
+      tone: 'neutral' as const,
+    },
+  ];
+
+  const overviewCards = [
+    { label: isAr ? 'منتجات متاحة' : 'Available Products', value: stats.inStock, tone: 'emerald' as const },
+    { label: isAr ? 'مخزون منخفض' : 'Low Stock Products', value: stats.lowStock, tone: 'amber' as const },
+    { label: isAr ? 'نفد المخزون' : 'Out of Stock Products', value: stats.outOfStock, tone: 'rose' as const },
+    { label: isAr ? 'منتجات محجوزة' : 'Reserved Products', value: 0, tone: 'neutral' as const },
+  ];
+
+  const quickActions = [
+    {
+      id: 'add-stock',
+      icon: PackagePlus,
+      label: isAr ? 'إضافة مخزون' : 'Add Stock',
+      onClick: () => setInventoryView('all'),
+    },
+    {
+      id: 'add-wh',
+      icon: Warehouse,
+      label: isAr ? 'إضافة مستودع' : 'Add Warehouse',
+      onClick: goWarehouses,
+    },
+    {
+      id: 'transfer',
+      icon: ArrowLeftRight,
+      label: isAr ? 'نقل مخزون' : 'Transfer Stock',
+      onClick: () => setInventoryView('transfers'),
+    },
+    {
+      id: 'adjust',
+      icon: SlidersHorizontal,
+      label: isAr ? 'تعديل المخزون' : 'Adjust Inventory',
+      onClick: () => setInventoryView('adjustments'),
+    },
+    {
+      id: 'export',
+      icon: Download,
+      label: isAr ? 'تصدير تقرير' : 'Export Report',
+      onClick: handleExport,
+    },
+  ];
+
+  const statusBadge = (tone: StockTone) => {
+    if (tone === 'out') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400 border border-rose-200/80">
+          <PackageX className="w-3 h-3" />
+          {isAr ? 'نفد المخزون' : 'Out of Stock'}
+        </span>
+      );
+    }
+    if (tone === 'low') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400 border border-amber-200/80">
+          <AlertTriangle className="w-3 h-3" />
+          {isAr ? 'مخزون منخفض' : 'Low Stock'}
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-200/80">
+        <CheckCircle2 className="w-3 h-3" />
+        {isAr ? 'متوفر' : 'In Stock'}
+      </span>
+    );
+  };
+
+  const kpiToneClass = (tone: 'neutral' | 'amber' | 'rose' | 'emerald') => {
+    if (tone === 'amber') return 'text-amber-600 dark:text-amber-400';
+    if (tone === 'rose') return 'text-rose-600 dark:text-rose-400';
+    if (tone === 'emerald') return 'text-emerald-600 dark:text-emerald-400';
+    return 'text-[color:var(--text)]';
   };
 
   return (
-    <div className="u-page p-4 md:p-8 space-y-6 max-w-7xl mx-auto font-sans w-full min-w-0">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl md:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2.5">
-            <Boxes className="w-6 h-6 text-emerald-600" />
-            <span>{isAr ? 'إدارة المخزون والمستودع' : 'Inventory & Stock Management'}</span>
+    <div
+      className="u-page p-4 md:p-8 space-y-6 max-w-7xl mx-auto w-full min-w-0"
+      style={{ fontFamily: 'var(--font-ui)' }}
+      data-inventory-module="c1-c2"
+    >
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-xl md:text-2xl font-black text-[color:var(--text)] flex items-center gap-2.5">
+            <Boxes className="w-6 h-6 shrink-0" style={{ color: 'var(--accent)' }} />
+            <span>
+              {view === 'all'
+                ? isAr
+                  ? 'كل المخزون'
+                  : 'All Inventory'
+                : view === 'warehouses'
+                  ? isAr
+                    ? 'المستودعات'
+                    : 'Warehouses'
+                  : view === 'movements'
+                    ? isAr
+                      ? 'حركات المخزون'
+                      : 'Stock Movements'
+                    : view === 'transfers'
+                      ? isAr
+                        ? 'نقل المخزون'
+                        : 'Stock Transfers'
+                      : view === 'adjustments'
+                        ? isAr
+                          ? 'تعديل المخزون والجرد'
+                          : 'Inventory Adjustment & Stocktaking'
+                        : view === 'settings'
+                          ? isAr
+                            ? 'إعدادات المخزون والمستودعات'
+                            : 'Inventory & Warehouse Settings'
+                          : isAr
+                            ? 'المخزون والمستودعات'
+                            : 'Inventory & Warehouses'}
+            </span>
           </h1>
-          <p className="text-xs md:text-sm text-slate-500 dark:text-slate-400 mt-1">
-            {isAr
-              ? 'متابعة كميات المنتجات، تنبيهات نفاد الكمية، وتحديث المخزون الفوري'
-              : 'Monitor product quantities, low stock alerts, and quick inventory updates'}
+          <p className="text-xs md:text-sm text-[color:var(--muted)] mt-1">
+            {view === 'all'
+              ? isAr
+                ? 'عرض وإدارة كميات المنتجات ومراقبة مستويات المخزون'
+                : 'View and manage product quantities and monitor inventory levels'
+              : view === 'warehouses'
+                ? isAr
+                  ? 'إدارة مواقع التخزين ومتابعة المنتجات والكميات في كل مستودع'
+                  : 'Manage storage locations and monitor products and quantities in each warehouse'
+                : view === 'movements'
+                  ? isAr
+                    ? 'تتبع كل العمليات والتغييرات على كميات المنتجات'
+                    : 'Track all operations and changes affecting product quantities'
+                  : view === 'transfers'
+                    ? isAr
+                      ? 'نقل المنتجات والكميات بين المستودعات ومتابعة حالة الطلبات'
+                      : 'Transfer products between warehouses and monitor request statuses'
+                    : view === 'adjustments'
+                      ? isAr
+                        ? 'تعديل الكميات وتسجيل الفروقات ومطابقة الجرد'
+                        : 'Adjust quantities, record discrepancies, and reconcile stocktaking'
+                      : view === 'settings'
+                        ? isAr
+                          ? 'ضبط تتبع المخزون وقواعد المستودعات والإشعارات'
+                          : 'Configure inventory tracking, warehouse rules, and notifications'
+                        : isAr
+                          ? 'إدارة مخزون المنتجات، مراقبة الكميات، والتحكم في عمليات التخزين من مكان واحد'
+                          : 'Manage product inventory, monitor stock quantities, and handle storage operations from one place'}
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleSaveAll}
-            className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all flex items-center gap-2 cursor-pointer"
-          >
-            <Save className="w-4 h-4" />
-            <span>{isAr ? 'حفظ التغييرات' : 'Save Changes'}</span>
-          </button>
+        <div className="flex items-center gap-1.5 p-1 rounded-xl border border-[color:var(--border)] bg-[color:var(--surface)] shrink-0 flex-wrap">
+          {(
+            [
+              { id: 'dashboard' as const, icon: LayoutDashboard, ar: 'لوحة المخزون', en: 'Dashboard' },
+              { id: 'all' as const, icon: List, ar: 'كل المخزون', en: 'All Inventory' },
+              { id: 'warehouses' as const, icon: Warehouse, ar: 'المستودعات', en: 'Warehouses' },
+              { id: 'movements' as const, icon: History, ar: 'الحركات', en: 'Movements' },
+              { id: 'transfers' as const, icon: ArrowLeftRight, ar: 'النقل', en: 'Transfers' },
+              { id: 'adjustments' as const, icon: SlidersHorizontal, ar: 'التعديل', en: 'Adjust' },
+              { id: 'settings' as const, icon: Settings, ar: 'الإعدادات', en: 'Settings' },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const active = view === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setInventoryView(tab.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  active ? 'text-white' : 'text-[color:var(--muted)] hover:text-[color:var(--text)]'
+                }`}
+                style={active ? { background: 'var(--portal-cta)' } : undefined}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                {isAr ? tab.ar : tab.en}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* KPI Stats Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
-          <span className="text-[11px] font-bold uppercase text-slate-400 block">{isAr ? 'إجمالي المنتجات' : 'Total Items'}</span>
-          <span className="text-2xl font-black text-slate-900 dark:text-white mt-1 block">{stats.total}</span>
-        </div>
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-900/50 shadow-xs">
-          <span className="text-[11px] font-bold uppercase text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>{isAr ? 'متوفر بالمخزون' : 'In Stock'}</span>
-          </span>
-          <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1 block">{stats.inStock}</span>
-        </div>
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-900/50 shadow-xs">
-          <span className="text-[11px] font-bold uppercase text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
-            <AlertTriangle className="w-3.5 h-3.5" />
-            <span>{isAr ? 'مخزون منخفض (≤ 5)' : 'Low Stock (≤ 5)'}</span>
-          </span>
-          <span className="text-2xl font-black text-amber-600 dark:text-amber-400 mt-1 block">{stats.lowStock}</span>
-        </div>
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900/50 shadow-xs">
-          <span className="text-[11px] font-bold uppercase text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
-            <PackageX className="w-3.5 h-3.5" />
-            <span>{isAr ? 'نفد من المخزون' : 'Out of Stock'}</span>
-          </span>
-          <span className="text-2xl font-black text-rose-600 dark:text-rose-400 mt-1 block">{stats.outOfStock}</span>
-        </div>
-      </div>
+      {view === 'warehouses' && activeStore?.id && (
+        <InventoryWarehousesPanel
+          storeId={activeStore.id}
+          onWarehouseCount={setWarehouseCount}
+        />
+      )}
 
-      {/* Filter and Search Bar */}
-      <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col md:flex-row items-center justify-between gap-3">
-        <div className="relative w-full md:w-80">
-          <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={isAr ? 'بحث بالاسم، الباركود أو التصنيف...' : 'Search by name, SKU or category...'}
-            className="w-full ps-9 pe-4 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none focus:ring-2 focus:ring-emerald-500"
-          />
-        </div>
+      {view === 'movements' && activeStore?.id && <InventoryMovementsPanel storeId={activeStore.id} />}
 
-        <div className="flex items-center gap-1.5 w-full md:w-auto overflow-x-auto">
-          <button
-            type="button"
-            onClick={() => setFilterStatus('all')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              filterStatus === 'all'
-                ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-            }`}
-          >
-            {isAr ? 'الكل' : 'All'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilterStatus('in')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              filterStatus === 'in'
-                ? 'bg-emerald-600 text-white'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-            }`}
-          >
-            {isAr ? 'متوفر' : 'In Stock'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilterStatus('low')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              filterStatus === 'low'
-                ? 'bg-amber-600 text-white'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-            }`}
-          >
-            {isAr ? 'منخفض' : 'Low Stock'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilterStatus('out')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              filterStatus === 'out'
-                ? 'bg-rose-600 text-white'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-            }`}
-          >
-            {isAr ? 'منتهي' : 'Out of Stock'}
-          </button>
-        </div>
-      </div>
+      {view === 'transfers' && activeStore?.id && <InventoryTransfersPanel storeId={activeStore.id} />}
 
-      {/* Inventory Table */}
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-xs">
-        <div className="overflow-x-auto">
-          <table className="w-full text-start text-xs">
-            <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase">
-              <tr>
-                <th className="py-3.5 px-4 text-start">{isAr ? 'المنتج' : 'Product'}</th>
-                <th className="py-3.5 px-4 text-start">{isAr ? 'التصنيف' : 'Category'}</th>
-                <th className="py-3.5 px-4 text-start">{isAr ? 'السعر' : 'Price'}</th>
-                <th className="py-3.5 px-4 text-start">{isAr ? 'الحالة' : 'Status'}</th>
-                <th className="py-3.5 px-4 text-center">{isAr ? 'الكمية المتوفرة' : 'Stock Qty'}</th>
-                <th className="py-3.5 px-4 text-end">{isAr ? 'تعديل سريع' : 'Quick Adjust'}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {filteredProducts.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-400">
-                    {isAr ? 'لا توجد منتجات مطابقة للبحث' : 'No matching products found'}
-                  </td>
-                </tr>
+      {view === 'adjustments' && activeStore?.id && <InventoryAdjustmentsPanel storeId={activeStore.id} />}
+
+      {view === 'settings' && activeStore?.id && <InventorySettingsPanel storeId={activeStore.id} />}
+
+      {view === 'dashboard' && (
+        <>
+          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+            {kpiCards.map((card) => (
+              <div
+                key={card.key}
+                className="u-card p-4 rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] shadow-xs"
+              >
+                <span className="text-[11px] font-bold uppercase tracking-wide text-[color:var(--muted)] block">
+                  {card.label}
+                </span>
+                <span className={`text-2xl font-black mt-1 block ${kpiToneClass(card.tone)}`}>
+                  {card.value.toLocaleString()}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <div className="u-card p-4 rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)]">
+            <h2 className="text-sm font-black text-[color:var(--text)] mb-3">
+              {isAr ? 'إجراءات سريعة' : 'Quick Actions'}
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              {quickActions.map((action) => {
+                const Icon = action.icon;
+                return (
+                  <button
+                    key={action.id}
+                    type="button"
+                    onClick={action.onClick}
+                    className="unity-btn-primary px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer"
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    {action.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {overviewCards.map((card) => (
+              <div
+                key={card.label}
+                className="u-card p-4 rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] shadow-xs"
+              >
+                <span className="text-[11px] font-bold text-[color:var(--muted)] block">{card.label}</span>
+                <span className={`text-xl font-black mt-1 block ${kpiToneClass(card.tone)}`}>
+                  {card.value.toLocaleString()}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            <div className="u-card rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] overflow-hidden shadow-xs">
+              <div className="px-4 py-3 border-b border-[color:var(--border)] flex items-center justify-between gap-2">
+                <h2 className="text-sm font-black text-[color:var(--text)]">
+                  {isAr ? 'تنبيهات المخزون المنخفض' : 'Low Stock Alerts'}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFilterStatus('low');
+                    setInventoryView('all');
+                  }}
+                  className="text-[11px] font-bold cursor-pointer"
+                  style={{ color: 'var(--accent)' }}
+                >
+                  {isAr ? 'عرض الكل' : 'View all'}
+                </button>
+              </div>
+              {lowAlerts.length === 0 ? (
+                <div className="py-10 text-center text-xs text-[color:var(--muted)]">
+                  {isAr ? 'لا توجد تنبيهات مخزون' : 'No stock alerts'}
+                </div>
               ) : (
-                pagedProducts.map((p: any) => {
-                  const stock = p.currentStock;
-                  const isOut = stock <= 0;
-                  const isLow = stock > 0 && stock <= 5;
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead className="bg-[color:var(--surface)] text-[color:var(--muted)] font-bold uppercase border-b border-[color:var(--border)]">
+                      <tr>
+                        <th className="py-2.5 px-3 text-start">{isAr ? 'المنتج' : 'Product'}</th>
+                        <th className="py-2.5 px-3 text-start">{isAr ? 'رمز المنتج' : 'SKU'}</th>
+                        <th className="py-2.5 px-3 text-start">{isAr ? 'المتاح' : 'Available'}</th>
+                        <th className="py-2.5 px-3 text-start">{isAr ? 'حد إعادة الطلب' : 'Reorder Level'}</th>
+                        <th className="py-2.5 px-3 text-end">{isAr ? 'إجراء' : 'Action'}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[color:var(--border)]">
+                      {lowAlerts.map(({ product, qty, reorder }) => (
+                        <tr key={product.id}>
+                          <td className="py-2.5 px-3 font-bold text-[color:var(--text)]">
+                            {getProductDisplayName(product, locale)}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono text-[color:var(--muted)]">
+                            {product.sku || '—'}
+                          </td>
+                          <td className="py-2.5 px-3 font-black">{qty}</td>
+                          <td className="py-2.5 px-3">{reorder}</td>
+                          <td className="py-2.5 px-3 text-end">
+                            <button
+                              type="button"
+                              onClick={() => setInventoryView('all')}
+                              className="text-[11px] font-bold cursor-pointer"
+                              style={{ color: 'var(--accent)' }}
+                            >
+                              {isAr ? 'إعادة التخزين' : 'Restock'}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
 
-                  return (
-                    <tr key={p.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
-                      <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-3">
-                          <img
-                            src={p.image || p.images?.[0] || FALLBACK_PRODUCT_IMAGE}
-                            alt={getProductDisplayName(p, locale)}
-                            onError={(e) => handleImageError(e, FALLBACK_PRODUCT_IMAGE)}
-                            className="w-10 h-10 rounded-lg object-cover bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0"
-                          />
-                          <div>
-                            <span className="font-bold text-slate-900 dark:text-white block">{getProductDisplayName(p, locale)}</span>
-                            <span className="text-[10px] text-slate-400 block font-mono">SKU: {p.sku || `SKU-${p.id.slice(0, 6)}`}</span>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300 font-medium">
-                        {getProductDisplayCategory(p, locale) || (isAr ? 'عام' : 'General')}
-                      </td>
-                      <td className="py-3.5 px-4 font-black text-slate-900 dark:text-white font-mono">
-                        {p.price} SAR
-                      </td>
-                      <td className="py-3.5 px-4">
-                        {isOut ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400 border border-rose-200 dark:border-rose-900/60">
-                            <PackageX className="w-3 h-3" />
-                            <span>{isAr ? 'نفد المخزون' : 'Out of Stock'}</span>
-                          </span>
-                        ) : isLow ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400 border border-amber-200 dark:border-amber-900/60">
-                            <AlertTriangle className="w-3 h-3" />
-                            <span>{isAr ? 'مخزون حرج' : 'Low Stock'}</span>
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900/60">
-                            <CheckCircle2 className="w-3 h-3" />
-                            <span>{isAr ? 'متوفر' : 'In Stock'}</span>
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-3.5 px-4 text-center">
-                        <input
-                          type="number"
-                          min={0}
-                          value={stock}
-                          onChange={(e) => handleDirectStockInput(p.id, e.target.value)}
-                          className="w-16 px-2 py-1 text-center font-bold text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500 font-mono"
-                        />
-                      </td>
-                      <td className="py-3.5 px-4 text-end">
-                        <div className="flex items-center justify-end gap-1">
-                          <button
-                            type="button"
-                            onClick={() => handleStockChange(p.id, -1)}
-                            className="w-7 h-7 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center cursor-pointer transition-colors"
-                            title={isAr ? 'إنقاص 1' : 'Decrease 1'}
-                          >
-                            <Minus className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleStockChange(p.id, 1)}
-                            className="w-7 h-7 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center cursor-pointer transition-colors"
-                            title={isAr ? 'زيادة 1' : 'Increase 1'}
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+            <div className="u-card rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] overflow-hidden shadow-xs">
+              <div className="px-4 py-3 border-b border-[color:var(--border)] flex items-center justify-between gap-2">
+                <h2 className="text-sm font-black text-[color:var(--text)]">
+                  {isAr ? 'أحدث حركات المخزون' : 'Recent Inventory Movements'}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setInventoryView('movements')}
+                  className="text-[11px] font-bold cursor-pointer"
+                  style={{ color: 'var(--accent)' }}
+                >
+                  {isAr ? 'عرض الكل' : 'View all'}
+                </button>
+              </div>
+              <div className="py-12 text-center text-xs text-[color:var(--muted)] px-4">
+                {isAr
+                  ? 'لا توجد حركات مخزون بعد — في انتظار البيانات'
+                  : 'No inventory movements yet — Waiting for Data'}
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {view === 'all' && (
+        <>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setInventoryView('all')}
+              className="unity-btn-primary px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer"
+            >
+              <PackagePlus className="w-3.5 h-3.5" />
+              {isAr ? 'إضافة مخزون' : 'Add Stock'}
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                toast(
+                  isAr
+                    ? 'حدّث الكميات مباشرة من عمود الكمية أدناه'
+                    : 'Update quantities directly in the Qty column below',
+                  'info',
+                )
+              }
+              className="px-3.5 py-2 rounded-xl text-xs font-bold border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)] flex items-center gap-2 cursor-pointer"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              {isAr ? 'تحديث كميات جماعي' : 'Bulk Update Quantities'}
+            </button>
+            <button
+              type="button"
+              onClick={goWarehouses}
+              className="px-3.5 py-2 rounded-xl text-xs font-bold border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)] flex items-center gap-2 cursor-pointer"
+            >
+              <Warehouse className="w-3.5 h-3.5" />
+              {isAr ? 'المستودعات' : 'Warehouses'}
+            </button>
+            <button
+              type="button"
+              onClick={handleExport}
+              className="px-3.5 py-2 rounded-xl text-xs font-bold border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)] flex items-center gap-2 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              {isAr ? 'تصدير المخزون' : 'Export Inventory'}
+            </button>
+          </div>
+
+          <div className="p-4 rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] flex flex-col lg:flex-row items-stretch lg:items-center gap-3">
+            <div className="relative w-full lg:w-80">
+              <Search className="w-4 h-4 text-[color:var(--muted)] absolute start-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={isAr ? 'بحث بالاسم أو رمز المنتج...' : 'Search by product name or SKU...'}
+                className="w-full ps-9 pe-4 py-2 text-xs rounded-xl border border-[color:var(--border)] bg-[color:var(--surface)] outline-none focus:ring-2"
+                style={{ ['--tw-ring-color' as string]: 'var(--accent)' }}
+              />
+            </div>
+
+            <select
+              value="all"
+              onChange={() => goWarehouses()}
+              className="px-3 py-2 text-xs rounded-xl border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)] cursor-pointer"
+              aria-label={isAr ? 'المستودع' : 'Warehouse'}
+            >
+              <option value="all">{isAr ? 'كل المستودعات' : 'All Warehouses'}</option>
+            </select>
+
+            <select
+              value={filterCategory}
+              onChange={(e) => setFilterCategory(e.target.value)}
+              className="px-3 py-2 text-xs rounded-xl border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)] cursor-pointer"
+            >
+              <option value="all">{isAr ? 'كل التصنيفات' : 'All Categories'}</option>
+              {categories.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+
+            <div className="flex items-center gap-1.5 overflow-x-auto">
+              {(
+                [
+                  ['all', isAr ? 'الكل' : 'All'],
+                  ['in', isAr ? 'متوفر' : 'In Stock'],
+                  ['low', isAr ? 'منخفض' : 'Low Stock'],
+                  ['out', isAr ? 'نفد' : 'Out of Stock'],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setFilterStatus(id)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0 ${
+                    filterStatus === id
+                      ? 'text-white'
+                      : 'bg-[color:var(--surface)] text-[color:var(--muted)] border border-[color:var(--border)]'
+                  }`}
+                  style={filterStatus === id ? { background: 'var(--portal-cta)' } : undefined}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] overflow-hidden shadow-xs">
+            <div className="overflow-x-auto">
+              <table className="w-full text-start text-xs">
+                <thead className="bg-[color:var(--surface)] border-b border-[color:var(--border)] text-[color:var(--muted)] font-bold uppercase">
+                  <tr>
+                    <th className="py-3.5 px-4 text-start">{isAr ? 'المنتج' : 'Product'}</th>
+                    <th className="py-3.5 px-4 text-start">{isAr ? 'رمز المنتج' : 'SKU'}</th>
+                    <th className="py-3.5 px-4 text-start">{isAr ? 'التصنيف' : 'Category'}</th>
+                    <th className="py-3.5 px-4 text-start">{isAr ? 'المستودع' : 'Warehouse'}</th>
+                    <th className="py-3.5 px-4 text-center">{isAr ? 'المتاح' : 'Available'}</th>
+                    <th className="py-3.5 px-4 text-center">{isAr ? 'محجوز' : 'Reserved'}</th>
+                    <th className="py-3.5 px-4 text-center">{isAr ? 'وارد' : 'Incoming'}</th>
+                    <th className="py-3.5 px-4 text-center">{isAr ? 'الحد الأدنى' : 'Min Level'}</th>
+                    <th className="py-3.5 px-4 text-start">{isAr ? 'الحالة' : 'Status'}</th>
+                    <th className="py-3.5 px-4 text-end">{isAr ? 'إجراءات' : 'Actions'}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[color:var(--border)]">
+                  {filtered.length === 0 ? (
+                    <tr>
+                      <td colSpan={10} className="py-12 text-center text-[color:var(--muted)]">
+                        {isAr ? 'لا توجد سجلات' : 'No records found'}
                       </td>
                     </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                  ) : (
+                    paged.map(({ product, qty, tone, reorder }) => (
+                      <tr
+                        key={product.id}
+                        className="hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                      >
+                        <td className="py-3.5 px-4">
+                          <div className="flex items-center gap-3 min-w-[180px]">
+                            <img
+                              src={product.image || product.images?.[0] || FALLBACK_PRODUCT_IMAGE}
+                              alt={getProductDisplayName(product, locale)}
+                              onError={(e) => handleImageError(e, FALLBACK_PRODUCT_IMAGE)}
+                              className="w-10 h-10 rounded-lg object-cover border border-[color:var(--border)] shrink-0 bg-[color:var(--surface)]"
+                            />
+                            <span className="font-bold text-[color:var(--text)] block truncate">
+                              {getProductDisplayName(product, locale)}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 font-mono text-[color:var(--muted)]">
+                          {product.sku || '—'}
+                        </td>
+                        <td className="py-3.5 px-4 text-[color:var(--text)]">
+                          {getProductDisplayCategory(product, locale) || '—'}
+                        </td>
+                        <td className="py-3.5 px-4 text-[color:var(--muted)]">—</td>
+                        <td className="py-3.5 px-4 text-center">
+                          <input
+                            type="number"
+                            min={0}
+                            value={qty}
+                            onChange={(e) => handleStockInput(product.id, e.target.value, qty)}
+                            className="w-16 px-2 py-1 text-center font-bold text-xs rounded-lg border border-[color:var(--border)] bg-[color:var(--surface)] text-[color:var(--text)] outline-none focus:ring-2 font-mono"
+                            style={{ ['--tw-ring-color' as string]: 'var(--accent)' }}
+                          />
+                        </td>
+                        <td className="py-3.5 px-4 text-center text-[color:var(--muted)]">0</td>
+                        <td className="py-3.5 px-4 text-center text-[color:var(--muted)]">0</td>
+                        <td className="py-3.5 px-4 text-center font-mono">{reorder}</td>
+                        <td className="py-3.5 px-4">{statusBadge(tone)}</td>
+                        <td className="py-3.5 px-4 text-end">
+                          <div className="flex items-center justify-end gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleStockDelta(product.id, qty, -1)}
+                              className="w-7 h-7 rounded-lg border border-[color:var(--border)] text-[color:var(--text)] flex items-center justify-center cursor-pointer"
+                              title={isAr ? 'إنقاص 1' : 'Decrease 1'}
+                            >
+                              <Minus className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleStockDelta(product.id, qty, 1)}
+                              className="w-7 h-7 rounded-lg border border-[color:var(--border)] text-[color:var(--text)] flex items-center justify-center cursor-pointer"
+                              title={isAr ? 'زيادة 1' : 'Increase 1'}
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                toast(
+                                  isAr ? 'تفاصيل المنتج من صفحة المنتجات' : 'Open product details from Products',
+                                  'info',
+                                )
+                              }
+                              className="w-7 h-7 rounded-lg border border-[color:var(--border)] text-[color:var(--text)] flex items-center justify-center cursor-pointer"
+                              title={isAr ? 'عرض التفاصيل' : 'View Details'}
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setInventoryView('transfers')}
+                              className="w-7 h-7 rounded-lg border border-[color:var(--border)] text-[color:var(--text)] flex items-center justify-center cursor-pointer"
+                              title={isAr ? 'نقل مخزون' : 'Transfer Stock'}
+                            >
+                              <ArrowLeftRight className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setInventoryView('movements')}
+                              className="w-7 h-7 rounded-lg border border-[color:var(--border)] text-[color:var(--text)] flex items-center justify-center cursor-pointer"
+                              title={isAr ? 'سجل الحركات' : 'Movement History'}
+                            >
+                              <History className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
 
-        <WindowedPagination
-          currentPage={safePage}
-          totalPages={pageCount}
-          totalCount={totalCount}
-          pageSize={pageSize}
-          onPageChange={setPage}
-          onPageSizeChange={setPageSize}
-          isAr={isAr}
-          itemLabel={isAr ? 'منتج بالمستودع' : 'inventory items'}
-          pageSizeOptions={[10, 25, 50, 100]}
-        />
-      </div>
+            <WindowedPagination
+              currentPage={safePage}
+              totalPages={pageCount}
+              totalCount={totalCount}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+              isAr={isAr}
+              itemLabel={isAr ? 'صنف بالمخزون' : 'inventory items'}
+              pageSizeOptions={[10, 25, 50, 100]}
+            />
+          </div>
+        </>
+      )}
     </div>
   );
 };

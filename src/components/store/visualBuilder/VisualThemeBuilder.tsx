@@ -137,6 +137,8 @@ import { DynamicProductRow } from '../../storefront/DynamicProductRow';
 import { ShortcodeGeneratorModal } from '../ShortcodeGeneratorModal';
 import { ConnectedWorkspaceBanner } from '../../common/ConnectedWorkspaceBanner';
 import { getTemplatesForSection, type SectionTemplate } from './templates/sectionTemplates';
+import { isSouqCommonTenant } from '../../../themes/souqCommon/isSouqCommonTenant';
+import { getDefaultStoreTheme } from '../../../auth/defaultTheme';
 import {
   getCustomTemplatesForStore,
   saveCustomSectionTemplate,
@@ -626,6 +628,10 @@ const CanvasBlockItem: React.FC<CanvasBlockItemProps> = React.memo(
   }) => {
     const { activeStore } = useTenant();
     const isCoffeeStore = activeStore?.id === 'store-coffee' || activeStore?.domain?.includes('coffee');
+    const isCarStore =
+      activeStore?.id === 'store-bleco' ||
+      activeStore?.domain?.includes('bleco') ||
+      activeStore?.slug?.includes('bleco');
     const [canvasDropTarget, setCanvasDropTarget] = useState<'above' | 'below' | null>(null);
 
     // Coffee / sparse canvas blocks often omit `settings` — keep every `b.settings.*` access safe
@@ -972,6 +978,11 @@ const CanvasBlockItem: React.FC<CanvasBlockItemProps> = React.memo(
                 : (s.paddingBottom ? `${s.paddingBottom}px` : undefined),
             marginTop: coffeeNative ? undefined : (s.marginTop ? `${s.marginTop}px` : undefined),
             marginBottom: coffeeNative ? undefined : (s.marginBottom ? `${s.marginBottom}px` : undefined),
+            minHeight: coffeeNative
+              ? undefined
+              : s.minHeight != null && s.minHeight !== ''
+                ? `${Number(s.minHeight)}px`
+                : undefined,
             backgroundColor: coffeeNative ? undefined : (s.bgColor || undefined),
             backgroundImage: bgImageValue,
             backgroundPosition: bgPositionValue,
@@ -1029,6 +1040,29 @@ const CanvasBlockItem: React.FC<CanvasBlockItemProps> = React.memo(
         coffeePreview,
         isCoffeeHeaderChrome ? 'overflow-visible relative z-[55]' : '',
         COFFEE_FULL_BLEED_TYPES.has(b.type),
+        true,
+      );
+    }
+    // Bleco / transport: never paint Mecca floral components on the car canvas (lifetime lock).
+    // Live Al-Saeedi storefront is Customize Themes + SaudiaTransportThemeView — not Flora blocks.
+    if (isCarStore && !isContentWidget(b.type) && b.type !== 'heading' && b.type !== 'w_heading' && b.type !== 'columns_container') {
+      return wrapBlock(
+        <div
+          className="w-full py-6 px-4 text-center border border-dashed rounded-xl bg-slate-50"
+          style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
+          data-car-builder-honest="1"
+        >
+          <p className="text-xs font-bold mb-1" style={{ color: 'var(--text)' }}>
+            {isAr ? (b.titleAr || b.titleEn || b.type) : (b.titleEn || b.titleAr || b.type)}
+          </p>
+          <p className="text-[11px] leading-relaxed max-w-md mx-auto">
+            {isAr
+              ? 'متجر السيارات (بلاكو): واجهة المتجر الحية من «تخصيص الثيم» وليست من قوالب الزهور. احفظ وانشر من التخصيص لمعاينة حقيقية.'
+              : 'Car (Bleco) storefront: live UI comes from Customize Themes — not floral templates. Save & publish there for a real preview.'}
+          </p>
+        </div>,
+        '',
+        true,
         true,
       );
     }
@@ -2226,8 +2260,9 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
 
   const liveStoreThemeId =
     storeActiveTheme[activeStore.id] ||
-    themes[0]?.id ||
-    'theme-flora-luxe';
+    themes.find((t) => t.id === getDefaultStoreTheme(activeStore.id))?.id ||
+    getDefaultStoreTheme(activeStore.id) ||
+    themes[0]?.id;
 
   const [currentThemeId, setCurrentThemeId] = useState<string>(
     () => cleanPropThemeId || liveStoreThemeId
@@ -2249,6 +2284,9 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
     activeStore.domain?.includes('bleco') ||
     currentThemeId.includes('saudia') ||
     currentThemeId.includes('transport');
+
+  const isSouqBuilder = isSouqCommonTenant(activeStore, currentThemeId);
+  const sectionTplMode = isSouqBuilder && !isCoffeeStore && !isCarStore ? 'souq' : 'default';
 
   const activeThemeManifest = useMemo(() => {
     return resolveStoreTheme(activeStore.id, currentThemeId, activeStore.category);
@@ -2579,11 +2617,12 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
 
       const defaultNameAr = isCoffeeStore ? '' : isFlowerStore ? 'باقة ورد طبيعي' : 'منتج مميز';
       const defaultNameEn = isCoffeeStore ? '' : isFlowerStore ? 'Fresh Flower Bouquet' : 'Featured Product';
+      // Zero-mock: never invent Unsplash / fake ratings — empty image stays empty or host placeholder only for canvas shell.
       const defaultImg = isCoffeeStore
         ? ''
         : isFlowerStore
-        ? '/src/assets/images/hadaya_red_roses_bouquet_1791276749666.jpg'
-        : 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=800&q=80';
+        ? '/images/souq-placeholder-media.svg'
+        : '/images/souq-placeholder-media.svg';
       const defaultCatAr = isCoffeeStore ? '' : isFlowerStore ? 'باقات الورود الطبيعية' : 'منتجات المتجر';
       const defaultCatEn = isCoffeeStore ? '' : isFlowerStore ? 'Natural Flower Bouquets' : 'Store Products';
       const defaultCatSlug = isCoffeeStore ? '' : isFlowerStore ? 'bouquets' : 'products';
@@ -2598,7 +2637,7 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
         nameEn: nameEn || defaultNameEn,
         price: Number(p.discountedPrice || p.price || 0),
         originalPrice: p.originalPrice ? Number(p.originalPrice) : (p.discountedPrice && p.discountedPrice < p.price ? Number(p.price) : undefined),
-        rating: isCoffeeStore ? undefined : 4.9,
+        rating: typeof pAny.rating === 'number' ? pAny.rating : undefined,
         reviewsCount: isCoffeeStore ? (p.salesCount || 0) : (p.salesCount || 135),
         image: p.image || defaultImg,
         additionalImages: p.galleryUrls && p.galleryUrls.length > 0 ? p.galleryUrls : [p.image || defaultImg],
@@ -3092,13 +3131,14 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
     setBlocks(full);
     setSelectedBlockId(full[0]?.id || 'header');
     setHasUnsavedChanges(true);
+    const n = full.length;
     toast(
       isAr
-        ? 'تمت استعادة كافة أقسام المتجر (24 قسماً) وتفعيل التمرير الكامل بنجاح!'
-        : 'All 24 storefront sections restored with full scrolling enabled!',
+        ? `تمت استعادة ${n} قسماً افتراضياً لهذا الثيم. احفظ المسودة ثم انشر لتطبيقها على الواجهة.`
+        : `Restored ${n} default sections for this theme. Save draft, then Publish to apply on the live storefront.`,
       'success',
     );
-  }, [currentThemeId, activeStore, isAr]);
+  }, [currentThemeId, activeStore, isAr, toast]);
 
   // Add Widget from Library
   const handleAddWidget = useCallback((widget: WidgetDefinition) => {
@@ -5941,8 +5981,8 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
 
                   {tplTab === 'builtin' ? (
                     <div className="grid grid-cols-1 gap-3">
-                      {getTemplatesForSection(selectedBlock.type, isAr).length > 0 ? (
-                        getTemplatesForSection(selectedBlock.type, isAr).map((tpl) => {
+                      {getTemplatesForSection(selectedBlock.type, isAr, sectionTplMode).length > 0 ? (
+                        getTemplatesForSection(selectedBlock.type, isAr, sectionTplMode).map((tpl) => {
                           const isCurrent = selectedBlock.templateStyle === tpl.key;
                           return (
                             <div
@@ -5950,8 +5990,12 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
                               onClick={() => handleUpdateTemplateStyle(tpl.key, tpl.presetSettings)}
                               className={`p-3 rounded-2xl border-2 cursor-pointer transition-all space-y-2 ${
                                 isCurrent
-                                  ? 'border-indigo-600 bg-indigo-50/70 shadow-md ring-2 ring-indigo-500/20'
-                                  : 'border-slate-200 bg-white hover:border-indigo-300 hover:shadow-xs'
+                                  ? sectionTplMode === 'souq'
+                                    ? 'border-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] shadow-md ring-2 ring-[color-mix(in_srgb,var(--accent)_25%,transparent)]'
+                                    : 'border-indigo-600 bg-indigo-50/70 shadow-md ring-2 ring-indigo-500/20'
+                                  : sectionTplMode === 'souq'
+                                    ? 'border-slate-200 bg-white hover:border-[var(--accent)] hover:shadow-xs'
+                                    : 'border-slate-200 bg-white hover:border-indigo-300 hover:shadow-xs'
                               }`}
                             >
                               <div className="flex items-center justify-between">
@@ -5964,7 +6008,16 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
                                   </span>
                                 </div>
                                 {isCurrent && (
-                                  <span className="w-5 h-5 rounded-full bg-indigo-600 text-white flex items-center justify-center text-[10px] shrink-0">
+                                  <span
+                                    className={`w-5 h-5 rounded-full text-white flex items-center justify-center text-[10px] shrink-0 ${
+                                      sectionTplMode === 'souq' ? 'unity-icon-box' : 'bg-indigo-600'
+                                    }`}
+                                    style={
+                                      sectionTplMode === 'souq'
+                                        ? { background: 'var(--portal-cta)' }
+                                        : undefined
+                                    }
+                                  >
                                     <Check className="w-3 h-3 text-white" />
                                   </span>
                                 )}
@@ -6141,7 +6194,7 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
                             type="text"
                             value={selectedBlock.settings.bgImage || ''}
                             onChange={(e) => handleUpdateBlockSetting('bgImage', e.target.value)}
-                            placeholder="https://images.unsplash.com/..."
+                            placeholder="/images/… or https://…"
                             className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-mono bg-white"
                           />
                           <div className="flex gap-1.5 mt-1.5">
@@ -6150,12 +6203,12 @@ const VisualThemeBuilderInner: React.FC<VisualThemeBuilderProps> = ({
                               onClick={() =>
                                 handleUpdateBlockSetting(
                                   'bgImage',
-                                  'https://images.unsplash.com/photo-1513519245088-0e12902e5a38?auto=format&fit=crop&w=1600&q=80'
+                                  '/images/souq-placeholder-hero.svg'
                                 )
                               }
                               className="text-[9px] font-bold text-[color:var(--accent)] hover:text-[color:var(--portal-900)] underline cursor-pointer"
                             >
-                              {isAr ? 'استخدام صورة تجريبية' : 'Use Demo 1600px Image'}
+                              {isAr ? 'استخدام صورة افتراضية محلية' : 'Use local placeholder'}
                             </button>
                             {selectedBlock.settings.bgImage && (
                               <button

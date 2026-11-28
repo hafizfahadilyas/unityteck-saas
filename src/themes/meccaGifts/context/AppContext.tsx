@@ -13,6 +13,7 @@ import { useActiveSpecialOfferDiscount } from '../../../hooks/useActiveSpecialOf
 import { trackStorefrontEvent } from '../../../utils/storefrontAnalytics';
 import { readTrafficSource } from '../../../utils/trafficSource';
 import { joinStorefrontPath, storefrontMountPath } from '../../../utils/storefrontLinks';
+import { isSouqCommonTenant } from '../../souqCommon/isSouqCommonTenant';
 
 interface UserInfo {
   name: string;
@@ -249,8 +250,22 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     return 'home';
   });
 
+  const isSouqTenant = isSouqCommonTenant(activeStore, undefined);
+
+  const isDedicatedStoreSubdomain = (): boolean => {
+    if (typeof window === 'undefined') return false;
+    const host = window.location.hostname.toLowerCase();
+    if (!host || host === 'localhost' || host === '127.0.0.1') return false;
+    // Dedicated tenant domain/subdomain (e.g. souq-default.mieraf-ksa.com or custom merchant domain)
+    if (host !== 'mieraf-ksa.com' && host !== 'www.mieraf-ksa.com' && host !== 'giftshop-sa.com' && host !== 'www.giftshop-sa.com') {
+      return true;
+    }
+    return false;
+  };
+
   const flowersStorefrontBasePath = (): string => {
-    if (typeof window === 'undefined') return '/flowers';
+    if (typeof window === 'undefined') return isSouqTenant ? '/' : '/flowers';
+    if (isDedicatedStoreSubdomain()) return '/';
     const path = window.location.pathname.replace(/\/$/, '') || '/';
     if (/^\/flowers(\/|$)/i.test(path) || /^\/hadaya(\/|$)/i.test(path)) {
       return path.startsWith('/hadaya') ? '/hadaya' : '/flowers';
@@ -261,9 +276,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         activeStore?.slug ||
         activeStore?.id ||
         'flowers';
-      return storefrontMountPath(store) || '/flowers';
+      return storefrontMountPath(store) || (isSouqTenant ? '/' : '/flowers');
     } catch {
-      return '/flowers';
+      return isSouqTenant ? '/' : '/flowers';
     }
   };
 
@@ -331,9 +346,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     const flowersHomeHref = () => {
       try {
         const url = new URL(window.location.href);
-        const path = url.pathname.replace(/\/$/, '') || '/flowers';
-        const base =
-          path.includes('/flowers') || path.includes('/hadaya') ? path : '/flowers';
+        const base = flowersStorefrontBasePath();
         url.pathname = base;
         url.searchParams.delete('page');
         url.searchParams.delete('product');
@@ -341,7 +354,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         const q = url.searchParams.toString();
         return `${url.pathname}${q ? `?${q}` : ''}`;
       } catch {
-        return '/flowers';
+        return isSouqTenant ? '/' : '/flowers';
       }
     };
 
@@ -579,7 +592,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     active_modal: 'loyalty',
     loyalty_points: 25,
     discount_percent: 10,
-    coupon_code: 'HADAYA10',
+    coupon_code: isSouqTenant ? 'WELCOME10' : 'HADAYA10',
     title_en: "Don't Lose Your Points!",
     title_ar: 'لا تفوّت نقاطك الذهبية!',
     subtitle_en: 'Log in and earn 25 points on this cart.',
@@ -636,7 +649,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     return {
       name: 'ضيف كريم',
       email: '',
-      avatar: 'https://cdn.assets.salla.network/prod/stores/themes/default/assets/images/avatar_male.png',
+      avatar: '',
       isLoggedIn: false
     };
   });
@@ -730,17 +743,19 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         });
         showToast(language === 'ar' ? `مرحباً بك ${finalName}! تم إضافة ${pts} نقطة ولاء إلى رصيدك 🪙` : `Welcome ${finalName}! ${pts} loyalty points credited!`);
       } else if (pendingReward === 'gift') {
-        const code = cartInterceptConfig.coupon_code || 'HADAYA10';
+        const code = cartInterceptConfig.coupon_code || (isSouqTenant ? 'WELCOME10' : 'HADAYA10');
         applyCouponCode(code);
         showToast(language === 'ar' ? `مرحباً بك ${finalName}! تم تطبيق كود الخصم (${code}) على سلتك 🎁` : `Welcome ${finalName}! Coupon (${code}) applied!`);
       } else if (pendingReward === 'save_cart') {
         showToast(language === 'ar' ? `مرحباً بك ${finalName}! تم حفظ ومزامنة سلتك في حسابك عبر أي جهاز 🛒` : `Welcome ${finalName}! Cart saved across your devices!`);
       } else {
-        showToast(language === 'ar' ? `مرحباً بك ${finalName} في متجر هدايا مكة ✓` : `Welcome back ${finalName} ✓`);
+        const storeWelcome = activeStore?.name || (isSouqTenant ? 'المتجر' : 'متجر هدايا مكة');
+        showToast(language === 'ar' ? `مرحباً بك ${finalName} في ${storeWelcome} ✓` : `Welcome back ${finalName} ✓`);
       }
       localStorage.removeItem('mecca_pending_intercept_reward');
     } catch {
-      showToast(language === 'ar' ? `مرحباً بك ${finalName} في متجر هدايا مكة ✓` : `Welcome back ${finalName} ✓`);
+      const storeWelcome = activeStore?.name || (isSouqTenant ? 'المتجر' : 'متجر هدايا مكة');
+      showToast(language === 'ar' ? `مرحباً بك ${finalName} في ${storeWelcome} ✓` : `Welcome back ${finalName} ✓`);
     }
 
     setIsAuthModalOpen(false);

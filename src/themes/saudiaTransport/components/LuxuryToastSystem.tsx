@@ -54,15 +54,15 @@ export const LuxuryToastSystem: React.FC<LuxuryToastSystemProps> = ({
   const latestToast = toasts[0];
 
   return (
-    <div 
-      className="fixed top-4 sm:top-6 left-1/2 -translate-x-1/2 z-[200000] flex flex-col items-center gap-2 max-w-md w-[92vw] sm:w-[420px] pointer-events-none transition-all duration-300"
+    <div
+      className="alsaeedi-toast-stack fixed top-4 sm:top-6 left-1/2 z-[200000] flex flex-col items-center gap-2 max-w-md w-[92vw] sm:w-[420px] pointer-events-none"
       dir={isAr ? 'rtl' : 'ltr'}
     >
-      <ToastCard 
-        key={latestToast.id} 
-        toast={latestToast} 
-        onDismiss={() => onDismiss(latestToast.id)} 
-        isAr={isAr} 
+      <ToastCard
+        key={latestToast.id}
+        toast={latestToast}
+        onDismiss={() => onDismiss(latestToast.id)}
+        isAr={isAr}
       />
     </div>
   );
@@ -138,10 +138,10 @@ const ToastCard: React.FC<{ toast: ToastItem; onDismiss: () => void; isAr: boole
   const actionText = isAr ? toast.actionLabel : (toast.actionLabelEn || toast.actionLabel);
 
   return (
-    <div 
-      className={`pointer-events-auto relative overflow-hidden rounded-2xl bg-gradient-to-br ${toastStyle.glow} text-slate-900 p-3.5 sm:p-4 border backdrop-blur-xl bg-white transition-all duration-300 transform translate-y-0 scale-100 ${toastStyle.border}`}
+    <div
+      className={`alsaeedi-anim-slide pointer-events-auto relative overflow-hidden rounded-2xl bg-gradient-to-br ${toastStyle.glow} text-slate-900 p-3.5 sm:p-4 border backdrop-blur-xl bg-white ${toastStyle.border}`}
       style={{
-        boxShadow: '0 20px 40px -15px rgba(0, 0, 0, 0.7), inset 0 1px 1px rgba(255, 255, 255, 0.15)'
+        boxShadow: '0 20px 40px -15px rgba(0, 0, 0, 0.12), inset 0 1px 1px rgba(255, 255, 255, 0.85)',
       }}
     >
       {/* Subtle background ambient glow */}
@@ -174,7 +174,7 @@ const ToastCard: React.FC<{ toast: ToastItem; onDismiss: () => void; isAr: boole
             )}
           </div>
 
-          <p className="text-[11px] sm:text-xs text-slate-300 mt-1 leading-relaxed font-medium">
+          <p className="text-[11px] sm:text-xs text-slate-600 mt-1 leading-relaxed font-medium">
             {messageText}
           </p>
 

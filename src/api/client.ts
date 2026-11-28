@@ -13,6 +13,14 @@ export function getApiBase(): string {
   if (url && String(url).trim() !== '') {
     return String(url).replace(/\/$/, '');
   }
+  // Tenant subdomains ({slug}.mieraf-ksa.com) run on isolated docroots whose local /api
+  // can fall back to SQLite ("Store not found"). Always use the central MySQL gateway.
+  if (typeof window !== 'undefined') {
+    const h = window.location.hostname.toLowerCase();
+    if (/\.mieraf-ksa\.com$/.test(h) && h !== 'www.mieraf-ksa.com') {
+      return 'https://mieraf-ksa.com/api';
+    }
+  }
   return '/api';
 }
 
@@ -142,10 +150,10 @@ export class ApiRequestError extends Error {
   }
 }
 
-const GET_MEMORY_TTL_MS = 20_000;
-/** One product page is small. 20s covers a slow Hostinger round trip without parking the whole app. */
-/** Hostinger catalog/list can be slow on flowers host; keep under soft UX limit. */
-const GET_TIMEOUT_MS = 18_000;
+const GET_MEMORY_TTL_MS = 45_000;
+/** Coalesce identical admin GETs longer — cuts dashboard refetch storms on tab switch. */
+/** Hostinger catalog/list can be slow on flowers host; fail faster than soft UX hang. */
+const GET_TIMEOUT_MS = 12_000;
 /** Theme / page writes on Hostinger often need >25s; keep default under soft UX limit. */
 const WRITE_TIMEOUT_MS = 45_000;
 
@@ -244,6 +252,8 @@ export async function apiFetch<T>(
       path.includes('/loyalty/overview') ||
       path.startsWith('/domains') ||
       path.startsWith('/shipping') ||
+      path.startsWith('/warehouses') ||
+      path.startsWith('/stock-movements') ||
       path.startsWith('/notifications/deliveries') ||
       path.startsWith('/payments/transactions') ||
       path.startsWith('/couriers/shipments') ||

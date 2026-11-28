@@ -93,7 +93,7 @@
 |--|--|
 | **Do** | `deploy:api` / hotfiles flowers+central · `deploy:fast:flowers` + `deploy:fast:central` · re-run Makkah calculate + payments smoke |
 | **Test gate** | Live `matched_zone` set · fee matches zone · payments OK · health MySQL |
-| **Status** | DONE — API live + smoke OK · flowers+central checkout UI hot-uploaded (`index` + Mecca/Coffee/Bleco chunks). Predeploy zero-fake/console rule locked. Hard-refresh checkout once; DevTools should stay clean. |
+| **Status** | **DONE (SPC-07a+07b)** · SPC-07c API/URL proof OK · console needs owner hard-refresh. Flowers deploy 240 files (`index-1yw86EPt`) · Central 417 files · Makkah `matched_zone` ship-3 fee **25** · coffee/bleco fee 35 · smoke exit 0. |
 
 ---
 

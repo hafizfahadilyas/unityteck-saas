@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { useTenant } from '../../../context/TenantContext';
 import { readAllThemeSettings } from '../../settings/themeSettingsStore';
+import { SOUQ_PLACEHOLDER_MEDIA } from '../../souqCommon/souqMediaPlaceholders';
 
 export interface PromoBannersPairProps {
   settings?: Record<string, any>;
@@ -57,6 +58,8 @@ export const PromoBannersPair: React.FC<PromoBannersPairProps> = ({
               ? 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=800&q=80'
               : isCarStore
               ? 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=800&q=80'
+              : isSouq
+              ? SOUQ_PLACEHOLDER_MEDIA
               : 'https://cdn.salla.sa/form-builder/UyrjLKc6fqzpog6pXVMOtIgt2Qe27ELnq45h9Q6W.png'),
           title: isAr
             ? s.banner1TitleAr || s.titleAr || (isCoffee ? 'محاصيل البن المختصة الفاخرة' : isCarStore ? 'أغطية المقاعد الفاخرة' : 'باقات الورد الطبيعي الفاخرة')
@@ -75,6 +78,8 @@ export const PromoBannersPair: React.FC<PromoBannersPairProps> = ({
               ? 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=800&q=80'
               : isCarStore
               ? 'https://images.unsplash.com/photo-1580273916550-e323be2ae537?auto=format&fit=crop&w=800&q=80'
+              : isSouq
+              ? SOUQ_PLACEHOLDER_MEDIA
               : 'https://cdn.salla.sa/form-builder/wrkohrPk90xTpC7DzSnsRoDKINz8GRcQxxBCaWyu.png'),
           title: isAr
             ? s.banner2TitleAr || (isCoffee ? 'أدوات ومكائن الترشيح V60' : isCarStore ? 'دعاسات السيارات المقاومة' : 'ورد وشوكولاتة بلجيكية فاخرة')
@@ -88,24 +93,26 @@ export const PromoBannersPair: React.FC<PromoBannersPairProps> = ({
       ];
     }
     return null;
-  }, [s, isAr, isCoffee, isCarStore]);
+  }, [s, isAr, isCoffee, isCarStore, isSouq]);
 
   const customBanners = useMemo(() => {
     if (builderBanners) return builderBanners;
     try {
+      if (!activeStore?.id) return null;
       const cfg = readAllThemeSettings(activeStore.id, activeStore);
       if (cfg.banners && cfg.banners.enabled && cfg.banners.banners && cfg.banners.banners.length >= 2) {
         return cfg.banners.banners.slice(0, 2);
       }
     } catch {}
     return null;
-  }, [activeStore.id, activeStore, tick, builderBanners]);
+  }, [activeStore?.id, activeStore, tick, builderBanners]);
 
-  if (customBanners && customBanners.length >= 2) {
+  if (customBanners && customBanners.length >= 1) {
+    const show = s.single || s.templateStyle === 'promo-banner' ? customBanners.slice(0, 1) : customBanners.slice(0, 2);
     return (
       <section className="py-8 md:py-12 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
-          {customBanners.map((banner, bIdx) => (
+        <div className={`grid gap-4 sm:gap-6 ${show.length === 1 ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'}`}>
+          {show.map((banner, bIdx) => (
             <div
               key={banner.id || bIdx}
               onClick={() => {
@@ -222,7 +229,7 @@ export const PromoBannersPair: React.FC<PromoBannersPairProps> = ({
           >
             <div className="absolute inset-0">
               <img
-                src="https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=1200&auto=format&fit=crop&q=80"
+                src={SOUQ_PLACEHOLDER_MEDIA}
                 alt="Featured Products"
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 filter brightness-[0.75]"
                 loading="lazy" decoding="async"
@@ -249,7 +256,7 @@ export const PromoBannersPair: React.FC<PromoBannersPairProps> = ({
           >
             <div className="absolute inset-0">
               <img
-                src="https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=1200&auto=format&fit=crop&q=80"
+                src={SOUQ_PLACEHOLDER_MEDIA}
                 alt="Special Offers"
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 filter brightness-[0.75]"
                 loading="lazy" decoding="async"

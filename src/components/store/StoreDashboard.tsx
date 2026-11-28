@@ -398,7 +398,8 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
   }, [currentOrders]);
 
   return (
-    <AdminPageShell className="pb-12 space-y-5">
+    /* BAQI A3: no Home notifications card · section borders off · equal-height rows */
+    <AdminPageShell className="pb-12 space-y-5" data-home-dashboard="1">
       {/* ── Top Overview Header ── */}
       <StoreOverviewHeader
         storeName={(isAr ? activeStore.nameAr : activeStore.nameEn) || activeStore.name}
@@ -407,45 +408,53 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
         onSelectRange={(k) => setDateRange(k as DateRangeKey)}
       />
 
-      {/* ── Main 3-Column Grid — glass overview (chart | KPI | activity) ── */}
+      {/* ── Main grid — equal-height stretch (no Notifications card on Home) ── */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 xl:gap-5 items-stretch min-w-0">
         {/* ════ LEFT MAIN SECTION (8 COLS on xl) ════ */}
-        <div className="xl:col-span-8 space-y-4 xl:space-y-5 min-w-0 h-full">
+        <div className="xl:col-span-8 space-y-4 xl:space-y-5 min-w-0 h-full flex flex-col">
           {/* Row 1: Sales vs Estimated Profit + Monthly Summary */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 xl:gap-5 items-stretch min-w-0">
-            <SalesVsProfitChart
-              data={salesProfitPoints}
-              liveOrdersTotal={liveRevenue}
-            />
-            <MonthlySummaryCard
-              monthName={currentMonthYear}
-              salesValue={liveRevenue}
-              visitsValue={visitorsCount}
-              profitValue={estimatedProfit}
-              ordersValue={analyticsOrders.length}
-              salesGrowth={salesGrowth}
-              visitsGrowth={visitsGrowth}
-              profitGrowth={estimatedProfit > 0 ? salesGrowth : null}
-              ordersGrowth={ordersGrowth}
-              onViewReports={() => goTab('reports')}
-            />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 xl:gap-5 items-stretch min-w-0 flex-1">
+            <div className="min-w-0 h-full flex">
+              <SalesVsProfitChart
+                data={salesProfitPoints}
+                liveOrdersTotal={liveRevenue}
+              />
+            </div>
+            <div className="min-w-0 h-full flex">
+              <MonthlySummaryCard
+                monthName={currentMonthYear}
+                salesValue={liveRevenue}
+                visitsValue={visitorsCount}
+                profitValue={estimatedProfit}
+                ordersValue={analyticsOrders.length}
+                salesGrowth={salesGrowth}
+                visitsGrowth={visitsGrowth}
+                profitGrowth={estimatedProfit > 0 ? salesGrowth : null}
+                ordersGrowth={ordersGrowth}
+                onViewReports={() => goTab('reports')}
+              />
+            </div>
           </div>
 
           {/* Row 2: Visitors by Age + Visits by Day (deferred) */}
           {showBelowFold && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 xl:gap-5 items-stretch min-w-0">
-              <Suspense fallback={<SkeletonChart type="bar" height="220px" hasHeader={true} hasLegend={false} />}>
-                <VisitorsByAgeChart data={visitorsByAgePoints} />
-              </Suspense>
-              <Suspense fallback={<SkeletonChart type="area" height="220px" hasHeader={true} hasLegend={false} />}>
-                <VisitsByDayChart data={visitsByDayPoints} />
-              </Suspense>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 xl:gap-5 items-stretch min-w-0 flex-1">
+              <div className="min-w-0 h-full flex">
+                <Suspense fallback={<SkeletonChart type="bar" height="220px" hasHeader={true} hasLegend={false} />}>
+                  <VisitorsByAgeChart data={visitorsByAgePoints} />
+                </Suspense>
+              </div>
+              <div className="min-w-0 h-full flex">
+                <Suspense fallback={<SkeletonChart type="area" height="220px" hasHeader={true} hasLegend={false} />}>
+                  <VisitsByDayChart data={visitsByDayPoints} />
+                </Suspense>
+              </div>
             </div>
           )}
 
         </div>
 
-        {/* ════ RIGHT RAIL — Recent Activity ════ */}
+        {/* ════ RIGHT RAIL — Recent Activity (live store activity only; not notifications) ════ */}
         <div className="xl:col-span-4 min-w-0 h-full flex flex-col">
           <RecentActivityCard
             orders={activityOrders}
@@ -458,10 +467,10 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
         </div>
       </div>
 
-      {/* Row: Top Products + Traffic — deferred so Sales chart stays snappy */}
+      {/* Row: Top Products + Traffic — equal height pair */}
       {showBelowFold && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch min-w-0">
-          <div className="min-w-0 h-full">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 xl:gap-5 items-stretch min-w-0">
+          <div className="min-w-0 h-full flex">
             <Suspense fallback={<SkeletonCard hasHeader={true} lines={4} />}>
               <TopProductsCard
                 products={currentProducts}
@@ -471,7 +480,7 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
               />
             </Suspense>
           </div>
-          <div className="min-w-0 h-full">
+          <div className="min-w-0 h-full flex">
             <Suspense fallback={<SkeletonCard hasHeader={true} lines={4} />}>
               <TrafficSourcesCard
                 totalVisits={visitorsCount}
@@ -484,9 +493,9 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
         </div>
       )}
 
-      {/* ── Embedded Orders Table (lazy + capped rows) ── */}
+      {/* ── Embedded Orders Table (lazy + capped rows) — real store orders only ── */}
       {showBelowFold && (
-        <div className="pt-2">
+        <div className="pt-2 store-home-orders min-w-0">
           <Suspense fallback={<SkeletonTable rows={4} columns={5} hasToolbar={false} hasPagination={false} />}>
             <DashboardOrdersTable
               orders={tableOrders}

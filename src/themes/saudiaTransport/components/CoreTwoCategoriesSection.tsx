@@ -7,34 +7,75 @@ import {
   Sparkles
 } from 'lucide-react';
 
+export type CoreCategoryCard = {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  image?: string;
+  priceFrom?: number;
+};
+
 interface CoreTwoCategoriesSectionProps {
   isAr?: boolean;
-  onSelectCategory: (categoryId: 'cat-clothing' | 'cat-floors') => void;
+  onSelectCategory: (categoryId: string) => void;
   activeCategoryId?: string | null;
+  /** Live store categories (dashboard) — falls back to seat/mats defaults */
+  categories?: CoreCategoryCard[];
 }
+
+const DEFAULT_CORE_CATS: CoreCategoryCard[] = [
+  {
+    id: 'cat-clothing',
+    nameAr: 'تلابيس مقاعد كبار العملاء ملكية',
+    nameEn: 'VIP Bespoke Seat Covers',
+    image: '/images/categories/vip-luxury-seat-covers.jpg',
+    priceFrom: 390,
+  },
+  {
+    id: 'cat-floors',
+    nameAr: 'دعاسات دايموند وليزر 5D',
+    nameEn: '5D Diamond & Laser Mats',
+    image: '/images/categories/vip-5d-laser-mats.jpg',
+    priceFrom: 380,
+  },
+];
 
 const CoreTwoCategoriesSectionComponent: React.FC<CoreTwoCategoriesSectionProps> = ({
   isAr = true,
   onSelectCategory,
   activeCategoryId,
+  categories,
 }) => {
+  const cards =
+    categories && categories.length >= 1
+      ? categories.slice(0, 2).map((c, i) => ({
+          ...DEFAULT_CORE_CATS[Math.min(i, DEFAULT_CORE_CATS.length - 1)],
+          ...c,
+          image: c.image || DEFAULT_CORE_CATS[Math.min(i, DEFAULT_CORE_CATS.length - 1)].image,
+        }))
+      : DEFAULT_CORE_CATS;
+  const seat = cards[0] || DEFAULT_CORE_CATS[0];
+  const mats = cards[1] || DEFAULT_CORE_CATS[1];
+
   return (
     <section id="core-categories-section" className="space-y-5 alsaeedi-reveal">
       {/* Minimal Luxury Header */}
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-[#faede4] text-[#915f3c] shadow-xs alsaeedi-anim-float">
+          <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-[var(--alsaeedi-accent-soft)] border border-[var(--alsaeedi-accent-border)] text-[var(--alsaeedi-accent)]">
             <Sparkles className="w-4 h-4" />
           </span>
           <div>
-            <h3 className="text-lg sm:text-2xl font-black text-slate-900 tracking-tight">
-              {isAr ? 'قسمان رئيسيان' : 'Two Main Categories'}
+            <h3 className="text-lg sm:text-2xl font-black text-[var(--alsaeedi-text)] tracking-tight">
+              {isAr ? 'قسمان رئيسيان' : 'Core Collections'}
             </h3>
           </div>
         </div>
 
-        <span className="text-[11px] font-bold text-[#915f3c] bg-[#faede4] px-3.5 py-1 rounded-full shadow-2xs">
-          {isAr ? 'تلابيس · أرضيات' : 'Seats · Mats'}
+        <span className="text-[11px] font-bold text-[var(--alsaeedi-accent)] bg-[var(--alsaeedi-accent-soft)] border border-[var(--alsaeedi-accent-border)] px-3.5 py-1 rounded-full">
+          {isAr
+            ? `${seat.nameAr.split(' ')[0]} · ${mats.nameAr.split(' ')[0]}`
+            : 'Seats · Mats'}
         </span>
       </div>
 
@@ -43,31 +84,31 @@ const CoreTwoCategoriesSectionComponent: React.FC<CoreTwoCategoriesSectionProps>
 
         {/* CARD 1: VIP BESPOKE SEAT COVERS */}
         <div 
-          onClick={() => onSelectCategory('cat-clothing')}
-          className={`group relative h-[280px] sm:h-[320px] md:h-[360px] overflow-hidden rounded-3xl cursor-pointer alsaeedi-anim-lift shadow-md ${
-            activeCategoryId === 'cat-clothing' 
-              ? 'scale-[1.01] shadow-xl' 
-              : 'hover:shadow-xl'
+          onClick={() => onSelectCategory(seat.id)}
+          className={`group relative h-[260px] sm:h-[310px] md:h-[340px] overflow-hidden rounded-3xl border cursor-pointer alsaeedi-anim-lift ${
+            activeCategoryId === seat.id 
+              ? 'border-[var(--alsaeedi-accent)]' 
+              : 'border-[var(--alsaeedi-border)]'
           }`}
         >
           {/* Full-Bleed Luxury Image */}
           <img 
-            src="/images/categories/vip-luxury-seat-covers.jpg" 
-            alt={isAr ? "تلابيس مقاعد ملكية" : "VIP Bespoke Seat Covers"} 
+            src={seat.image || DEFAULT_CORE_CATS[0].image} 
+            alt={isAr ? seat.nameAr : seat.nameEn} 
             className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700 ease-out" 
             loading="lazy"
             decoding="async"
           />
 
-          {/* Cinematic Gradient Overlay */}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0d021c] via-[#0d021c]/45 to-black/10 group-hover:via-[#0d021c]/35 transition-colors duration-500" />
+          {/* Clean Warm Obsidian Vignette (Zero Purple Wash) */}
+          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-black/10 transition-colors duration-500" />
 
           {/* Top Floating Badges */}
           <div className="absolute top-4 inset-x-4 z-20 flex items-center justify-between">
-            <span className="bg-black/55 backdrop-blur-md text-[#faede4] text-[11px] font-bold px-3 py-1 rounded-full shadow-2xs">
+            <span className="bg-black/55 backdrop-blur-md border border-white/15 text-[#faede4] text-[11px] font-bold px-3 py-1 rounded-full">
               {isAr ? 'جلد نابا ألماني' : 'German Nappa'}
             </span>
-            <span className="bg-[#915f3c] text-white text-[11px] font-black px-3.5 py-1 rounded-full shadow-xs flex items-center gap-1">
+            <span className="bg-[var(--alsaeedi-accent)] text-white text-[11px] font-black px-3.5 py-1 rounded-full flex items-center gap-1">
               <Award className="w-3.5 h-3.5" />
               <span>{isAr ? 'الأكثر مبيعاً' : 'Best Seller'}</span>
             </span>
@@ -78,7 +119,7 @@ const CoreTwoCategoriesSectionComponent: React.FC<CoreTwoCategoriesSectionProps>
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-white/85">
                 <span className="px-2 py-0.5 rounded-md bg-white/15 backdrop-blur-xs">
-                  {isAr ? 'ضمان سنتين' : '2-Yr Warranty'}
+                  {isAr ? 'ضمان سنتين' : '2-Year Warranty'}
                 </span>
                 <span className="px-2 py-0.5 rounded-md bg-white/15 backdrop-blur-xs">
                   {isAr ? '108+ موديل' : '108+ Models'}
@@ -89,18 +130,20 @@ const CoreTwoCategoriesSectionComponent: React.FC<CoreTwoCategoriesSectionProps>
               </div>
 
               <h4 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-                {isAr ? 'تلابيس مقاعد كبار العملاء ملكية' : 'VIP Bespoke Seat Covers'}
+                {isAr ? seat.nameAr : seat.nameEn}
               </h4>
             </div>
 
             <div className="pt-2 flex items-center justify-between">
               <div className="flex items-baseline gap-1.5">
-                <span className="text-[11px] text-white/60">{isAr ? 'من' : 'From'}</span>
-                <span className="text-xl sm:text-2xl font-black text-[#faede4]">390</span>
-                <span className="text-xs font-bold text-white/80">{'⃁'}</span>
+                <span className="text-[11px] text-white/70">{isAr ? 'من' : 'From'}</span>
+                <span className="text-xl sm:text-2xl font-black text-[#faede4]">
+                  {seat.priceFrom ?? 390}
+                </span>
+                <span className="text-xs font-bold text-white/85">{'⃁'}</span>
               </div>
 
-              <div className="px-4 py-2.5 bg-[#915f3c] hover:bg-[#7e5233] text-white font-black text-xs rounded-2xl flex items-center gap-1.5 shadow-xs transition-all duration-300">
+              <div className="alsaeedi-btn-primary px-4 py-2.5 font-black text-xs flex items-center gap-1.5">
                 <span>{isAr ? 'تصفح الآن' : 'Shop Covers'}</span>
                 {isAr ? (
                   <ChevronLeft className="w-4 h-4 group-hover:-translate-x-0.5 transition-transform" />
@@ -114,31 +157,31 @@ const CoreTwoCategoriesSectionComponent: React.FC<CoreTwoCategoriesSectionProps>
 
         {/* CARD 2: 5D LASER & DIAMOND ARMOR MATS */}
         <div 
-          onClick={() => onSelectCategory('cat-floors')}
-          className={`group relative h-[280px] sm:h-[320px] md:h-[360px] overflow-hidden rounded-3xl cursor-pointer alsaeedi-anim-lift shadow-md ${
-            activeCategoryId === 'cat-floors' 
-              ? 'scale-[1.01] shadow-xl' 
-              : 'hover:shadow-xl'
+          onClick={() => onSelectCategory(mats.id)}
+          className={`group relative h-[260px] sm:h-[310px] md:h-[340px] overflow-hidden rounded-3xl border cursor-pointer alsaeedi-anim-lift ${
+            activeCategoryId === mats.id 
+              ? 'border-[var(--alsaeedi-accent)]' 
+              : 'border-[var(--alsaeedi-border)]'
           }`}
         >
           {/* Full-Bleed Luxury Image */}
           <img 
-            src="/images/categories/vip-5d-laser-mats.jpg" 
-            alt={isAr ? "أرضيات 5D ليزر دايموند" : "5D Laser & Diamond Mats"} 
+            src={mats.image || DEFAULT_CORE_CATS[1].image} 
+            alt={isAr ? mats.nameAr : mats.nameEn} 
             className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700 ease-out" 
             loading="lazy"
             decoding="async"
           />
 
-          {/* Cinematic Gradient Overlay */}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0d021c] via-[#0d021c]/45 to-black/10 group-hover:via-[#0d021c]/35 transition-colors duration-500" />
+          {/* Clean Warm Obsidian Vignette (Zero Purple Wash) */}
+          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-black/10 transition-colors duration-500" />
 
           {/* Top Floating Badges */}
           <div className="absolute top-4 inset-x-4 z-20 flex items-center justify-between">
-            <span className="bg-black/55 backdrop-blur-md text-[#faede4] text-[11px] font-bold px-3 py-1 rounded-full shadow-2xs">
+            <span className="bg-black/55 backdrop-blur-md border border-white/15 text-[#faede4] text-[11px] font-bold px-3 py-1 rounded-full">
               {isAr ? '5 طبقات عزل' : '5-Layer Armor'}
             </span>
-            <span className="bg-emerald-600 text-white text-[11px] font-black px-3.5 py-1 rounded-full shadow-xs flex items-center gap-1">
+            <span className="bg-emerald-600 text-white text-[11px] font-black px-3.5 py-1 rounded-full flex items-center gap-1">
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>{isAr ? 'حماية 100%' : '100% Waterproof'}</span>
             </span>
@@ -160,18 +203,20 @@ const CoreTwoCategoriesSectionComponent: React.FC<CoreTwoCategoriesSectionProps>
               </div>
 
               <h4 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-                {isAr ? 'أرضيات 5D ليزر ودايموند' : '5D Laser & Diamond Mats'}
+                {isAr ? mats.nameAr : mats.nameEn}
               </h4>
             </div>
 
             <div className="pt-2 flex items-center justify-between">
               <div className="flex items-baseline gap-1.5">
-                <span className="text-[11px] text-white/60">{isAr ? 'من' : 'From'}</span>
-                <span className="text-xl sm:text-2xl font-black text-[#faede4]">290</span>
-                <span className="text-xs font-bold text-white/80">{'⃁'}</span>
+                <span className="text-[11px] text-white/70">{isAr ? 'من' : 'From'}</span>
+                <span className="text-xl sm:text-2xl font-black text-[#faede4]">
+                  {mats.priceFrom ?? 290}
+                </span>
+                <span className="text-xs font-bold text-white/85">{'⃁'}</span>
               </div>
 
-              <div className="px-4 py-2.5 bg-[#915f3c] hover:bg-[#7e5233] text-white font-black text-xs rounded-2xl flex items-center gap-1.5 shadow-xs transition-all duration-300">
+              <div className="alsaeedi-btn-primary px-4 py-2.5 font-black text-xs flex items-center gap-1.5">
                 <span>{isAr ? 'تصفح الأرضيات' : 'Explore Mats'}</span>
                 {isAr ? (
                   <ChevronLeft className="w-4 h-4 group-hover:-translate-x-0.5 transition-transform" />

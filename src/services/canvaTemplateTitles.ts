@@ -394,8 +394,18 @@ export function resolveTemplatePreviewUrl(tpl: {
   title?: string;
   previewDataUrl?: string;
 }): string | undefined {
-  // If previewDataUrl is already an SVG full preview, return directly
-  if (tpl.previewDataUrl?.includes('.svg')) {
+  // Prefer real pack artwork / composite data thumbs over sparse SVG wireframes
+  if (
+    tpl.previewDataUrl &&
+    (tpl.previewDataUrl.startsWith('data:image/') ||
+      tpl.previewDataUrl.includes('/pptx-studio-pack/images/') ||
+      (tpl.previewDataUrl.startsWith('http') && !tpl.previewDataUrl.includes('/previews/')))
+  ) {
+    return tpl.previewDataUrl;
+  }
+  if (tpl.previewDataUrl?.includes('/pptx-studio-pack/previews/') && tpl.previewDataUrl.includes('.svg')) {
+    // keep as last-resort fallback after packKey map
+  } else if (tpl.previewDataUrl?.includes('.svg')) {
     return tpl.previewDataUrl;
   }
 

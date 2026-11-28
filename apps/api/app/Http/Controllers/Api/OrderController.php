@@ -195,37 +195,44 @@ class OrderController extends Controller
         // Lifetime: never trust client "paid" on public checkout
         $request->merge(['payment_status' => 'pending']);
 
-        // Guest checkout OFF unless store settings allowGuest=true
-        $allowGuest = false;
+        // Guest checkout: OFF only when merchant explicitly sets allowGuest=false.
+        // Otherwise name + phone on storefront is enough (no customer login).
+        $allowGuestExplicit = null;
         try {
             $settingsRow = StoreSetting::query()->where('store_id', $storeId)->first();
             $bag = is_array($settingsRow?->settings) ? $settingsRow->settings : [];
             foreach (['checkout', 'checkoutFields'] as $k) {
                 if (is_array($bag[$k] ?? null) && array_key_exists('allowGuest', $bag[$k])) {
-                    $allowGuest = (bool) $bag[$k]['allowGuest'];
+                    $allowGuestExplicit = (bool) $bag[$k]['allowGuest'];
                     break;
                 }
             }
-            if (! $allowGuest && array_key_exists('allowGuest', $bag)) {
-                $allowGuest = (bool) $bag['allowGuest'];
+            if ($allowGuestExplicit === null && array_key_exists('allowGuest', $bag)) {
+                $allowGuestExplicit = (bool) $bag['allowGuest'];
             }
         } catch (\Throwable) {
-            $allowGuest = false;
+            $allowGuestExplicit = null;
         }
-        if (! $allowGuest) {
-            $hintId = trim((string) ($request->header('X-Sf-Customer-Id') ?? $request->input('customer_id', '')));
-            $exists = $hintId !== '' && Customer::query()
-                ->withoutGlobalScope('store')
-                ->where('store_id', $storeId)
-                ->where('id', $hintId)
-                ->exists();
-            if (! $exists) {
-                return response()->json([
-                    'message' => 'Customer login required to place an order.',
-                    'message_ar' => 'يلزم تسجيل دخول العميل لإتمام الطلب.',
-                    'code' => 'login_required',
-                ], 401);
-            }
+
+        $hintId = trim((string) ($request->header('X-Sf-Customer-Id') ?? $request->input('customer_id', '')));
+        $loggedInCustomer = $hintId !== '' && Customer::query()
+            ->withoutGlobalScope('store')
+            ->where('store_id', $storeId)
+            ->where('id', $hintId)
+            ->exists();
+
+        $guestName = trim((string) $request->input('customer_name', ''));
+        $guestPhone = preg_replace('/\D+/', '', (string) $request->input('customer_phone', ''));
+        $guestFieldsOk = $guestName !== '' && strlen($guestPhone) >= 9;
+
+        $guestAllowed = $allowGuestExplicit !== false && ($loggedInCustomer || $guestFieldsOk);
+
+        if (! $guestAllowed) {
+            return response()->json([
+                'message' => 'Customer login required to place an order.',
+                'message_ar' => 'يلزم تسجيل دخول العميل لإتمام الطلب.',
+                'code' => 'login_required',
+            ], 401);
         }
 
         return $this->processCreateOrder($request, $storeId);

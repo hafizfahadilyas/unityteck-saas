@@ -83,7 +83,7 @@ class StoreController extends Controller
             'city' => ['nullable', 'string', 'max:100'],
             'country' => ['nullable', 'string', 'max:100'],
             'category' => ['nullable', 'string', 'max:191'],
-            'logo' => ['nullable', 'string', 'max:191'],
+            'logo' => ['nullable', 'string', 'max:255'],
             'accent_color' => ['nullable', 'string', 'max:32'],
             'hosting_mode' => ['nullable', Rule::in(['shared', 'dedicated', 'client'])],
             'db_isolation' => ['nullable', Rule::in(['shared_store_id', 'dedicated_mysql'])],
@@ -173,7 +173,8 @@ class StoreController extends Controller
             'city' => ['nullable', 'string', 'max:100'],
             'country' => ['nullable', 'string', 'max:100'],
             'category' => ['nullable', 'string', 'max:191'],
-            'logo' => ['nullable', 'string', 'max:191'],
+            // Logo URLs (CDN / media paths) often exceed 191 — column is string(255)
+            'logo' => ['nullable', 'string', 'max:255'],
             'accent_color' => ['nullable', 'string', 'max:32'],
             'hosting_mode' => ['sometimes', Rule::in(['shared', 'dedicated', 'client'])],
             'db_isolation' => ['sometimes', Rule::in(['shared_store_id', 'dedicated_mysql'])],

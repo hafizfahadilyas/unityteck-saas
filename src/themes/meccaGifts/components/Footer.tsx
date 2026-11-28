@@ -414,22 +414,42 @@ export const Footer: React.FC<FooterCustomProps> = ({
               <span>{isAr ? 'بيانات التوثيق والضريبة' : 'Tax & Support'}</span>
             </h4>
             <div className="space-y-2 text-xs text-[#b8b0a0]">
-              <div className="flex items-center gap-1.5">
-                <Phone className="w-3.5 h-3.5 text-emerald-400" />
-                <span className="font-mono text-[11px]">{phoneNumber}</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <Mail className="w-3.5 h-3.5 text-sky-400" />
-                <span className="text-[11px]">{emailAddress}</span>
-              </div>
-              <div className="pt-2 text-[10px] space-y-1 text-slate-300 border-t border-white/10 font-mono">
-                {vatNumber ? <div>{isAr ? `الرقم الضريبي: ${vatNumber}` : `VAT: ${vatNumber}`}</div> : null}
-                {crNumber ? <div>{isAr ? `السجل التجاري: ${crNumber}` : `CR: ${crNumber}`}</div> : null}
-              </div>
+              {phoneNumber ? (
+                <div className="flex items-center gap-1.5">
+                  <Phone className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span className="font-mono text-[11px]" dir="ltr">{phoneNumber}</span>
+                </div>
+              ) : null}
+              {emailAddress ? (
+                <div className="flex items-center gap-1.5">
+                  <Mail className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                  <span className="text-[11px] break-all">{emailAddress}</span>
+                </div>
+              ) : null}
+              {!phoneNumber && !emailAddress ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isBuilderMode) return;
+                    setCurrentPage('contact');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="text-[11px] text-slate-300 hover:text-white underline underline-offset-4 cursor-pointer"
+                >
+                  {isAr ? 'تواصل معنا عبر صفحة الدعم' : 'Contact us via Support'}
+                </button>
+              ) : null}
+              {(vatNumber || crNumber) ? (
+                <div className="pt-2 text-[10px] space-y-1 text-slate-300 border-t border-white/10 font-mono">
+                  {vatNumber ? <div>{isAr ? `الرقم الضريبي: ${vatNumber}` : `VAT: ${vatNumber}`}</div> : null}
+                  {crNumber ? <div>{isAr ? `السجل التجاري: ${crNumber}` : `CR: ${crNumber}`}</div> : null}
+                </div>
+              ) : null}
             </div>
           </div>
 
-          {/* Newsletter Subscribe (2 Cols) */}
+          {/* Newsletter in footer — Souq uses dedicated `newsletter` home block (PDF: single CTA) */}
+          {!isSouq && (
           <div
             onClick={(e) => {
               if (isBuilderMode) {
@@ -466,6 +486,7 @@ export const Footer: React.FC<FooterCustomProps> = ({
               </p>
             )}
           </div>
+          )}
 
         </div>
 

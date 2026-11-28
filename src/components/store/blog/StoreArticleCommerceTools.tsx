@@ -204,7 +204,7 @@ function buildStoreCommerceToolsConfig(
     },
     social_sharing: {
       enabled: false,
-      platforms: ['pinterest', 'twitter', 'linkedin', 'facebook', 'instagram'],
+      platforms: ['pinterest', 'twitter', 'linkedin', 'facebook', 'instagram', 'tiktok', 'snapchat'],
       button_style: 'Icon + Text',
       button_size: 'Medium',
       show_share_count: false,
@@ -258,6 +258,20 @@ function buildStoreCommerceToolsConfig(
       display_delay_seconds: 0,
       show_on_mobile: true,
       coupon_code: '',
+    },
+    promo_banner: {
+      enabled: false,
+      image_url: '',
+      title: '',
+      subtitle: '',
+      cta_text: '',
+      cta_url: '',
+      open_in_new_tab: true,
+    },
+    article_faq: {
+      enabled: false,
+      section_title: '',
+      items: [],
     },
   };
 }
@@ -557,35 +571,31 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
     }
   };
 
-  // Dynamic FAQs matching active category
+  // Merchant FAQ only — never invent fragrance/demo Q&A (zero-mock)
   const currentFaqs = useMemo(() => {
-    return [
-      {
-        q: 'How long does the fragrance last?',
-        a: 'Our premium reed diffusers provide continuous aroma for up to 3 months, while soy wax candles deliver 45+ hours of burn time.',
-      },
-      {
-        q: 'Are these products safe for pets?',
-        a: 'Yes, all our formulas utilize non-toxic, IFRA-certified fragrance oils and natural essential oil blends.',
-      },
-      {
-        q: 'Which scent is best for bedrooms?',
-        a: 'We recommend soothing lavender, sandalwood, or white tea to create an inviting, peaceful sleep environment.',
-      },
-    ];
-  }, []);
+    const items = config?.article_faq?.items || [];
+    return items
+      .filter((it) => (it.question || '').trim() || (it.answer || '').trim())
+      .map((it) => ({ q: it.question, a: it.answer }));
+  }, [config?.article_faq?.items]);
 
   const toolTitle = (en: string, ar: string) => (isAr ? ar : en);
+  /** Chrome field labels — AR locale never keeps English leftovers */
+  const fl = (en: string, ar: string) => toolTitle(en, ar);
 
   return (
     <div
-      className="u-page u-commerce-tools-page p-4 sm:p-6 lg:p-8 space-y-6 max-w-[1920px] mx-auto min-h-screen font-sans select-none w-full min-w-0"
+      className="u-page u-commerce-tools-page p-3 sm:p-5 lg:p-6 space-y-4 sm:space-y-5 max-w-[1800px] mx-auto min-h-screen select-none w-full min-w-0"
+      style={{ fontFamily: 'var(--font-ui)', color: 'var(--text)' }}
       dir={isAr ? 'rtl' : 'ltr'}
     >
-      {/* 1. Page Header and Global Actions (100% Matching Image 5) */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200/90 dark:border-slate-800">
-        <div className="min-w-0 space-y-2">
-          <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--muted)' }}>
+      {/* Page header — Holst chrome, responsive actions */}
+      <div
+        className="flex flex-col lg:flex-row lg:items-start justify-between gap-3 sm:gap-4 pb-3 sm:pb-4"
+        style={{ borderBottom: '1px solid var(--border)' }}
+      >
+        <div className="min-w-0 space-y-1.5">
+          <div className="flex items-center gap-2 text-xs flex-wrap" style={{ color: 'var(--muted)' }}>
             <button
               type="button"
               onClick={() => onNavigateTab?.('marketing')}
@@ -594,98 +604,114 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
             >
               {isAr ? 'أدوات التسويق' : 'Marketing Tools'}
             </button>
-            <span>/</span>
+            <span aria-hidden>/</span>
             <span className="font-semibold" style={{ color: 'var(--text)' }}>
-              {isAr ? 'أدوات التجارة للمقالات' : 'Commerce Tools'}
+              {isAr ? 'أدوات التجارة' : 'Commerce Tools'}
             </span>
           </div>
-          <h1 className="text-2xl font-black tracking-tight" style={{ color: 'var(--text)' }}>
+          <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight" style={{ color: 'var(--text)' }}>
             {isAr ? 'أدوات التجارة للمقالات' : 'Article Commerce Tools'}
           </h1>
-          <p className="text-sm font-medium mt-1" style={{ color: 'var(--muted)' }}>
+          <p className="text-xs sm:text-sm font-medium max-w-2xl" style={{ color: 'var(--muted)' }}>
             {isAr
-              ? 'تخصيص الأدوات التفاعلية للمقال لزيادة التفاعل، الزيارات ومبيعات المتجر.'
+              ? 'خصّص كل أداة لتناسب مقالك وزد التفاعل والزيارات والمبيعات.'
               : 'Customize each tool to match your article and increase engagement, traffic, and sales.'}
           </p>
         </div>
 
-        <div className="flex items-center gap-3 flex-wrap">
-          {/* Article Selector Dropdown with Home Icon */}
-          <div className="relative min-w-[240px]">
-            <div className="absolute start-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
+        <div className="ct-header-actions">
+          <div className="relative ct-article-select min-w-0 sm:min-w-[220px] flex-1 sm:flex-none">
+            <div className="absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--muted)' }}>
               <Home className="w-3.5 h-3.5" />
             </div>
             <select
               value={selectedArticleId}
               onChange={(e) => setSelectedArticleId(e.target.value)}
-              className="w-full appearance-none ps-9 pe-8 py-2 text-xs font-bold rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 shadow-2xs focus:outline-none focus:ring-2 focus:ring-teal-500/20 cursor-pointer truncate"
+              aria-label={isAr ? 'اختر المقال' : 'Select article'}
+              className="w-full appearance-none ps-9 pe-8 py-2.5 text-xs font-bold rounded-xl cursor-pointer truncate"
+              style={{
+                border: '1px solid var(--border)',
+                background: 'var(--surface)',
+                color: 'var(--text)',
+              }}
             >
-              {articles.map((art) => (
-                <option key={art.id} value={art.id}>
-                  {art.title}
-                </option>
-              ))}
+              {articles.length === 0 ? (
+                <option value="">{isAr ? 'لا توجد مقالات' : 'No articles'}</option>
+              ) : (
+                articles.map((art) => (
+                  <option key={art.id} value={art.id}>
+                    {art.title}
+                  </option>
+                ))
+              )}
             </select>
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute end-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <ChevronDown className="w-3.5 h-3.5 absolute end-2.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--muted)' }} />
           </div>
 
-          {/* Preview Article Button */}
           <button
             type="button"
             onClick={() => setShowArticleFullPreview(true)}
-            className="px-4 py-2 rounded-xl text-xs font-bold text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/50 hover:bg-teal-100 dark:hover:bg-teal-900/60 border border-teal-200 dark:border-teal-800/80 flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+            className="px-4 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            style={{
+              color: 'var(--accent)',
+              background: 'color-mix(in srgb, var(--accent) 12%, transparent)',
+              border: '1px solid color-mix(in srgb, var(--accent) 28%, var(--border))',
+            }}
           >
             <Eye className="w-4 h-4" />
             <span>{isAr ? 'معاينة المقال' : 'Preview Article'}</span>
           </button>
 
-          {/* Save Changes Button (Emerald Green #059669 / #10b981) */}
           <button
             type="button"
             onClick={handleSaveChanges}
             disabled={saving}
-            className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-95 transition-all shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="unity-btn-primary px-4 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 active:scale-[0.98] transition-transform"
           >
             <Save className="w-4 h-4" />
-            <span>{saving ? (isAr ? 'جاري الحفظ...' : 'Saving...') : isAr ? 'حفظ التغييرات' : 'Save Changes'}</span>
+            <span>{saving ? (isAr ? 'جاري الحفظ…' : 'Saving…') : isAr ? 'حفظ التغييرات' : 'Save Changes'}</span>
           </button>
         </div>
       </div>
 
-      {/* Empty State Guard if zero articles exist */}
       {articles.length === 0 && !loading && (
-        <div className="bg-white dark:bg-slate-900 p-12 rounded-3xl border border-slate-200 dark:border-slate-800 text-center space-y-4">
-          <BookOpen className="w-12 h-12 text-slate-400 mx-auto" />
-          <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+        <div
+          className="p-8 sm:p-12 rounded-3xl text-center space-y-4"
+          style={{
+            background: 'var(--glass-fill-strong, var(--surface))',
+            border: '1px solid var(--border)',
+          }}
+        >
+          <BookOpen className="w-12 h-12 mx-auto" style={{ color: 'var(--muted)' }} />
+          <h3 className="text-lg font-bold" style={{ color: 'var(--text)' }}>
             {isAr ? 'لا توجد مقالات مسجلة في هذا المتجر' : 'No articles found in this store'}
           </h3>
-          <p className="text-xs text-slate-500 max-w-md mx-auto">
+          <p className="text-xs max-w-md mx-auto" style={{ color: 'var(--muted)' }}>
             {isAr
-              ? 'يرجى إنشاء مقال في إدارة المدونة أولاً لتتمكن من تخصيص أدوات التجارة التفاعلية.'
-              : 'Please create an article in Blog Management first to configure interactive commerce tools.'}
+              ? 'أنشئ مقالاً من إدارة المدونة أولاً لتخصيص أدوات التجارة التفاعلية.'
+              : 'Create an article in Blog Management first to configure interactive commerce tools.'}
           </p>
           <button
             type="button"
             onClick={() => onNavigateTab?.('blog')}
-            className="px-4 py-2 rounded-xl bg-teal-600 text-white text-xs font-bold hover:bg-teal-700"
+            className="unity-btn-primary px-4 py-2.5 rounded-xl text-xs font-bold"
           >
             {isAr ? 'الانتقال إلى إدارة المقالات' : 'Go to Blog Management'}
           </button>
         </div>
       )}
 
-      {/* Main Layout: 5 Columns of Cards (Left) + Live Article Preview (Right) - 100% Matching Image 5 */}
+      {/* Tools grid + sticky live preview */}
       {articles.length > 0 && (
-        <div className="flex flex-col 2xl:flex-row gap-6 items-start">
-          {/* Left Area: 20 Tool Cards in 5 Columns Grid */}
-          <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3.5">
+        <div className="ct-layout flex flex-col gap-5 items-stretch">
+          <div className="ct-tools-grid min-w-0">
             {/* ROW 1: CARDS 1 TO 5 */}
 
             {/* CARD 1: Product Cards */}
-            <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-2.5">
+            <div className="ct-tool-card">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-5 h-5 rounded-md bg-rose-600 text-white font-black text-[11px] flex items-center justify-center shrink-0">
+                  <span className="ct-tool-num">
                     1
                   </span>
                   <h3 className="font-bold text-sm">{toolTitle('Product Cards', 'بطاقات المنتجات')}</h3>
@@ -697,7 +723,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                     onChange={() => toggleTool('product_cards')}
                     className="sr-only peer"
                   />
-                  <div className="w-8 h-4 bg-slate-200 rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600"></div>
+                  <div className="ct-toggle" aria-hidden />
                 </label>
               </div>
 
@@ -724,9 +750,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                   <button
                     type="button"
                     className="w-full py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold"
-                  >
-                    Add to Cart
-                  </button>
+                  >{fl('Add to Cart', 'أضف إلى السلة')}</button>
                   <div className="text-slate-400 text-[10px] pt-0.5 flex justify-center">
                     <Heart className="w-3.5 h-3.5 text-slate-400" />
                   </div>
@@ -734,7 +758,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
 
                 <div className="flex-1 space-y-1 text-[11px] min-w-0">
                   <div>
-                    <label className="text-[10px] text-slate-400">Select Product</label>
+                    <label className="text-[10px] text-slate-400">{fl('Select Product', 'اختر المنتج')}</label>
                     <div className="relative">
                       <select
                         value={config.product_cards.product_name}
@@ -753,10 +777,10 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
 
                   <div className="space-y-0.5 pt-1">
                     {[
-                      { key: 'show_price', label: 'Show price' },
-                      { key: 'show_rating', label: 'Show rating' },
-                      { key: 'show_add_to_cart', label: 'Show "Add to Cart"' },
-                      { key: 'show_wishlist_icon', label: 'Show wishlist icon' },
+                      { key: 'show_price', label: fl('Show price', 'إظهار السعر') },
+                      { key: 'show_rating', label: fl('Show rating', 'إظهار التقييم') },
+                      { key: 'show_add_to_cart', label: fl("Show 'Add to Cart'", 'إظهار إضافة للسلة') },
+                      { key: 'show_wishlist_icon', label: fl('Show wishlist icon', 'إظهار أيقونة المفضلة') },
                     ].map((f) => (
                       <label key={f.key} className="flex items-center gap-1.5 cursor-pointer">
                         <input
@@ -768,15 +792,16 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                               product_cards: { ...prev.product_cards, [f.key]: e.target.checked },
                             }))
                           }
-                          className="w-3.5 h-3.5 rounded text-emerald-600"
+                          className="w-3.5 h-3.5 rounded"
+                          style={{ accentColor: 'var(--accent)' }}
                         />
-                        <span className="text-[10px] text-slate-600 dark:text-slate-400">{f.label}</span>
+                        <span className="text-[10px]" style={{ color: 'var(--muted)' }}>{f.label}</span>
                       </label>
                     ))}
                   </div>
 
                   <div className="pt-1">
-                    <label className="text-[10px] text-slate-400">Card Style</label>
+                    <label className="text-[10px] text-slate-400">{fl('Card Style', 'نمط البطاقة')}</label>
                     <select
                       value={config.product_cards.card_style}
                       onChange={(e) =>
@@ -787,8 +812,8 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                       }
                       className="w-full mt-0.5 px-2 py-1 rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-[11px]"
                     >
-                      <option value="Classic">Classic</option>
-                      <option value="Minimal">Minimal</option>
+                      <option value="Classic">{fl('Classic', 'كلاسيكي')}</option>
+                      <option value="Minimal">{fl('Minimal', 'بسيط')}</option>
                     </select>
                   </div>
                 </div>
@@ -796,10 +821,10 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
             </div>
 
             {/* CARD 2: Product Finder Quiz */}
-            <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-2.5">
+            <div className="ct-tool-card">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-5 h-5 rounded-md bg-rose-600 text-white font-black text-[11px] flex items-center justify-center shrink-0">
+                  <span className="ct-tool-num">
                     2
                   </span>
                   <h3 className="font-bold text-sm">{toolTitle('Product Finder Quiz', 'اختبار اختيار المنتج')}</h3>
@@ -811,13 +836,13 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                     onChange={() => toggleTool('product_quiz')}
                     className="sr-only peer"
                   />
-                  <div className="w-8 h-4 bg-slate-200 rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600"></div>
+                  <div className="ct-toggle" aria-hidden />
                 </label>
               </div>
 
               <div className="space-y-1.5 text-xs">
                 <div>
-                  <label className="text-[10px] text-slate-400">Quiz Title</label>
+                  <label className="text-[10px] text-slate-400">{fl('Quiz Title', 'عنوان الاختبار')}</label>
                   <input
                     type="text"
                     value={config.product_quiz.quiz_title}
@@ -874,14 +899,14 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                       },
                     }))
                   }
-                  className="text-[10px] text-emerald-600 font-bold flex items-center gap-1 cursor-pointer"
+                  className="ct-link-action text-[10px] font-bold flex items-center gap-1 cursor-pointer"
                 >
                   <Plus className="w-3 h-3" />
-                  <span>Add Option</span>
+                  <span>{fl('Add Option', 'إضافة خيار')}</span>
                 </button>
 
                 <div className="pt-1">
-                  <label className="text-[10px] text-slate-400">Result Products</label>
+                  <label className="text-[10px] text-slate-400">{fl('Result Products', 'منتجات النتيجة')}</label>
                   <select
                     value={config.product_quiz.result_products}
                     onChange={(e) =>
@@ -900,10 +925,10 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
             </div>
 
             {/* CARD 3: Product Comparison Table */}
-            <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-2.5">
+            <div className="ct-tool-card">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-5 h-5 rounded-md bg-rose-600 text-white font-black text-[11px] flex items-center justify-center shrink-0">
+                  <span className="ct-tool-num">
                     3
                   </span>
                   <h3 className="font-bold text-sm">{toolTitle('Product Comparison Table', 'جدول مقارنة المنتجات')}</h3>
@@ -915,12 +940,12 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                     onChange={() => toggleTool('comparison_table')}
                     className="sr-only peer"
                   />
-                  <div className="w-8 h-4 bg-slate-200 rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600"></div>
+                  <div className="ct-toggle" aria-hidden />
                 </label>
               </div>
 
               <div className="space-y-2 text-xs">
-                <div className="text-[10px] text-slate-400">Select Products (3)</div>
+                <div className="text-[10px] text-slate-400">{fl('Select Products (3)', 'اختر المنتجات (٣)')}</div>
                 <div className="grid grid-cols-3 gap-1.5 text-center">
                   {config.comparison_table.products.map((p, i) => (
                     <div key={i} className="space-y-1">
@@ -956,7 +981,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                 </div>
 
                 <div className="flex items-center justify-between pt-1">
-                  <span className="text-[10px] text-slate-500">Add custom row</span>
+                  <span className="text-[10px] text-slate-500">{fl('Add custom row', 'إضافة صف مخصص')}</span>
                   <div className="w-7 h-3.5 bg-emerald-600 rounded-full relative cursor-pointer">
                     <div className="w-2.5 h-2.5 bg-white rounded-full absolute top-0.5 right-0.5" />
                   </div>
@@ -971,10 +996,10 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
             </div>
 
             {/* CARD 4: Product Bundles */}
-            <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-2.5">
+            <div className="ct-tool-card">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-5 h-5 rounded-md bg-rose-600 text-white font-black text-[11px] flex items-center justify-center shrink-0">
+                  <span className="ct-tool-num">
                     4
                   </span>
                   <h3 className="font-bold text-sm">{toolTitle('Product Bundles', 'باقات المنتجات')}</h3>
@@ -986,13 +1011,13 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                     onChange={() => toggleTool('product_bundles')}
                     className="sr-only peer"
                   />
-                  <div className="w-8 h-4 bg-slate-200 rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600"></div>
+                  <div className="ct-toggle" aria-hidden />
                 </label>
               </div>
 
               <div className="space-y-1.5 text-xs">
                 <div>
-                  <label className="text-[10px] text-slate-400">Bundle Title</label>
+                  <label className="text-[10px] text-slate-400">{fl('Bundle Title', 'عنوان الحزمة')}</label>
                   <input
                     type="text"
                     value={config.product_bundles.bundle_title}
@@ -1075,7 +1100,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                 </div>
 
                 <div>
-                  <label className="text-[10px] text-slate-400">Bundle Button Text</label>
+                  <label className="text-[10px] text-slate-400">{fl('Bundle Button Text', 'نص زر الحزمة')}</label>
                   <input
                     type="text"
                     value={config.product_bundles.bundle_button_text}
@@ -1092,10 +1117,10 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
             </div>
 
             {/* CARD 5: Discount Coupon Box */}
-            <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-2.5">
+            <div className="ct-tool-card">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-5 h-5 rounded-md bg-rose-600 text-white font-black text-[11px] flex items-center justify-center shrink-0">
+                  <span className="ct-tool-num">
                     5
                   </span>
                   <h3 className="font-bold text-sm">{toolTitle('Discount Coupon Box', 'صندوق كوبون الخصم')}</h3>
@@ -1107,13 +1132,13 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                     onChange={() => toggleTool('discount_coupon')}
                     className="sr-only peer"
                   />
-                  <div className="w-8 h-4 bg-slate-200 rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600"></div>
+                  <div className="ct-toggle" aria-hidden />
                 </label>
               </div>
 
               <div className="space-y-1.5 text-xs">
                 <div>
-                  <label className="text-[10px] text-slate-400">Coupon Code</label>
+                  <label className="text-[10px] text-slate-400">{fl('Coupon Code', 'رمز القسيمة')}</label>
                   <div className="flex gap-1.5 mt-0.5">
                     <input
                       type="text"
@@ -1138,7 +1163,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
 
                 <div className="grid grid-cols-2 gap-1.5">
                   <div>
-                    <label className="text-[10px] text-slate-400">Discount Value</label>
+                    <label className="text-[10px] text-slate-400">{fl('Discount Value', 'قيمة الخصم')}</label>
                     <input
                       type="number"
                       value={config.discount_coupon.discount_value}
@@ -1152,7 +1177,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] text-slate-400">Type</label>
+                    <label className="text-[10px] text-slate-400">{fl('Type', 'النوع')}</label>
                     <select
                       value={config.discount_coupon.discount_type}
                       onChange={(e) =>
@@ -1170,7 +1195,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                 </div>
 
                 <div>
-                  <label className="text-[10px] text-slate-400">Description</label>
+                  <label className="text-[10px] text-slate-400">{fl('Description', 'الوصف')}</label>
                   <input
                     type="text"
                     value={config.discount_coupon.description}
@@ -1185,7 +1210,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                 </div>
 
                 <div>
-                  <label className="text-[10px] text-slate-400">Expiry Date</label>
+                  <label className="text-[10px] text-slate-400">{fl('Expiry Date', 'تاريخ الانتهاء')}</label>
                   <input
                     type="date"
                     value={config.discount_coupon.expiry_date}
@@ -1200,7 +1225,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                 </div>
 
                 <div>
-                  <label className="text-[10px] text-slate-400">Terms Text</label>
+                  <label className="text-[10px] text-slate-400">{fl('Terms Text', 'نص الشروط')}</label>
                   <input
                     type="text"
                     value={config.discount_coupon.terms_text}
@@ -1219,10 +1244,10 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
             {/* ROW 2: CARDS 6 TO 10 */}
 
             {/* CARD 6: Customer Reviews */}
-            <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-2.5">
+            <div className="ct-tool-card">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-5 h-5 rounded-md bg-rose-600 text-white font-black text-[11px] flex items-center justify-center shrink-0">
+                  <span className="ct-tool-num">
                     6
                   </span>
                   <h3 className="font-bold text-sm">{toolTitle('Customer Reviews', 'تقييمات العملاء')}</h3>
@@ -1234,13 +1259,13 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                     onChange={() => toggleTool('customer_reviews')}
                     className="sr-only peer"
                   />
-                  <div className="w-8 h-4 bg-slate-200 rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600"></div>
+                  <div className="ct-toggle" aria-hidden />
                 </label>
               </div>
 
               <div className="space-y-1.5 text-xs">
                 <div>
-                  <label className="text-[10px] text-slate-400">Review Source</label>
+                  <label className="text-[10px] text-slate-400">{fl('Review Source', 'مصدر التقييمات')}</label>
                   <select
                     value={config.customer_reviews.review_source}
                     onChange={(e) =>
@@ -1313,10 +1338,10 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
             </div>
 
             {/* CARD 7: Free Shipping Progress Bar */}
-            <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-2.5">
+            <div className="ct-tool-card">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-5 h-5 rounded-md bg-rose-600 text-white font-black text-[11px] flex items-center justify-center shrink-0">
+                  <span className="ct-tool-num">
                     7
                   </span>
                   <h3 className="font-bold text-sm">{toolTitle('Free Shipping Progress Bar', 'شريط تقدم الشحن المجاني')}</h3>
@@ -1328,14 +1353,14 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                     onChange={() => toggleTool('free_shipping_bar')}
                     className="sr-only peer"
                   />
-                  <div className="w-8 h-4 bg-slate-200 rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600"></div>
+                  <div className="ct-toggle" aria-hidden />
                 </label>
               </div>
 
               <div className="space-y-2 text-xs">
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-[10px] text-slate-400">Threshold ($)</label>
+                    <label className="text-[10px] text-slate-400">{fl('Threshold ($)', 'الحد الأدنى ($)')}</label>
                     <input
                       type="number"
                       value={config.free_shipping_bar.threshold}
@@ -1349,7 +1374,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] text-slate-400">Current Cart ($)</label>
+                    <label className="text-[10px] text-slate-400">{fl('Current Cart ($)', 'سلة حالية ($)')}</label>
                     <input
                       type="number"
                       value={config.free_shipping_bar.current_cart_amount}
@@ -1404,10 +1429,10 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
             </div>
 
             {/* CARD 8: Savings Calculator */}
-            <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-2.5">
+            <div className="ct-tool-card">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-5 h-5 rounded-md bg-rose-600 text-white font-black text-[11px] flex items-center justify-center shrink-0">
+                  <span className="ct-tool-num">
                     8
                   </span>
                   <h3 className="font-bold text-sm">{toolTitle('Savings Calculator', 'حاسبة التوفير')}</h3>
@@ -1419,14 +1444,14 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                     onChange={() => toggleTool('savings_calculator')}
                     className="sr-only peer"
                   />
-                  <div className="w-8 h-4 bg-slate-200 rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600"></div>
+                  <div className="ct-toggle" aria-hidden />
                 </label>
               </div>
 
               <div className="space-y-2 text-xs">
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-[10px] text-slate-400">Original Price ($)</label>
+                    <label className="text-[10px] text-slate-400">{fl('Original Price ($)', 'السعر الأصلي ($)')}</label>
                     <input
                       type="number"
                       value={config.savings_calculator.original_price}
@@ -1437,7 +1462,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] text-slate-400">Discount (%)</label>
+                    <label className="text-[10px] text-slate-400">{fl('Discount (%)', 'الخصم (%)')}</label>
                     <input
                       type="number"
                       value={config.savings_calculator.discount_percent}
@@ -1472,7 +1497,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                 </div>
 
                 <div>
-                  <label className="text-[10px] text-slate-400">Label Text</label>
+                  <label className="text-[10px] text-slate-400">{fl('Label Text', 'نص التسمية')}</label>
                   <input
                     type="text"
                     value={config.savings_calculator.label_text}
@@ -1489,10 +1514,10 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
             </div>
 
             {/* CARD 9: Sticky Add to Cart Bar */}
-            <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-2.5">
+            <div className="ct-tool-card">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-5 h-5 rounded-md bg-rose-600 text-white font-black text-[11px] flex items-center justify-center shrink-0">
+                  <span className="ct-tool-num">
                     9
                   </span>
                   <h3 className="font-bold text-sm">{toolTitle('Sticky Add to Cart Bar', 'شريط إضافة للسلة الثابت')}</h3>
@@ -1504,7 +1529,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                     onChange={() => toggleTool('sticky_add_to_cart')}
                     className="sr-only peer"
                   />
-                  <div className="w-8 h-4 bg-slate-200 rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600"></div>
+                  <div className="ct-toggle" aria-hidden />
                 </label>
               </div>
 
@@ -1518,7 +1543,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                     />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <label className="text-[10px] text-slate-400">Select Product</label>
+                    <label className="text-[10px] text-slate-400">{fl('Select Product', 'اختر المنتج')}</label>
                     <select
                       value={config.sticky_add_to_cart.product_name}
                       onChange={(e) => {
@@ -1553,9 +1578,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                   <button
                     type="button"
                     className="px-3 py-1 bg-emerald-600 text-white rounded-lg text-[10px] font-bold"
-                  >
-                    Add to Cart
-                  </button>
+                  >{fl('Add to Cart', 'أضف إلى السلة')}</button>
                 </div>
 
                 <div className="flex items-center justify-between pt-1">
@@ -1566,7 +1589,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                 </div>
 
                 <div>
-                  <label className="text-[10px] text-slate-400">Button Text</label>
+                  <label className="text-[10px] text-slate-400">{fl('Button Text', 'نص الزر')}</label>
                   <input
                     type="text"
                     value={config.sticky_add_to_cart.button_text}
@@ -1583,10 +1606,10 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
             </div>
 
             {/* CARD 10: Wishlist / Save for Later */}
-            <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-2.5">
+            <div className="ct-tool-card">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-5 h-5 rounded-md bg-rose-600 text-white font-black text-[11px] flex items-center justify-center shrink-0">
+                  <span className="ct-tool-num">
                     10
                   </span>
                   <h3 className="font-bold text-sm">{toolTitle('Wishlist / Save for Later', 'قائمة الأمنيات / الحفظ لاحقاً')}</h3>
@@ -1598,14 +1621,14 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                     onChange={() => toggleTool('wishlist')}
                     className="sr-only peer"
                   />
-                  <div className="w-8 h-4 bg-slate-200 rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600"></div>
+                  <div className="ct-toggle" aria-hidden />
                 </label>
               </div>
 
               <div className="space-y-1.5 text-xs">
                 <div className="grid grid-cols-2 gap-1.5">
                   <div>
-                    <label className="text-[10px] text-slate-400">Button Style</label>
+                    <label className="text-[10px] text-slate-400">{fl('Button Style', 'نمط الزر')}</label>
                     <select
                       value={config.wishlist.button_style}
                       onChange={(e) =>
@@ -1621,7 +1644,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                     </select>
                   </div>
                   <div>
-                    <label className="text-[10px] text-slate-400">Position</label>
+                    <label className="text-[10px] text-slate-400">{fl('Position', 'الموضع')}</label>
                     <select
                       value={config.wishlist.position}
                       onChange={(e) =>
@@ -1639,7 +1662,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                 </div>
 
                 <div>
-                  <label className="text-[10px] text-slate-400">Button Text</label>
+                  <label className="text-[10px] text-slate-400">{fl('Button Text', 'نص الزر')}</label>
                   <input
                     type="text"
                     value={config.wishlist.button_text}
@@ -1699,7 +1722,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                 </div>
 
                 <div>
-                  <label className="text-[10px] text-slate-400">Login Message</label>
+                  <label className="text-[10px] text-slate-400">{fl('Login Message', 'رسالة تسجيل الدخول')}</label>
                   <input
                     type="text"
                     value={config.wishlist.login_message}
@@ -1718,10 +1741,10 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
             {/* ROW 3: CARDS 11 TO 15 */}
 
             {/* CARD 11: Product Demo Video */}
-            <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-2.5">
+            <div className="ct-tool-card">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-5 h-5 rounded-md bg-rose-600 text-white font-black text-[11px] flex items-center justify-center shrink-0">
+                  <span className="ct-tool-num">
                     11
                   </span>
                   <h3 className="font-bold text-sm">{toolTitle('Product Demo Video', 'فيديو عرض المنتج')}</h3>
@@ -1733,13 +1756,13 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                     onChange={() => toggleTool('product_video')}
                     className="sr-only peer"
                   />
-                  <div className="w-8 h-4 bg-slate-200 rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600"></div>
+                  <div className="ct-toggle" aria-hidden />
                 </label>
               </div>
 
               <div className="space-y-1.5 text-xs">
                 <div>
-                  <label className="text-[10px] text-slate-400">Video Type</label>
+                  <label className="text-[10px] text-slate-400">{fl('Video Type', 'نوع الفيديو')}</label>
                   <select
                     value={config.product_video.video_type}
                     onChange={(e) =>
@@ -1751,13 +1774,19 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                     className="w-full mt-0.5 px-2 py-1 text-[11px] rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
                   >
                     <option value="YouTube">YouTube</option>
+                    <option value="TikTok">TikTok</option>
+                    <option value="Instagram">Instagram</option>
+                    <option value="Facebook">Facebook</option>
+                    <option value="Snapchat">Snapchat</option>
                     <option value="Vimeo">Vimeo</option>
                     <option value="Self-Hosted">Self-Hosted MP4</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="text-[10px] text-slate-400">Video URL</label>
+                  <label className="text-[10px] text-slate-400">
+                    {isAr ? 'رابط الفيديو' : 'Video URL'}
+                  </label>
                   <input
                     type="text"
                     value={config.product_video.video_url}
@@ -1767,24 +1796,35 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                         product_video: { ...prev.product_video, video_url: e.target.value },
                       }))
                     }
+                    placeholder={
+                      isAr
+                        ? 'يوتيوب / تيك توك / إنستغرام / فيسبوك / سناب أو ملف مباشر'
+                        : 'YouTube / TikTok / Instagram / Facebook / Snapchat or direct file'
+                    }
                     className="w-full mt-0.5 px-2 py-1 text-xs rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
                   />
                 </div>
 
-                <div className="aspect-16/10 rounded-xl overflow-hidden bg-slate-950 flex flex-col items-center justify-center text-white relative group">
-                  <img
-                    src="https://images.unsplash.com/photo-1608571423902-eed4a5ad8108?w=500&auto=format&fit=crop&q=80"
-                    alt="Demo preview"
-                    className="w-full h-full object-cover opacity-60"
-                  />
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    <div className="w-8 h-8 rounded-full bg-slate-900/80 border border-white/40 flex items-center justify-center text-white">
-                      <Play className="w-4 h-4 fill-white" />
+                <div className="aspect-16/10 rounded-xl overflow-hidden bg-slate-950 flex flex-col items-center justify-center text-white relative group border border-slate-800">
+                  {config.product_video.video_url ? (
+                    <>
+                      <div className="absolute inset-0 flex items-center justify-center">
+                        <div className="w-8 h-8 rounded-full bg-slate-900/80 border border-white/40 flex items-center justify-center text-white">
+                          <Play className="w-4 h-4 fill-white" />
+                        </div>
+                      </div>
+                      <div className="absolute bottom-1 left-2 right-2 text-[8px] font-mono bg-black/60 px-1 rounded truncate">
+                        {config.product_video.video_type}: {config.product_video.video_url}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="text-center px-3 space-y-1">
+                      <Play className="w-5 h-5 mx-auto text-slate-500" />
+                      <p className="text-[10px] text-slate-400">
+                        {isAr ? 'لا يوجد رابط فيديو بعد' : 'No video URL yet'}
+                      </p>
                     </div>
-                  </div>
-                  <div className="absolute bottom-1 left-2 text-[8px] font-mono bg-black/60 px-1 rounded">
-                    0:00 / 2:35
-                  </div>
+                  )}
                 </div>
 
                 <div className="space-y-0.5 pt-1 text-[10px]">
@@ -1835,10 +1875,10 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
             </div>
 
             {/* CARD 12: AI Product Assistant */}
-            <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-2.5">
+            <div className="ct-tool-card">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-5 h-5 rounded-md bg-rose-600 text-white font-black text-[11px] flex items-center justify-center shrink-0">
+                  <span className="ct-tool-num">
                     12
                   </span>
                   <h3 className="font-bold text-sm">{toolTitle('AI Product Assistant', 'مساعد المنتجات الذكي')}</h3>
@@ -1850,13 +1890,13 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                     onChange={() => toggleTool('ai_assistant')}
                     className="sr-only peer"
                   />
-                  <div className="w-8 h-4 bg-slate-200 rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600"></div>
+                  <div className="ct-toggle" aria-hidden />
                 </label>
               </div>
 
               <div className="space-y-1.5 text-xs">
                 <div>
-                  <label className="text-[10px] text-slate-400">Assistant Name</label>
+                  <label className="text-[10px] text-slate-400">{fl('Assistant Name', 'اسم المساعد')}</label>
                   <input
                     type="text"
                     value={config.ai_assistant.assistant_name}
@@ -1871,7 +1911,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                 </div>
 
                 <div>
-                  <label className="text-[10px] text-slate-400">Welcome Message</label>
+                  <label className="text-[10px] text-slate-400">{fl('Welcome Message', 'رسالة الترحيب')}</label>
                   <input
                     type="text"
                     value={config.ai_assistant.welcome_message}
@@ -1886,7 +1926,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                 </div>
 
                 <div className="space-y-1 pt-1">
-                  <div className="text-[10px] text-slate-400">Suggested Questions</div>
+                  <div className="text-[10px] text-slate-400">{fl('Suggested Questions', 'أسئلة مقترحة')}</div>
                   {config.ai_assistant.suggested_questions.map((q, i) => (
                     <div
                       key={i}
@@ -1926,20 +1966,20 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                         },
                       }))
                     }
-                    className="text-[10px] text-emerald-600 font-bold flex items-center gap-1 cursor-pointer"
+                    className="ct-link-action text-[10px] font-bold flex items-center gap-1 cursor-pointer"
                   >
                     <Plus className="w-3 h-3" />
-                    <span>Add Question</span>
+                    <span>{fl('Add Question', 'إضافة سؤال')}</span>
                   </button>
                 </div>
               </div>
             </div>
 
             {/* CARD 13: Newsletter Signup */}
-            <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-2.5">
+            <div className="ct-tool-card">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-5 h-5 rounded-md bg-rose-600 text-white font-black text-[11px] flex items-center justify-center shrink-0">
+                  <span className="ct-tool-num">
                     13
                   </span>
                   <h3 className="font-bold text-sm">{toolTitle('Newsletter Signup', 'الاشتراك في النشرة')}</h3>
@@ -1951,13 +1991,13 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                     onChange={() => toggleTool('newsletter')}
                     className="sr-only peer"
                   />
-                  <div className="w-8 h-4 bg-slate-200 rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600"></div>
+                  <div className="ct-toggle" aria-hidden />
                 </label>
               </div>
 
               <div className="space-y-1.5 text-xs">
                 <div>
-                  <label className="text-[10px] text-slate-400">Title</label>
+                  <label className="text-[10px] text-slate-400">{fl('Title', 'العنوان')}</label>
                   <input
                     type="text"
                     value={config.newsletter.title}
@@ -1972,7 +2012,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                 </div>
 
                 <div>
-                  <label className="text-[10px] text-slate-400">Description</label>
+                  <label className="text-[10px] text-slate-400">{fl('Description', 'الوصف')}</label>
                   <textarea
                     rows={2}
                     value={config.newsletter.description}
@@ -1987,7 +2027,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                 </div>
 
                 <div>
-                  <label className="text-[10px] text-slate-400">Email Placeholder</label>
+                  <label className="text-[10px] text-slate-400">{fl('Email Placeholder', 'نص حقل البريد')}</label>
                   <div className="flex gap-1.5 mt-0.5">
                     <input
                       type="text"
@@ -2010,14 +2050,14 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                 </div>
 
                 <div className="flex items-center justify-between pt-1">
-                  <span className="text-[10px] text-slate-500">Show incentive text</span>
+                  <span className="text-[10px] text-slate-500">{fl('Show incentive text', 'إظهار نص الحافز')}</span>
                   <div className="w-7 h-3.5 bg-emerald-600 rounded-full relative cursor-pointer">
                     <div className="w-2.5 h-2.5 bg-white rounded-full absolute top-0.5 right-0.5" />
                   </div>
                 </div>
 
                 <div>
-                  <label className="text-[10px] text-slate-400">Success Message</label>
+                  <label className="text-[10px] text-slate-400">{fl('Success Message', 'رسالة النجاح')}</label>
                   <input
                     type="text"
                     value={config.newsletter.success_message}
@@ -2034,10 +2074,10 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
             </div>
 
             {/* CARD 14: Social Sharing Buttons */}
-            <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-2.5">
+            <div className="ct-tool-card">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-5 h-5 rounded-md bg-rose-600 text-white font-black text-[11px] flex items-center justify-center shrink-0">
+                  <span className="ct-tool-num">
                     14
                   </span>
                   <h3 className="font-bold text-sm">{toolTitle('Social Sharing Buttons', 'أزرار المشاركة الاجتماعية')}</h3>
@@ -2049,14 +2089,14 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                     onChange={() => toggleTool('social_sharing')}
                     className="sr-only peer"
                   />
-                  <div className="w-8 h-4 bg-slate-200 rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600"></div>
+                  <div className="ct-toggle" aria-hidden />
                 </label>
               </div>
 
               <div className="space-y-2 text-xs">
-                <div className="text-[10px] text-slate-400">Select Platforms</div>
+                <div className="text-[10px] text-slate-400">{fl('Select Platforms', 'اختر المنصات')}</div>
                 <div className="flex flex-wrap gap-1.5">
-                  {['pinterest', 'twitter', 'linkedin', 'facebook', 'instagram'].map((p) => {
+                  {['pinterest', 'twitter', 'linkedin', 'facebook', 'instagram', 'tiktok', 'snapchat', 'youtube'].map((p) => {
                     const isSelected = config.social_sharing.platforms.includes(p);
                     return (
                       <button
@@ -2087,7 +2127,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
 
                 <div className="grid grid-cols-2 gap-1.5 pt-1">
                   <div>
-                    <label className="text-[10px] text-slate-400">Button Style</label>
+                    <label className="text-[10px] text-slate-400">{fl('Button Style', 'نمط الزر')}</label>
                     <select
                       value={config.social_sharing.button_style}
                       onChange={(e) =>
@@ -2103,7 +2143,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                     </select>
                   </div>
                   <div>
-                    <label className="text-[10px] text-slate-400">Button Size</label>
+                    <label className="text-[10px] text-slate-400">{fl('Button Size', 'حجم الزر')}</label>
                     <select
                       value={config.social_sharing.button_size}
                       onChange={(e) =>
@@ -2122,7 +2162,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                 </div>
 
                 <div className="flex items-center justify-between pt-1">
-                  <span className="text-[10px] text-slate-500">Show share count</span>
+                  <span className="text-[10px] text-slate-500">{fl('Show share count', 'إظهار عدد المشاركات')}</span>
                   <div className="w-7 h-3.5 bg-slate-200 dark:bg-slate-700 rounded-full relative cursor-pointer">
                     <div className="w-2.5 h-2.5 bg-white rounded-full absolute top-0.5 left-0.5" />
                   </div>
@@ -2131,10 +2171,10 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
             </div>
 
             {/* CARD 15: Related Articles */}
-            <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-2.5">
+            <div className="ct-tool-card">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-5 h-5 rounded-md bg-rose-600 text-white font-black text-[11px] flex items-center justify-center shrink-0">
+                  <span className="ct-tool-num">
                     15
                   </span>
                   <h3 className="font-bold text-sm">{toolTitle('Related Articles', 'مقالات ذات صلة')}</h3>
@@ -2146,13 +2186,13 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                     onChange={() => toggleTool('related_articles')}
                     className="sr-only peer"
                   />
-                  <div className="w-8 h-4 bg-slate-200 rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600"></div>
+                  <div className="ct-toggle" aria-hidden />
                 </label>
               </div>
 
               <div className="space-y-1.5 text-xs">
                 <div>
-                  <label className="text-[10px] text-slate-400">Section Title</label>
+                  <label className="text-[10px] text-slate-400">{fl('Section Title', 'عنوان القسم')}</label>
                   <input
                     type="text"
                     value={config.related_articles.section_title}
@@ -2168,7 +2208,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
 
                 <div className="grid grid-cols-2 gap-1.5">
                   <div>
-                    <label className="text-[10px] text-slate-400">Display Style</label>
+                    <label className="text-[10px] text-slate-400">{fl('Display Style', 'نمط العرض')}</label>
                     <select
                       value={config.related_articles.display_style}
                       onChange={(e) =>
@@ -2184,7 +2224,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                     </select>
                   </div>
                   <div>
-                    <label className="text-[10px] text-slate-400">Number of Articles</label>
+                    <label className="text-[10px] text-slate-400">{fl('Number of Articles', 'عدد المقالات')}</label>
                     <input
                       type="number"
                       value={config.related_articles.number_of_articles}
@@ -2200,7 +2240,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                 </div>
 
                 <div>
-                  <label className="text-[10px] text-slate-400">Category</label>
+                  <label className="text-[10px] text-slate-400">{fl('Category', 'التصنيف')}</label>
                   <input
                     type="text"
                     value={config.related_articles.category}
@@ -2228,7 +2268,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                 </div>
 
                 <div className="flex items-center justify-between pt-1">
-                  <span className="text-[10px] text-slate-500">Show view all link</span>
+                  <span className="text-[10px] text-slate-500">{fl('Show view all link', 'إظهار رابط عرض الكل')}</span>
                   <div className="w-7 h-3.5 bg-emerald-600 rounded-full relative cursor-pointer">
                     <div className="w-2.5 h-2.5 bg-white rounded-full absolute top-0.5 right-0.5" />
                   </div>
@@ -2239,10 +2279,10 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
             {/* ROW 4: CARDS 16 TO 20 */}
 
             {/* CARD 16: SEO Enhancements */}
-            <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-2.5">
+            <div className="ct-tool-card">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-5 h-5 rounded-md bg-rose-600 text-white font-black text-[11px] flex items-center justify-center shrink-0">
+                  <span className="ct-tool-num">
                     16
                   </span>
                   <h3 className="font-bold text-sm">{toolTitle('SEO Enhancements', 'تحسينات محركات البحث')}</h3>
@@ -2254,13 +2294,13 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                     onChange={() => toggleTool('seo_enhancements')}
                     className="sr-only peer"
                   />
-                  <div className="w-8 h-4 bg-slate-200 rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600"></div>
+                  <div className="ct-toggle" aria-hidden />
                 </label>
               </div>
 
               <div className="space-y-1.5 text-xs">
                 <div>
-                  <label className="text-[10px] text-slate-400">SEO Title</label>
+                  <label className="text-[10px] text-slate-400">{fl('SEO Title', 'عنوان تحسين الظهور')}</label>
                   <input
                     type="text"
                     value={config.seo_enhancements.seo_title}
@@ -2275,7 +2315,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                 </div>
 
                 <div>
-                  <label className="text-[10px] text-slate-400">Meta Description</label>
+                  <label className="text-[10px] text-slate-400">{fl('Meta Description', 'الوصف التعريفي')}</label>
                   <textarea
                     rows={2}
                     value={config.seo_enhancements.meta_description}
@@ -2290,7 +2330,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                 </div>
 
                 <div>
-                  <label className="text-[10px] text-slate-400">Focus Keyword</label>
+                  <label className="text-[10px] text-slate-400">{fl('Focus Keyword', 'الكلمة المفتاحية')}</label>
                   <input
                     type="text"
                     value={config.seo_enhancements.focus_keyword}
@@ -2358,10 +2398,10 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
             </div>
 
             {/* CARD 17: Interactive Table of Contents */}
-            <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-2.5">
+            <div className="ct-tool-card">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-5 h-5 rounded-md bg-rose-600 text-white font-black text-[11px] flex items-center justify-center shrink-0">
+                  <span className="ct-tool-num">
                     17
                   </span>
                   <h3 className="font-bold text-sm">{toolTitle('Interactive Table of Contents', 'فهرس المحتويات التفاعلي')}</h3>
@@ -2373,13 +2413,13 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                     onChange={() => toggleTool('table_of_contents')}
                     className="sr-only peer"
                   />
-                  <div className="w-8 h-4 bg-slate-200 rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600"></div>
+                  <div className="ct-toggle" aria-hidden />
                 </label>
               </div>
 
               <div className="space-y-1.5 text-xs">
                 <div>
-                  <label className="text-[10px] text-slate-400">Title</label>
+                  <label className="text-[10px] text-slate-400">{fl('Title', 'العنوان')}</label>
                   <input
                     type="text"
                     value={config.table_of_contents.title}
@@ -2421,10 +2461,10 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
             </div>
 
             {/* CARD 18: Back in Stock / Price Drop Alert */}
-            <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-2.5">
+            <div className="ct-tool-card">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-5 h-5 rounded-md bg-rose-600 text-white font-black text-[11px] flex items-center justify-center shrink-0">
+                  <span className="ct-tool-num">
                     18
                   </span>
                   <h3 className="font-bold text-sm truncate">{toolTitle('Back in Stock / Alert', 'تنبيه توفر المنتج / انخفاض السعر')}</h3>
@@ -2436,13 +2476,13 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                     onChange={() => toggleTool('stock_alert')}
                     className="sr-only peer"
                   />
-                  <div className="w-8 h-4 bg-slate-200 rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600"></div>
+                  <div className="ct-toggle" aria-hidden />
                 </label>
               </div>
 
               <div className="space-y-1.5 text-xs">
                 <div>
-                  <label className="text-[10px] text-slate-400">Alert Type</label>
+                  <label className="text-[10px] text-slate-400">{fl('Alert Type', 'نوع التنبيه')}</label>
                   <select
                     value={config.stock_alert.alert_type}
                     onChange={(e) =>
@@ -2468,7 +2508,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                     />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <label className="text-[10px] text-slate-400">Product</label>
+                    <label className="text-[10px] text-slate-400">{fl('Product', 'المنتج')}</label>
                     <select
                       value={config.stock_alert.product_name}
                       onChange={(e) => {
@@ -2543,10 +2583,10 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
             </div>
 
             {/* CARD 19: Article Performance Analytics */}
-            <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-2.5">
+            <div className="ct-tool-card">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-5 h-5 rounded-md bg-rose-600 text-white font-black text-[11px] flex items-center justify-center shrink-0">
+                  <span className="ct-tool-num">
                     19
                   </span>
                   <h3 className="font-bold text-sm truncate">
@@ -2560,7 +2600,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                     onChange={() => toggleTool('performance_analytics')}
                     className="sr-only peer"
                   />
-                  <div className="w-8 h-4 bg-slate-200 rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600"></div>
+                  <div className="ct-toggle" aria-hidden />
                 </label>
               </div>
 
@@ -2639,10 +2679,10 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
             </div>
 
             {/* CARD 20: Exit Intent Offer */}
-            <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-2.5">
+            <div className="ct-tool-card">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-5 h-5 rounded-md bg-rose-600 text-white font-black text-[11px] flex items-center justify-center shrink-0">
+                  <span className="ct-tool-num">
                     20
                   </span>
                   <h3 className="font-bold text-sm">{toolTitle('Exit Intent Offer', 'عرض نية المغادرة')}</h3>
@@ -2654,13 +2694,13 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                     onChange={() => toggleTool('exit_intent')}
                     className="sr-only peer"
                   />
-                  <div className="w-8 h-4 bg-slate-200 rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600"></div>
+                  <div className="ct-toggle" aria-hidden />
                 </label>
               </div>
 
               <div className="space-y-1.5 text-xs">
                 <div>
-                  <label className="text-[10px] text-slate-400">Offer Title</label>
+                  <label className="text-[10px] text-slate-400">{fl('Offer Title', 'عنوان العرض')}</label>
                   <input
                     type="text"
                     value={config.exit_intent.offer_title}
@@ -2675,7 +2715,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                 </div>
 
                 <div>
-                  <label className="text-[10px] text-slate-400">Description</label>
+                  <label className="text-[10px] text-slate-400">{fl('Description', 'الوصف')}</label>
                   <textarea
                     rows={2}
                     value={config.exit_intent.description}
@@ -2690,7 +2730,27 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                 </div>
 
                 <div>
-                  <label className="text-[10px] text-slate-400">Email Placeholder</label>
+                  <label className="text-[10px] text-slate-400">
+                    {isAr ? 'رمز القسيمة المنبثقة' : 'Popup Coupon Code'}
+                  </label>
+                  <input
+                    type="text"
+                    value={config.exit_intent.coupon_code}
+                    onChange={(e) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        exit_intent: { ...prev.exit_intent, coupon_code: e.target.value },
+                      }))
+                    }
+                    placeholder={isAr ? 'مثال: WELCOME10' : 'e.g. WELCOME10'}
+                    className="w-full mt-0.5 px-2 py-1 text-xs font-mono font-bold rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[10px] text-slate-400">
+                    {isAr ? 'نص حقل البريد' : 'Email Placeholder'}
+                  </label>
                   <div className="flex gap-1.5 mt-0.5">
                     <input
                       type="text"
@@ -2707,7 +2767,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                       type="button"
                       className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold"
                     >
-                      Get 10% Off
+                      {isAr ? 'احصل على الخصم' : 'Get Offer'}
                     </button>
                   </div>
                 </div>
@@ -2740,66 +2800,283 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                   onClick={() => setShowExitModal(true)}
                   className="w-full mt-1.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-[11px] font-bold shadow-2xs transition-colors cursor-pointer"
                 >
-                  Test Trigger Modal
+                  {isAr ? 'اختبار النافذة المنبثقة' : 'Test Trigger Modal'}
+                </button>
+              </div>
+            </div>
+
+            {/* CARD 21: Promo Banner */}
+            <div className="ct-tool-card">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <span className="w-5 h-5 rounded-md bg-amber-500 text-white font-black text-[11px] flex items-center justify-center shrink-0">
+                    21
+                  </span>
+                  <h3 className="font-bold text-sm">{toolTitle('Promo Banner', 'بانر ترويجي')}</h3>
+                </div>
+                <label className="relative inline-flex items-center cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={config.promo_banner.enabled}
+                    onChange={() => toggleTool('promo_banner')}
+                    className="sr-only peer"
+                  />
+                  <div className="ct-toggle" aria-hidden />
+                </label>
+              </div>
+              <div className="space-y-1.5 text-xs">
+                <div>
+                  <label className="text-[10px] text-slate-400">{isAr ? 'رابط الصورة' : 'Image URL'}</label>
+                  <input
+                    type="text"
+                    value={config.promo_banner.image_url}
+                    onChange={(e) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        promo_banner: { ...prev.promo_banner, image_url: e.target.value },
+                      }))
+                    }
+                    className="w-full mt-0.5 px-2 py-1 text-xs rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] text-slate-400">{isAr ? 'العنوان' : 'Title'}</label>
+                  <input
+                    type="text"
+                    value={config.promo_banner.title}
+                    onChange={(e) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        promo_banner: { ...prev.promo_banner, title: e.target.value },
+                      }))
+                    }
+                    className="w-full mt-0.5 px-2 py-1 text-xs rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] text-slate-400">{isAr ? 'الوصف' : 'Subtitle'}</label>
+                  <input
+                    type="text"
+                    value={config.promo_banner.subtitle}
+                    onChange={(e) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        promo_banner: { ...prev.promo_banner, subtitle: e.target.value },
+                      }))
+                    }
+                    className="w-full mt-0.5 px-2 py-1 text-xs rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-[10px] text-slate-400">{isAr ? 'نص الزر' : 'CTA Text'}</label>
+                    <input
+                      type="text"
+                      value={config.promo_banner.cta_text}
+                      onChange={(e) =>
+                        setConfig((prev) => ({
+                          ...prev,
+                          promo_banner: { ...prev.promo_banner, cta_text: e.target.value },
+                        }))
+                      }
+                      className="w-full mt-0.5 px-2 py-1 text-xs rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] text-slate-400">{isAr ? 'رابط الزر' : 'CTA URL'}</label>
+                    <input
+                      type="text"
+                      value={config.promo_banner.cta_url}
+                      onChange={(e) =>
+                        setConfig((prev) => ({
+                          ...prev,
+                          promo_banner: { ...prev.promo_banner, cta_url: e.target.value },
+                        }))
+                      }
+                      className="w-full mt-0.5 px-2 py-1 text-xs rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* CARD 22: Article FAQ */}
+            <div className="ct-tool-card">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <span className="w-5 h-5 rounded-md bg-indigo-600 text-white font-black text-[11px] flex items-center justify-center shrink-0">
+                    22
+                  </span>
+                  <h3 className="font-bold text-sm">{toolTitle('Article FAQ', 'أسئلة شائعة للمقال')}</h3>
+                </div>
+                <label className="relative inline-flex items-center cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={config.article_faq.enabled}
+                    onChange={() => toggleTool('article_faq')}
+                    className="sr-only peer"
+                  />
+                  <div className="ct-toggle" aria-hidden />
+                </label>
+              </div>
+              <div className="space-y-1.5 text-xs">
+                <div>
+                  <label className="text-[10px] text-slate-400">{isAr ? 'عنوان القسم' : 'Section Title'}</label>
+                  <input
+                    type="text"
+                    value={config.article_faq.section_title}
+                    onChange={(e) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        article_faq: { ...prev.article_faq, section_title: e.target.value },
+                      }))
+                    }
+                    placeholder={isAr ? 'الأسئلة الشائعة' : 'Frequently Asked Questions'}
+                    className="w-full mt-0.5 px-2 py-1 text-xs rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+                  />
+                </div>
+                {(config.article_faq.items || []).map((item, idx) => (
+                  <div
+                    key={item.id || idx}
+                    className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1.5 bg-slate-50/60 dark:bg-slate-800/40"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-bold text-slate-500">#{idx + 1}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setConfig((prev) => ({
+                            ...prev,
+                            article_faq: {
+                              ...prev.article_faq,
+                              items: prev.article_faq.items.filter((_, i) => i !== idx),
+                            },
+                          }))
+                        }
+                        className="text-rose-500 hover:text-rose-600 p-0.5"
+                        title={isAr ? 'حذف' : 'Remove'}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      value={item.question}
+                      onChange={(e) =>
+                        setConfig((prev) => {
+                          const items = [...prev.article_faq.items];
+                          items[idx] = { ...items[idx], question: e.target.value };
+                          return { ...prev, article_faq: { ...prev.article_faq, items } };
+                        })
+                      }
+                      placeholder={isAr ? 'السؤال' : 'Question'}
+                      className="w-full px-2 py-1 text-xs rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+                    />
+                    <textarea
+                      rows={2}
+                      value={item.answer}
+                      onChange={(e) =>
+                        setConfig((prev) => {
+                          const items = [...prev.article_faq.items];
+                          items[idx] = { ...items[idx], answer: e.target.value };
+                          return { ...prev, article_faq: { ...prev.article_faq, items } };
+                        })
+                      }
+                      placeholder={isAr ? 'الإجابة' : 'Answer'}
+                      className="w-full px-2 py-1 text-xs rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 resize-none"
+                    />
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      article_faq: {
+                        ...prev.article_faq,
+                        items: [
+                          ...prev.article_faq.items,
+                          {
+                            id: `faq-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                            question: '',
+                            answer: '',
+                          },
+                        ],
+                      },
+                    }))
+                  }
+                  className="w-full py-1.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center gap-1"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  {isAr ? 'إضافة سؤال' : 'Add FAQ item'}
                 </button>
               </div>
             </div>
           </div>
 
-          {/* Right Area: Live Article Preview Column (Exact Match Image 5) */}
-          <div className="w-full 2xl:w-[400px] 3xl:w-[440px] shrink-0 sticky top-6 space-y-3">
-            {/* Live Preview Header */}
-            <div className="flex items-center justify-between pb-1">
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-                <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">
+          <aside className="ct-preview-shell space-y-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap pb-0.5">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-2.5 h-2.5 rounded-full animate-pulse shrink-0" style={{ background: 'var(--accent)' }} />
+                <h3 className="font-extrabold text-sm truncate" style={{ color: 'var(--text)' }}>
                   {isAr ? 'معاينة المقال المباشرة' : 'Live Article Preview'}
                 </h3>
+                <span
+                  className="text-[10px] font-bold px-1.5 py-0.5 rounded-md"
+                  style={{
+                    color: 'var(--accent)',
+                    background: 'color-mix(in srgb, var(--accent) 14%, transparent)',
+                  }}
+                >
+                  {isAr ? 'مباشر' : 'Live'}
+                </span>
               </div>
 
-              {/* Segmented Desktop / Mobile switcher */}
-              <div className="flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700">
+              <div
+                className="flex items-center p-0.5 rounded-xl"
+                style={{ background: 'var(--hover-bg)', border: '1px solid var(--border)' }}
+              >
                 <button
                   type="button"
                   onClick={() => setPreviewMode('desktop')}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                  className="px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+                  style={
                     previewMode === 'desktop'
-                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                      : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-                  }`}
+                      ? { background: 'var(--surface)', color: 'var(--text)', boxShadow: '0 1px 2px rgba(0,0,0,0.06)' }
+                      : { color: 'var(--muted)' }
+                  }
                 >
                   <Monitor className="w-3.5 h-3.5" />
-                  <span>Desktop</span>
+                  <span>{isAr ? 'سطح المكتب' : 'Desktop'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setPreviewMode('mobile')}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                  className="px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+                  style={
                     previewMode === 'mobile'
-                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                      : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-                  }`}
+                      ? { background: 'var(--surface)', color: 'var(--text)', boxShadow: '0 1px 2px rgba(0,0,0,0.06)' }
+                      : { color: 'var(--muted)' }
+                  }
                 >
                   <Smartphone className="w-3.5 h-3.5" />
-                  <span>Mobile</span>
+                  <span>{isAr ? 'الجوال' : 'Mobile'}</span>
                 </button>
               </div>
             </div>
 
-            {/* Preview Frame */}
             <div
-              className={`bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-sm p-4 sm:p-5 space-y-4 transition-all duration-300 ${
-                previewMode === 'mobile' ? 'max-w-[375px] mx-auto border-4 border-slate-300 dark:border-slate-700' : 'w-full'
+              className={`ct-preview-frame p-4 sm:p-5 space-y-4 transition-all duration-300 ${
+                previewMode === 'mobile' ? 'is-mobile' : 'w-full'
               }`}
             >
-              {/* Breadcrumb */}
-              <div className="text-[10px] text-teal-600 font-semibold flex items-center gap-1">
-                <span>Home</span>
-                <span>/</span>
-                <span>Blog</span>
-                <span>/</span>
-                <span className="text-slate-700 dark:text-slate-300">
-                  {currentArticle?.category || 'Home Decor'}
+              <div className="text-[10px] font-semibold flex items-center gap-1 flex-wrap" style={{ color: 'var(--accent)' }}>
+                <span>{isAr ? 'الرئيسية' : 'Home'}</span>
+                <span aria-hidden>/</span>
+                <span>{isAr ? 'المدونة' : 'Blog'}</span>
+                <span aria-hidden>/</span>
+                <span style={{ color: 'var(--text)' }}>
+                  {currentArticle?.category || (isAr ? 'بدون تصنيف' : 'Uncategorized')}
                 </span>
               </div>
 
@@ -2819,51 +3096,100 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                 </div>
               )}
 
-              {/* Hero Image */}
-              <div className="aspect-16/10 rounded-2xl overflow-hidden bg-slate-100 border border-slate-200 shadow-xs">
-                <img
-                  src={
-                    currentArticle?.thumbnail ||
-                    'https://images.unsplash.com/photo-1608571423902-eed4a5ad8108?w=800&auto=format&fit=crop&q=80'
-                  }
-                  alt="Article Hero"
-                  className="w-full h-full object-cover"
-                />
+              {/* Promo Banner (Tool 21) */}
+              {config.promo_banner.enabled && (
+                <div className="rounded-2xl overflow-hidden border border-amber-200 dark:border-amber-900/50 bg-amber-50/70 dark:bg-amber-950/20">
+                  {config.promo_banner.image_url ? (
+                    <img
+                      src={config.promo_banner.image_url}
+                      alt={config.promo_banner.title || (isAr ? 'بانر' : 'Banner')}
+                      className="w-full aspect-[21/9] object-cover"
+                    />
+                  ) : null}
+                  <div className="p-3 space-y-1.5">
+                    {config.promo_banner.title ? (
+                      <div className="font-extrabold text-xs text-slate-900 dark:text-white">
+                        {config.promo_banner.title}
+                      </div>
+                    ) : null}
+                    {config.promo_banner.subtitle ? (
+                      <p className="text-[10px] text-slate-600 dark:text-slate-300">
+                        {config.promo_banner.subtitle}
+                      </p>
+                    ) : null}
+                    {config.promo_banner.cta_text ? (
+                      <a
+                        href={config.promo_banner.cta_url || '#'}
+                        target={config.promo_banner.open_in_new_tab ? '_blank' : undefined}
+                        rel="noopener noreferrer"
+                        className="inline-flex px-3 py-1.5 rounded-lg bg-amber-600 text-white text-[10px] font-bold"
+                      >
+                        {config.promo_banner.cta_text}
+                      </a>
+                    ) : null}
+                  </div>
+                </div>
+              )}
+
+              {/* Hero Image — real thumbnail only */}
+              <div className="aspect-16/10 rounded-2xl overflow-hidden bg-slate-100 border border-slate-200 shadow-xs flex items-center justify-center">
+                {currentArticle?.thumbnail ? (
+                  <img
+                    src={currentArticle.thumbnail}
+                    alt={currentArticle.title || (isAr ? 'صورة المقال' : 'Article')}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <span className="text-[10px] text-slate-400 px-3 text-center">
+                    {isAr ? 'لا توجد صورة بارزة' : 'No featured image'}
+                  </span>
+                )}
               </div>
 
               {/* Article Header & Metadata */}
               <div className="space-y-2">
                 <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white leading-tight">
-                  {currentArticle?.title || 'A Complete Guide to Choosing the Perfect Fragrance for Your Home'}
+                  {currentArticle?.title ||
+                    (isAr ? 'اختر مقالاً للمعاينة' : 'Select an article to preview')}
                 </h2>
 
                 <div className="flex items-center justify-between text-[10px] text-slate-400 pb-2 border-b border-slate-100 dark:border-slate-800 flex-wrap gap-2">
                   <div className="flex items-center gap-1.5">
-                    <img
-                      src={
-                        currentArticle?.author?.avatar ||
-                        'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=120&auto=format&fit=crop&q=80'
-                      }
-                      alt="Author"
-                      className="w-5 h-5 rounded-full object-cover"
-                    />
+                    {currentArticle?.author?.avatar ? (
+                      <img
+                        src={currentArticle.author.avatar}
+                        alt=""
+                        className="w-5 h-5 rounded-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-700" />
+                    )}
                     <span className="font-bold text-slate-700 dark:text-slate-300">
-                      By {currentArticle?.author?.name || 'Sarah Ahmed'}
+                      {currentArticle?.author?.name
+                        ? isAr
+                          ? `بقلم ${currentArticle.author.name}`
+                          : `By ${currentArticle.author.name}`
+                        : isAr
+                          ? 'الكاتب غير محدد'
+                          : 'Author not set'}
                     </span>
-                    <span>|</span>
-                    <span>Oct 15, 2026</span>
-                    <span>|</span>
-                    <span>8 min read</span>
+                    {currentArticle?.published_at ? (
+                      <>
+                        <span>|</span>
+                        <span>{currentArticle.published_at}</span>
+                      </>
+                    ) : null}
                   </div>
                   <div className="flex items-center gap-1 text-slate-400">
                     <Share2 className="w-3.5 h-3.5 hover:text-teal-600 cursor-pointer" />
                   </div>
                 </div>
 
-                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                  {currentArticle?.excerpt ||
-                    "A pleasant fragrance can transform your home, boost your mood, and create a welcoming atmosphere. In this guide, we'll explore the best home fragrances, how to choose the right scent, and our top product recommendations."}
-                </p>
+                {currentArticle?.excerpt ? (
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    {currentArticle.excerpt}
+                  </p>
+                ) : null}
               </div>
 
               {/* Product Finder Quiz Simulated in Preview (Tool 2) */}
@@ -2951,62 +3277,88 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                 </div>
               )}
 
-              {/* Special Offer for Our Readers Banner (Tool 5 Discount Coupon Box) */}
+              {/* Coupon Banner (Tool 5) — merchant fields only */}
               {config.discount_coupon.enabled && (
                 <div className="p-3 rounded-2xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 flex items-center justify-between gap-2">
-                  <div className="space-y-0.5">
+                  <div className="space-y-0.5 min-w-0">
                     <div className="font-extrabold text-[11px] text-amber-950 dark:text-amber-200">
-                      Special Offer for Our Readers
+                      {isAr ? 'عرض خاص للقراء' : 'Special Offer for Our Readers'}
                     </div>
-                    <div className="text-[10px] text-slate-600 dark:text-slate-300">
-                      Get <span className="font-black text-rose-600">15% OFF</span> all home fragrance products
-                    </div>
-                    <div className="text-[9px] text-slate-400">
-                      Use code: <span className="font-bold text-slate-800 dark:text-white font-mono">{config.discount_coupon.coupon_code}</span>
-                    </div>
+                    {config.discount_coupon.description ? (
+                      <div className="text-[10px] text-slate-600 dark:text-slate-300">
+                        {config.discount_coupon.description}
+                      </div>
+                    ) : config.discount_coupon.discount_value ? (
+                      <div className="text-[10px] text-slate-600 dark:text-slate-300">
+                        <span className="font-black text-rose-600">
+                          {config.discount_coupon.discount_value}
+                          {String(config.discount_coupon.discount_type || '').includes('%') ? '%' : ''}
+                        </span>{' '}
+                        {isAr ? 'خصم' : 'OFF'}
+                      </div>
+                    ) : null}
+                    {config.discount_coupon.coupon_code ? (
+                      <div className="text-[9px] text-slate-400">
+                        {isAr ? 'استخدم الرمز:' : 'Use code:'}{' '}
+                        <span className="font-bold text-slate-800 dark:text-white font-mono">
+                          {config.discount_coupon.coupon_code}
+                        </span>
+                      </div>
+                    ) : null}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleCopyCode(config.discount_coupon.coupon_code)}
-                    className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold rounded-lg shrink-0"
-                  >
-                    {copiedCode ? 'Copied!' : 'Copy Code'}
-                  </button>
+                  {config.discount_coupon.coupon_code ? (
+                    <button
+                      type="button"
+                      onClick={() => handleCopyCode(config.discount_coupon.coupon_code)}
+                      className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold rounded-lg shrink-0"
+                    >
+                      {copiedCode
+                        ? isAr
+                          ? 'تم النسخ'
+                          : 'Copied!'
+                        : isAr
+                          ? 'نسخ الرمز'
+                          : 'Copy Code'}
+                    </button>
+                  ) : null}
                 </div>
               )}
 
-              {/* Frequently Asked Questions Accordion */}
-              <div className="space-y-2 pt-2">
-                <h3 className="font-black text-xs text-slate-900 dark:text-white">
-                  Frequently Asked Questions
-                </h3>
-                <div className="space-y-1.5 text-xs">
-                  {currentFaqs.map((item, idx) => (
-                    <div
-                      key={idx}
-                      className="border border-slate-200/80 dark:border-slate-800 rounded-xl overflow-hidden"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setOpenFaqIndex(openFaqIndex === idx ? null : idx)}
-                        className="w-full p-2 text-left rtl:text-right font-bold text-[11px] text-slate-800 dark:text-slate-200 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer"
+              {/* FAQ Accordion (Tool 22) — real merchant items only */}
+              {config.article_faq.enabled && currentFaqs.length > 0 && (
+                <div className="space-y-2 pt-2">
+                  <h3 className="font-black text-xs text-slate-900 dark:text-white">
+                    {config.article_faq.section_title ||
+                      (isAr ? 'الأسئلة الشائعة' : 'Frequently Asked Questions')}
+                  </h3>
+                  <div className="space-y-1.5 text-xs">
+                    {currentFaqs.map((item, idx) => (
+                      <div
+                        key={idx}
+                        className="border border-slate-200/80 dark:border-slate-800 rounded-xl overflow-hidden"
                       >
-                        <span>{item.q}</span>
-                        <ChevronDown
-                          className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
-                            openFaqIndex === idx ? 'rotate-180' : ''
-                          }`}
-                        />
-                      </button>
-                      {openFaqIndex === idx && (
-                        <div className="p-2 pt-0 text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                          {item.a}
-                        </div>
-                      )}
-                    </div>
-                  ))}
+                        <button
+                          type="button"
+                          onClick={() => setOpenFaqIndex(openFaqIndex === idx ? null : idx)}
+                          className="w-full p-2 text-left rtl:text-right font-bold text-[11px] text-slate-800 dark:text-slate-200 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer"
+                        >
+                          <span>{item.q}</span>
+                          <ChevronDown
+                            className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
+                              openFaqIndex === idx ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </button>
+                        {openFaqIndex === idx && (
+                          <div className="p-2 pt-0 text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                            {item.a}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Related Articles Section (Tool 15) */}
               {config.related_articles.enabled && (
@@ -3045,7 +3397,7 @@ export const StoreArticleCommerceTools: React.FC<StoreArticleCommerceToolsProps>
                 </div>
               )}
             </div>
-          </div>
+          </aside>
         </div>
       )}
 

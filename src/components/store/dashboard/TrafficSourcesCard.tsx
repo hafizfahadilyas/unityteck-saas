@@ -131,11 +131,11 @@ export const TrafficSourcesCard: React.FC<TrafficSourcesCardProps> = React.memo(
 
   return (
     <div
-      className="u-card p-3.5 sm:p-4 rounded-2xl shadow-xs flex flex-col h-full min-h-[280px] max-h-[320px]"
+      className="u-card p-3.5 sm:p-4 rounded-2xl shadow-xs flex flex-col h-full min-h-[280px] w-full"
       style={{ fontFamily: 'var(--font-ui)' }}
     >
-      {/* ── Card Header ── */}
-      <div className="flex items-center justify-between pb-3 mb-3" style={{ borderBottom: '1px solid var(--border)' }}>
+      {/* ── Card Header (no section border — BAQI A3) ── */}
+      <div className="flex items-center justify-between pb-3 mb-3">
         <div className="flex items-center gap-2">
           <div className="u-icon-brand w-8 h-8 rounded-xl flex items-center justify-center shrink-0">
             <Link2 className="w-4 h-4" />
@@ -217,7 +217,10 @@ export const TrafficSourcesCard: React.FC<TrafficSourcesCardProps> = React.memo(
 
           {/* Channels List or Genuine Empty State (Sources with 0 visits hidden) */}
           {list.length === 0 ? (
-            <div className="flex-1 flex flex-col justify-center items-center text-center p-3 sm:p-4 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800/60 my-auto">
+            <div
+              className="flex-1 flex flex-col justify-center items-center text-center p-3 sm:p-4 rounded-xl my-auto"
+              style={{ background: 'var(--bg)' }}
+            >
               <div className="u-icon-brand w-8 h-8 rounded-lg flex items-center justify-center mb-1.5">
                 <Link2 className="w-4 h-4 opacity-60" />
               </div>

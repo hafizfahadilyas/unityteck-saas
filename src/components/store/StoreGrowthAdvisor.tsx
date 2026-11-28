@@ -7,7 +7,6 @@ import {
   Bot,
   Check,
   CheckCircle2,
-  ChevronDown,
   ChevronRight,
   Clock,
   Coins,
@@ -15,6 +14,8 @@ import {
   ExternalLink,
   History,
   Layers,
+  LayoutGrid,
+  LayoutList,
   Loader2,
   Lock,
   MessageSquare,
@@ -89,6 +90,11 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
   // Filter states
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'completed' | 'skipped'>('pending');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [recSearch, setRecSearch] = useState('');
+  const [recViewMode, setRecViewMode] = useState<'cards' | 'list'>('cards');
+  const [recPage, setRecPage] = useState(1);
+  const [expandedSteps, setExpandedSteps] = useState<Record<string, boolean>>({});
+  const [viewModeTouched, setViewModeTouched] = useState(false);
 
   // Step 5 Plan & Approval Modal state
   const [selectedRec, setSelectedRec] = useState<GrowthRecommendation | null>(null);
@@ -306,12 +312,48 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
 
   // Filtered Recommendations
   const filteredRecs = useMemo(() => {
+    const q = recSearch.trim().toLowerCase();
     return recommendations.filter((r) => {
       const matchesStatus = statusFilter === 'all' ? true : r.status === statusFilter;
       const matchesCat = categoryFilter === 'all' ? true : r.category === categoryFilter;
-      return matchesStatus && matchesCat;
+      if (!matchesStatus || !matchesCat) return false;
+      if (!q) return true;
+      const hay = [
+        r.feature_name,
+        r.problem_identified,
+        r.reason,
+        r.expected_benefit,
+        r.category,
+        r.action_key,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
     });
-  }, [recommendations, statusFilter, categoryFilter]);
+  }, [recommendations, statusFilter, categoryFilter, recSearch]);
+
+  // Dense list when many rows (unless merchant already picked a view)
+  useEffect(() => {
+    if (viewModeTouched) return;
+    setRecViewMode(filteredRecs.length >= 8 ? 'list' : 'cards');
+  }, [filteredRecs.length, viewModeTouched]);
+
+  const REC_PAGE_SIZE = recViewMode === 'list' ? 12 : 6;
+  const recTotalPages = Math.max(1, Math.ceil(filteredRecs.length / REC_PAGE_SIZE));
+  const pagedRecs = useMemo(() => {
+    const page = Math.min(recPage, recTotalPages);
+    const start = (page - 1) * REC_PAGE_SIZE;
+    return filteredRecs.slice(start, start + REC_PAGE_SIZE);
+  }, [filteredRecs, recPage, recTotalPages, REC_PAGE_SIZE]);
+
+  useEffect(() => {
+    setRecPage(1);
+  }, [statusFilter, categoryFilter, recSearch, recViewMode]);
+
+  useEffect(() => {
+    if (recPage > recTotalPages) setRecPage(recTotalPages);
+  }, [recPage, recTotalPages]);
 
   // Unique categories in recommendations
   const categoriesList = useMemo(() => {
@@ -360,12 +402,12 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
               type="button"
               onClick={handleAnalyze}
               disabled={analyzing}
-              className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-95 transition-all shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              className="unity-btn-primary px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50 hover:brightness-110 active:scale-95 transition-all"
             >
               {analyzing ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
+                <Loader2 className="w-4 h-4 animate-spin text-white" />
               ) : (
-                <RefreshCw className="w-4 h-4" />
+                <RefreshCw className="w-4 h-4 text-white" />
               )}
               {isAr ? 'تحليل المتجر الآن' : 'Analyze Store Now'}
             </button>
@@ -393,14 +435,14 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
             onClick={() => setActiveTab('opportunities')}
             className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
               activeTab === 'opportunities'
-                ? 'bg-slate-900 text-white shadow-xs'
+                ? 'unity-btn-primary shadow-xs text-white'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
-            <Sparkles className="w-3.5 h-3.5" />
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
             {isAr ? 'فرص النمو والتوصيات' : 'Growth Opportunities'}
             {recommendations.filter((r) => r.status === 'pending').length > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-emerald-500 text-white font-black">
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-emerald-600 text-white font-black border border-white/30">
                 {recommendations.filter((r) => r.status === 'pending').length}
               </span>
             )}
@@ -411,11 +453,11 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
             onClick={() => setActiveTab('history')}
             className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
               activeTab === 'history'
-                ? 'bg-slate-900 text-white shadow-xs'
+                ? 'unity-btn-primary shadow-xs text-white'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
-            <History className="w-3.5 h-3.5" />
+            <History className="w-3.5 h-3.5 shrink-0" />
             {isAr ? 'سجل التعديلات والاستعادة' : 'Audit & Rollback Ledger'}
           </button>
 
@@ -424,11 +466,11 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
             onClick={() => setActiveTab('wallet')}
             className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
               activeTab === 'wallet'
-                ? 'bg-slate-900 text-white shadow-xs'
+                ? 'unity-btn-primary shadow-xs text-white'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
-            <Coins className="w-3.5 h-3.5" />
+            <Coins className="w-3.5 h-3.5 shrink-0" />
             {isAr ? 'المحفظة وباقات الرصيد' : 'AI Wallet & Limits'}
           </button>
 
@@ -437,11 +479,11 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
             onClick={() => setActiveTab('settings')}
             className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
               activeTab === 'settings'
-                ? 'bg-slate-900 text-white shadow-xs'
+                ? 'unity-btn-primary shadow-xs text-white'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
-            <Sliders className="w-3.5 h-3.5" />
+            <Sliders className="w-3.5 h-3.5 shrink-0" />
             {isAr ? 'أوضاع التشغيل والأمان' : 'Execution Modes & Security'}
           </button>
         </div>
@@ -552,60 +594,113 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
           </div>
 
           {/* Filters Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
-            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
-              <span className="text-xs font-bold text-slate-500 px-1">
-                {isAr ? 'الحالة:' : 'Status:'}
-              </span>
-              {(['pending', 'completed', 'skipped', 'all'] as const).map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setStatusFilter(st)}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    statusFilter === st
-                      ? 'bg-slate-900 text-white shadow-2xs'
-                      : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  {st === 'pending'
-                    ? isAr
-                      ? 'قيد الانتظار'
-                      : 'Pending'
-                    : st === 'completed'
-                    ? isAr
-                      ? 'مكتملة ومطبقة'
-                      : 'Completed'
-                    : st === 'skipped'
-                    ? isAr
-                      ? 'مستبعدة'
-                      : 'Skipped'
-                    : isAr
-                    ? 'الكل'
-                    : 'All'}
-                </button>
-              ))}
+          <div className="flex flex-col gap-3 bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
+                <span className="text-xs font-bold text-slate-500 px-1">
+                  {isAr ? 'الحالة:' : 'Status:'}
+                </span>
+                {(['pending', 'completed', 'skipped', 'all'] as const).map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setStatusFilter(st)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      statusFilter === st
+                        ? 'unity-btn-primary text-white shadow-2xs'
+                        : 'bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200'
+                    }`}
+                  >
+                    {st === 'pending'
+                      ? isAr
+                        ? 'قيد الانتظار'
+                        : 'Pending'
+                      : st === 'completed'
+                        ? isAr
+                          ? 'مكتملة ومطبقة'
+                          : 'Completed'
+                        : st === 'skipped'
+                          ? isAr
+                            ? 'مستبعدة'
+                            : 'Skipped'
+                          : isAr
+                            ? 'الكل'
+                            : 'All'}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {categoriesList.length > 0 && (
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-slate-500">
+                      {isAr ? 'المجال:' : 'Category:'}
+                    </span>
+                    <select
+                      value={categoryFilter}
+                      onChange={(e) => setCategoryFilter(e.target.value)}
+                      className="text-xs font-bold border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white text-slate-800 outline-none"
+                    >
+                      <option value="all">{isAr ? 'كافة المجالات (15 مجال)' : 'All 15 Domains'}</option>
+                      {categoriesList.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat.replace(/_/g, ' ')}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div className="flex items-center rounded-lg border border-slate-200 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setViewModeTouched(true);
+                      setRecViewMode('cards');
+                    }}
+                    className={`px-2.5 py-1.5 text-xs font-bold flex items-center gap-1 cursor-pointer min-h-[34px] ${
+                      recViewMode === 'cards' ? 'unity-btn-primary text-white' : 'bg-white text-slate-600 hover:bg-slate-50'
+                    }`}
+                    aria-pressed={recViewMode === 'cards'}
+                    title={isAr ? 'عرض البطاقات' : 'Cards view'}
+                  >
+                    <LayoutGrid className="w-3.5 h-3.5" aria-hidden />
+                    {isAr ? 'بطاقات' : 'Cards'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setViewModeTouched(true);
+                      setRecViewMode('list');
+                    }}
+                    className={`px-2.5 py-1.5 text-xs font-bold flex items-center gap-1 cursor-pointer min-h-[34px] border-s border-slate-200 ${
+                      recViewMode === 'list' ? 'unity-btn-primary text-white' : 'bg-white text-slate-600 hover:bg-slate-50'
+                    }`}
+                    aria-pressed={recViewMode === 'list'}
+                    title={isAr ? 'عرض القائمة الكثيفة' : 'Dense list view'}
+                  >
+                    <LayoutList className="w-3.5 h-3.5" aria-hidden />
+                    {isAr ? 'قائمة' : 'List'}
+                  </button>
+                </div>
+              </div>
             </div>
 
-            {categoriesList.length > 0 && (
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-slate-500">
-                  {isAr ? 'المجال:' : 'Category:'}
-                </span>
-                <select
-                  value={categoryFilter}
-                  onChange={(e) => setCategoryFilter(e.target.value)}
-                  className="text-xs font-bold border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white text-slate-800 outline-none"
-                >
-                  <option value="all">{isAr ? 'كافة المجالات (15 مجال)' : 'All 15 Domains'}</option>
-                  {categoriesList.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat.replace(/_/g, ' ')}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
+            <div className="relative">
+              <Search
+                className="absolute top-1/2 -translate-y-1/2 w-3.5 h-3.5 pointer-events-none"
+                style={{ insetInlineStart: '0.75rem', color: 'var(--muted, #64748b)' }}
+                aria-hidden
+              />
+              <input
+                type="search"
+                value={recSearch}
+                onChange={(e) => setRecSearch(e.target.value)}
+                placeholder={isAr ? 'بحث في التوصيات والمشاكل والفوائد...' : 'Search recommendations, problems, benefits...'}
+                className="w-full text-xs font-medium border border-slate-200 rounded-xl py-2.5 pe-3 bg-white outline-none focus:ring-2 focus:ring-[color:var(--accent,#1d8b94)]"
+                style={{ paddingInlineStart: '2.25rem', color: 'var(--text, #0f172a)' }}
+              />
+            </div>
           </div>
 
           {/* Recommendations Feed */}
@@ -629,143 +724,327 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {filteredRecs.map((rec) => (
-                <div
-                  key={rec.id}
-                  className="bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs hover:shadow-md transition-shadow flex flex-col justify-between space-y-4"
-                >
-                  <div className="space-y-3">
-                    {/* Header tags */}
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="px-2.5 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700">
-                        {rec.category.replace(/_/g, ' ')}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <span className="px-2 py-0.5 rounded-full text-[11px] font-black bg-amber-50 text-amber-700 border border-amber-200 flex items-center gap-1">
-                          <Coins className="w-3 h-3" />
-                          {rec.required_credits} {isAr ? 'رصيد' : 'Credits'}
-                        </span>
-                        {rec.status === 'completed' && (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1">
-                            <Check className="w-3 h-3" /> {isAr ? 'مطبق' : 'Applied'}
-                          </span>
-                        )}
-                        {rec.status === 'skipped' && (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500">
-                            {isAr ? 'مستبعد' : 'Skipped'}
-                          </span>
-                        )}
-                      </div>
-                    </div>
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-500">
+                <span>
+                  {isAr
+                    ? `${filteredRecs.length} توصية · صفحة ${Math.min(recPage, recTotalPages)} من ${recTotalPages} · ${recViewMode === 'list' ? 'قائمة كثيفة' : 'بطاقات'}`
+                    : `${filteredRecs.length} recommendations · page ${Math.min(recPage, recTotalPages)} of ${recTotalPages} · ${recViewMode === 'list' ? 'dense list' : 'cards'}`}
+                </span>
+              </div>
 
-                    {/* Feature Name */}
-                    <h3 className="text-base font-black text-slate-900 leading-snug">
-                      {rec.feature_name}
-                    </h3>
-
-                    {/* Problem Identified */}
-                    <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/80 space-y-1">
-                      <div className="text-[11px] font-black text-amber-800 uppercase flex items-center gap-1.5">
-                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                        {isAr ? 'المشكلة المكتشفة في المتجر' : 'Problem Identified'}
-                      </div>
-                      <p className="text-xs text-amber-950 font-medium leading-relaxed">
-                        {rec.problem_identified}
-                      </p>
-                    </div>
-
-                    {/* Reason */}
-                    <p className="text-xs text-slate-600 leading-relaxed font-medium">
-                      <strong className="text-slate-900 font-bold">
-                        {isAr ? 'لماذا نوصي بهذا؟ ' : 'Why this matters: '}
-                      </strong>
-                      {rec.reason}
-                    </p>
-
-                    {/* Expected Benefit */}
-                    <div className="p-2.5 rounded-lg bg-emerald-50/70 border border-emerald-200/80">
-                      <div className="text-[10px] font-black text-emerald-800 uppercase">
-                        {isAr ? 'العائد المتوقع (تقدير تقريبي)' : 'Expected Benefit (Estimate)'}
-                      </div>
-                      <div className="text-xs font-bold text-emerald-950 mt-0.5">
-                        {rec.expected_benefit}
-                      </div>
-                    </div>
-
-                    {/* Implementation Steps */}
-                    {Array.isArray(rec.implementation_steps) && rec.implementation_steps.length > 0 && (
-                      <div className="space-y-1">
-                        <div className="text-[10px] font-bold text-slate-400 uppercase">
-                          {isAr ? 'خطوات التنفيذ التلقائية:' : 'Automated Execution Plan:'}
-                        </div>
-                        <ul className="text-[11px] text-slate-600 space-y-0.5 list-disc list-inside">
-                          {rec.implementation_steps.slice(0, 3).map((step, idx) => (
-                            <li key={idx} className="truncate">
-                              {step}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Actions Bar */}
-                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      {rec.manual_config_url && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (onNavigateTab) {
-                              const tabName = rec.manual_config_url?.replace('/admin?tab=', '') || 'settings';
-                              onNavigateTab(tabName);
-                            }
-                          }}
-                          className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors flex items-center gap-1 cursor-pointer"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" />
-                          {isAr ? 'إعداد يدوي' : 'Manual Setup'}
-                        </button>
-                      )}
-
-                      {rec.status === 'pending' && (
-                        <button
-                          type="button"
-                          onClick={() => handleSkip(rec)}
-                          className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-                        >
-                          {isAr ? 'تجاهل' : 'Skip'}
-                        </button>
-                      )}
-                    </div>
-
-                    {rec.status === 'pending' ? (
-                      <button
-                        type="button"
-                        onClick={() => handleOpenPlan(rec)}
-                        className="px-4 py-2 rounded-xl text-xs font-black text-white bg-slate-900 hover:bg-slate-800 active:scale-95 transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Wand2 className="w-3.5 h-3.5 text-emerald-400" />
-                        {isAr ? 'تنفيذ بالذكاء الاصطناعي' : 'Implement with AI'}
-                      </button>
-                    ) : rec.status === 'completed' ? (
-                      <span className="text-xs font-bold text-emerald-700 flex items-center gap-1">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                        {isAr ? 'تم التطبيق بنجاح' : 'Active on live store'}
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => handleOpenPlan(rec)}
-                        className="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer"
-                      >
-                        {isAr ? 'إعادة التفعيل' : 'Reactivate'}
-                      </button>
-                    )}
+              {recViewMode === 'list' ? (
+                <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+                  <div className="overflow-x-auto max-h-[70vh] overflow-y-auto">
+                    <table className="w-full text-left rtl:text-right text-xs min-w-[720px]">
+                      <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
+                        <tr>
+                          <th className="py-3 px-3">{isAr ? 'التوصية' : 'Recommendation'}</th>
+                          <th className="py-3 px-3">{isAr ? 'المجال' : 'Domain'}</th>
+                          <th className="py-3 px-3">{isAr ? 'المشكلة' : 'Problem'}</th>
+                          <th className="py-3 px-3">{isAr ? 'العائد (تقدير)' : 'Benefit (est.)'}</th>
+                          <th className="py-3 px-3 whitespace-nowrap">{isAr ? 'الرصيد' : 'Credits'}</th>
+                          <th className="py-3 px-3 whitespace-nowrap">{isAr ? 'الحالة' : 'Status'}</th>
+                          <th className="py-3 px-3 text-center whitespace-nowrap">{isAr ? 'الإجراءات' : 'Actions'}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {pagedRecs.map((rec) => (
+                          <tr key={rec.id} className="hover:bg-slate-50/80 align-top">
+                            <td className="py-3 px-3 max-w-[220px]">
+                              <div className="font-black text-slate-900 leading-snug break-words">{rec.feature_name}</div>
+                            </td>
+                            <td className="py-3 px-3 whitespace-nowrap">
+                              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-bold uppercase text-[10px]">
+                                {rec.category.replace(/_/g, ' ')}
+                              </span>
+                            </td>
+                            <td className="py-3 px-3 max-w-[240px]">
+                              <p className="text-slate-700 leading-relaxed line-clamp-3 break-words" title={rec.problem_identified}>
+                                {rec.problem_identified}
+                              </p>
+                            </td>
+                            <td className="py-3 px-3 max-w-[200px]">
+                              <p className="text-emerald-800 font-semibold leading-relaxed line-clamp-3 break-words" title={rec.expected_benefit}>
+                                {rec.expected_benefit}
+                              </p>
+                            </td>
+                            <td className="py-3 px-3 whitespace-nowrap font-black text-amber-800">
+                              {rec.required_credits}
+                            </td>
+                            <td className="py-3 px-3 whitespace-nowrap">
+                              {rec.status === 'completed' ? (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                  {isAr ? 'مطبق' : 'Applied'}
+                                </span>
+                              ) : rec.status === 'skipped' ? (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                  {isAr ? 'مستبعد' : 'Skipped'}
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                  {isAr ? 'قيد الانتظار' : 'Pending'}
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 px-3">
+                              <div className="flex flex-wrap items-center justify-center gap-1.5">
+                                {rec.status === 'pending' ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenPlan(rec)}
+                                    className="unity-btn-primary px-2.5 py-1.5 rounded-lg text-[11px] font-black flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Wand2 className="w-3.5 h-3.5 text-white" aria-hidden />
+                                    {isAr ? 'تنفيذ' : 'Implement'}
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenPlan(rec)}
+                                    className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold border border-slate-200 text-slate-700 hover:bg-slate-100 cursor-pointer"
+                                  >
+                                    {isAr ? 'تفاصيل' : 'Details'}
+                                  </button>
+                                )}
+                                {rec.status === 'pending' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSkip(rec)}
+                                    className="px-2 py-1.5 rounded-lg text-[11px] font-bold text-slate-500 hover:bg-slate-100 cursor-pointer"
+                                  >
+                                    {isAr ? 'تجاهل' : 'Skip'}
+                                  </button>
+                                )}
+                                {rec.manual_config_url && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (onNavigateTab) {
+                                        const tabName = rec.manual_config_url?.replace('/admin?tab=', '') || 'settings';
+                                        onNavigateTab(tabName);
+                                      }
+                                    }}
+                                    className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+                                    title={isAr ? 'إعداد يدوي' : 'Manual Setup'}
+                                  >
+                                    <ExternalLink className="w-3.5 h-3.5" style={{ color: 'var(--accent, #1d8b94)' }} aria-hidden />
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 </div>
-              ))}
+              ) : (
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-stretch">
+                  {pagedRecs.map((rec) => {
+                    const steps = Array.isArray(rec.implementation_steps) ? rec.implementation_steps : [];
+                    const stepsOpen = Boolean(expandedSteps[rec.id]);
+                    const visibleSteps = stepsOpen ? steps : steps.slice(0, 4);
+                    const hiddenStepCount = Math.max(0, steps.length - 4);
+
+                    return (
+                      <article
+                        key={rec.id}
+                        className="bg-white rounded-2xl border border-slate-200 shadow-2xs hover:shadow-md transition-shadow flex flex-col min-h-0 h-full overflow-hidden"
+                        style={{ borderColor: 'var(--border, #e2e8f0)', background: 'var(--surface, #ffffff)' }}
+                      >
+                        <div className="flex-1 min-h-0 p-5 space-y-3.5 overflow-y-auto max-h-[34rem]">
+                          <div className="flex items-start justify-between gap-2 flex-wrap">
+                            <span
+                              className="px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wider max-w-full break-words"
+                              style={{ background: 'color-mix(in srgb, var(--muted, #64748b) 12%, transparent)', color: 'var(--text, #0f172a)' }}
+                            >
+                              {rec.category.replace(/_/g, ' ')}
+                            </span>
+                            <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                              <span className="px-2.5 py-1 rounded-full text-[11px] font-black bg-amber-50 text-amber-800 border border-amber-200 flex items-center gap-1 shrink-0">
+                                <Coins className="w-3.5 h-3.5 text-amber-600 shrink-0" aria-hidden />
+                                {rec.required_credits} {isAr ? 'رصيد' : 'Credits'}
+                              </span>
+                              {rec.status === 'completed' && (
+                                <span className="px-2 py-1 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center gap-1">
+                                  <Check className="w-3 h-3 shrink-0" aria-hidden /> {isAr ? 'مطبق' : 'Applied'}
+                                </span>
+                              )}
+                              {rec.status === 'skipped' && (
+                                <span className="px-2 py-1 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                  {isAr ? 'مستبعد' : 'Skipped'}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <h3 className="text-base sm:text-lg font-black leading-snug break-words" style={{ color: 'var(--text, #0f172a)' }}>
+                            {rec.feature_name}
+                          </h3>
+
+                          <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-1.5">
+                            <div className="text-[11px] font-black text-amber-900 uppercase flex items-center gap-1.5">
+                              <AlertCircle className="w-3.5 h-3.5 shrink-0 text-amber-700" aria-hidden />
+                              {isAr ? 'المشكلة المكتشفة في المتجر' : 'Problem Identified'}
+                            </div>
+                            <p className="text-xs text-amber-950 font-medium leading-relaxed break-words whitespace-pre-wrap">
+                              {rec.problem_identified}
+                            </p>
+                          </div>
+
+                          <p className="text-xs leading-relaxed font-medium break-words" style={{ color: 'var(--muted, #475569)' }}>
+                            <strong className="font-bold" style={{ color: 'var(--text, #0f172a)' }}>
+                              {isAr ? 'لماذا نوصي بهذا؟ ' : 'Why this matters: '}
+                            </strong>
+                            {rec.reason}
+                          </p>
+
+                          <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1">
+                            <div className="text-[10px] font-black text-emerald-900 uppercase tracking-wide">
+                              {isAr ? 'العائد المتوقع (تقدير تقريبي)' : 'Expected Benefit (Estimate)'}
+                            </div>
+                            <div className="text-xs font-bold text-emerald-950 leading-relaxed break-words">
+                              {rec.expected_benefit}
+                            </div>
+                          </div>
+
+                          {steps.length > 0 && (
+                            <div className="space-y-2">
+                              <div className="text-[10px] font-bold uppercase tracking-wide" style={{ color: 'var(--muted, #64748b)' }}>
+                                {isAr ? 'خطوات التنفيذ التلقائية:' : 'Automated Execution Plan:'}
+                              </div>
+                              <ul className="text-[11px] space-y-1.5 list-none ps-0" style={{ color: 'var(--text, #334155)' }}>
+                                {visibleSteps.map((step, idx) => (
+                                  <li key={idx} className="flex gap-2 items-start leading-relaxed break-words">
+                                    <span
+                                      className="mt-0.5 inline-flex h-4 min-w-4 px-1 items-center justify-center rounded-full text-[9px] font-black text-white shrink-0"
+                                      style={{ background: 'var(--accent, #1d8b94)' }}
+                                    >
+                                      {idx + 1}
+                                    </span>
+                                    <span className="min-w-0 flex-1">{step}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                              {hiddenStepCount > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedSteps((prev) => ({ ...prev, [rec.id]: !stepsOpen }))
+                                  }
+                                  className="text-[11px] font-bold cursor-pointer hover:underline"
+                                  style={{ color: 'var(--accent, #1d8b94)' }}
+                                >
+                                  {stepsOpen
+                                    ? isAr
+                                      ? 'إخفاء الخطوات الإضافية'
+                                      : 'Show fewer steps'
+                                    : isAr
+                                      ? `عرض ${hiddenStepCount} خطوات إضافية`
+                                      : `Show ${hiddenStepCount} more steps`}
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        <div
+                          className="shrink-0 px-4 py-3 border-t flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
+                          style={{ borderColor: 'var(--border, #e2e8f0)', background: 'color-mix(in srgb, var(--surface, #fff) 92%, var(--muted, #94a3b8) 8%)' }}
+                        >
+                          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                            {rec.manual_config_url && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (onNavigateTab) {
+                                    const tabName = rec.manual_config_url?.replace('/admin?tab=', '') || 'settings';
+                                    onNavigateTab(tabName);
+                                  }
+                                }}
+                                className="px-2.5 py-2 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer min-h-[36px]"
+                                style={{ color: 'var(--text, #0f172a)', background: 'transparent' }}
+                              >
+                                <ExternalLink className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent, #1d8b94)' }} aria-hidden />
+                                {isAr ? 'إعداد يدوي' : 'Manual Setup'}
+                              </button>
+                            )}
+
+                            {rec.status === 'pending' && (
+                              <button
+                                type="button"
+                                onClick={() => handleSkip(rec)}
+                                className="px-2.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer min-h-[36px] hover:bg-slate-100"
+                                style={{ color: 'var(--muted, #64748b)' }}
+                              >
+                                {isAr ? 'تجاهل' : 'Skip'}
+                              </button>
+                            )}
+                          </div>
+
+                          {rec.status === 'pending' ? (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenPlan(rec)}
+                              className="unity-btn-primary px-4 py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer hover:brightness-110 active:scale-[0.98] transition-all w-full sm:w-auto shrink-0"
+                            >
+                              <Wand2 className="w-4 h-4 shrink-0 text-white" aria-hidden />
+                              {isAr ? 'تنفيذ بالذكاء الاصطناعي' : 'Implement with AI'}
+                            </button>
+                          ) : rec.status === 'completed' ? (
+                            <span className="text-xs font-bold text-emerald-800 flex items-center gap-1.5 justify-center sm:justify-end">
+                              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden />
+                              {isAr ? 'تم التطبيق بنجاح' : 'Active on live store'}
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenPlan(rec)}
+                              className="px-3.5 py-2 rounded-xl text-xs font-bold border cursor-pointer hover:brightness-95 transition-colors w-full sm:w-auto"
+                              style={{
+                                color: 'var(--text, #0f172a)',
+                                background: 'var(--surface, #fff)',
+                                borderColor: 'var(--border, #e2e8f0)',
+                              }}
+                            >
+                              {isAr ? 'إعادة التفعيل' : 'Reactivate'}
+                            </button>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+
+              {recTotalPages > 1 && (
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={recPage <= 1}
+                    onClick={() => setRecPage((p) => Math.max(1, p - 1))}
+                    className="px-3 py-2 rounded-xl text-xs font-bold border disabled:opacity-40 cursor-pointer min-h-[36px] flex items-center gap-1"
+                    style={{ color: 'var(--text, #0f172a)', borderColor: 'var(--border, #e2e8f0)', background: 'var(--surface, #fff)' }}
+                  >
+                    {isAr ? <ChevronRight className="w-3.5 h-3.5" /> : <ArrowLeft className="w-3.5 h-3.5" />}
+                    {isAr ? 'السابق' : 'Previous'}
+                  </button>
+                  <span className="text-xs font-bold px-2" style={{ color: 'var(--muted, #64748b)' }}>
+                    {Math.min(recPage, recTotalPages)} / {recTotalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={recPage >= recTotalPages}
+                    onClick={() => setRecPage((p) => Math.min(recTotalPages, p + 1))}
+                    className="px-3 py-2 rounded-xl text-xs font-bold border disabled:opacity-40 cursor-pointer min-h-[36px] flex items-center gap-1"
+                    style={{ color: 'var(--text, #0f172a)', borderColor: 'var(--border, #e2e8f0)', background: 'var(--surface, #fff)' }}
+                  >
+                    {isAr ? 'التالي' : 'Next'}
+                    {isAr ? <ChevronRight className="w-3.5 h-3.5 rotate-180" /> : <ArrowRight className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1205,12 +1484,12 @@ export const StoreGrowthAdvisor: React.FC<StoreGrowthAdvisorProps> = ({ onNaviga
                   type="button"
                   onClick={handleExecute}
                   disabled={executing}
-                  className="px-5 py-2.5 rounded-xl text-xs font-black text-white bg-emerald-600 hover:bg-emerald-700 active:scale-95 transition-all shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  className="unity-btn-primary px-5 py-2.5 rounded-xl text-xs font-black flex items-center gap-2 cursor-pointer disabled:opacity-50 hover:brightness-110 active:scale-95 transition-all"
                 >
                   {executing ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <Loader2 className="w-4 h-4 animate-spin text-white" />
                   ) : (
-                    <Check className="w-4 h-4" />
+                    <Check className="w-4 h-4 text-white" />
                   )}
                   {isAr ? 'موافقة وتطبيق الآن' : 'Approve & Apply Now'}
                 </button>

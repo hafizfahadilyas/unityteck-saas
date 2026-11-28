@@ -69,6 +69,7 @@ interface FloorMatLuxuryModalProps {
   isOpen: boolean;
   onClose: () => void;
   product: Product | null;
+  layout?: 'modal' | 'page';
   isAr?: boolean;
   onSelectProduct?: (prod: Product) => void;
   onAddToCart: (product: Product, quantity: number, specs: FloorMatCustomSpecs) => void;
@@ -88,6 +89,7 @@ export const FloorMatLuxuryModal: React.FC<FloorMatLuxuryModalProps> = ({
   isOpen,
   onClose,
   product,
+  layout = 'modal',
   isAr = true,
   onSelectProduct,
   onAddToCart,
@@ -98,15 +100,17 @@ export const FloorMatLuxuryModal: React.FC<FloorMatLuxuryModalProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
-    if (isOpen) {
+    if (isOpen && layout === 'modal') {
       window.addEventListener('keydown', handleKeyDown);
       document.body.style.overflow = 'hidden';
+    } else if (isOpen) {
+      window.addEventListener('keydown', handleKeyDown);
     }
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = '';
+      if (layout === 'modal') document.body.style.overflow = '';
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, layout]);
 
   // Active Specifications State
   const [selectedColor, setSelectedColor] = useState<FloorMatColorOption>(FLOOR_MAT_COLORS[0]);
@@ -365,46 +369,55 @@ export const FloorMatLuxuryModal: React.FC<FloorMatLuxuryModalProps> = ({
         </div>
       )}
 
-      {/* Main Luxury Modal Backdrop */}
-      <div 
-        className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 overflow-y-auto"
+      {/* Main Luxury Configurator Shell */}
+      <div
+        className={
+          layout === 'page'
+            ? 'relative z-10 w-full bg-[var(--alsaeedi-surface)] py-4 sm:py-6'
+            : 'fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 overflow-y-auto'
+        }
         onClick={(e) => {
-          if (e.target === e.currentTarget) onClose();
+          if (layout === 'modal' && e.target === e.currentTarget) onClose();
         }}
       >
-        <div 
-          className="bg-white w-full max-w-5xl rounded-3xl overflow-hidden shadow-2xl border border-slate-200/90 my-auto flex flex-col max-h-[92vh] animate-fadeIn text-slate-800"
+        <div
+          className={
+            layout === 'page'
+              ? 'bg-white w-full rounded-3xl overflow-hidden border border-[var(--alsaeedi-border)] flex flex-col text-slate-800 alsaeedi-anim-fadeup'
+              : 'alsaeedi-overlay-panel bg-white w-full max-w-5xl rounded-3xl overflow-hidden border border-[var(--alsaeedi-border)] my-auto flex flex-col max-h-[92vh] animate-fadeIn text-slate-800'
+          }
           dir={isAr ? 'rtl' : 'ltr'}
         >
-          {/* Top Luxury Header Bar */}
-          <div className="px-5 py-3.5 bg-gradient-to-r from-slate-100 via-slate-100 to-slate-800 text-white flex items-center justify-between border-b border-[#d5a027]/30 shrink-0">
+          {/* Top Luxury Header Bar — Global Brand Tokens */}
+          <div className="px-5 py-4 bg-[var(--alsaeedi-accent-soft)] text-[var(--alsaeedi-text)] flex items-center justify-between border-b border-[var(--alsaeedi-border)] shrink-0">
             {/* Breadcrumb & Store Verification */}
             <div className="flex items-center gap-2 text-xs truncate">
-              <span className="text-[#f6c344] font-bold hidden sm:inline">
+              <span className="text-[var(--alsaeedi-accent)] font-black hidden sm:inline">
                 {isAr ? 'متجر السعيدي' : 'Al-Saeedi'}
               </span>
               <span className="text-slate-400 hidden sm:inline">/</span>
-              <span className="text-slate-300 hidden md:inline">
+              <span className="text-[var(--alsaeedi-muted)] hidden md:inline font-semibold">
                 {isAr ? 'أرضيات لجميع السيارات' : 'Car Floor Mats'}
               </span>
               <span className="text-slate-400 hidden md:inline">/</span>
-              <span className="text-white font-extrabold truncate">
+              <span className="text-[var(--alsaeedi-text)] font-extrabold truncate">
                 {isAr ? product.nameAr : product.nameEn}
               </span>
-              <span className="hidden lg:inline-flex items-center gap-1 bg-white/10 text-emerald-300 text-[10px] font-semibold px-2 py-0.5 rounded-full border border-emerald-400/30 mr-2 ml-2">
-                <ShieldCheck className="w-3 h-3 text-emerald-400" />
-                <span>{isAr ? 'موثق في منصة الأعمال' : 'SBC Verified'}</span>
+              <span className="hidden lg:inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-emerald-200 mx-2">
+                <ShieldCheck className="w-3 h-3 text-emerald-600" />
+                <span>{isAr ? 'موثق في المركز السعودي للأعمال' : 'Verified Store'}</span>
               </span>
             </div>
 
-            {/* Close Button */}
-            <button
-              onClick={onClose}
-              className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white transition-all cursor-pointer shrink-0"
-              aria-label="Close modal"
-            >
-              <X className="w-5 h-5" />
-            </button>
+            {layout === 'modal' && (
+              <button
+                onClick={onClose}
+                className="p-1.5 rounded-full bg-white border border-[var(--alsaeedi-border)] hover:bg-slate-100 text-[var(--alsaeedi-text)] transition-all cursor-pointer shrink-0"
+                aria-label={isAr ? 'إغلاق' : 'Close'}
+              >
+                <X className="w-5 h-5" />
+              </button>
+            )}
           </div>
 
           {/* Scrollable Body Content */}
@@ -870,7 +883,7 @@ export const FloorMatLuxuryModal: React.FC<FloorMatLuxuryModalProps> = ({
                           : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                       }`}
                     >
-                      {isAr ? 'كهربائي كهربائي' : 'Electric'}
+                      {isAr ? 'كهربائي بالكامل' : 'Electric'}
                     </button>
                   </div>
                 </div>
@@ -967,7 +980,7 @@ export const FloorMatLuxuryModal: React.FC<FloorMatLuxuryModalProps> = ({
                   </div>
                   <div className="text-xs">
                     <p className="font-extrabold text-emerald-950">
-                      {isAr ? 'ضمان تطابق ليزري 100% ومطابقة مواصفات ساسو ساسو' : '100% Laser-Fit & SASO Verified Guarantee'}
+                      {isAr ? 'ضمان تطابق ليزري 100% ومطابقة مواصفات ساسو' : '100% Laser-Fit & SASO Verified Guarantee'}
                     </p>
                     <p className="text-[10px] text-emerald-800 leading-tight mt-0.5">
                       {isAr ? 'تفصيل مخصص بالمللي لأرضية سيارتك مع كلبسات التثبيت الأصلية لمنع انزلاق الدواسة تحت الفرامل.' : 'Laser cut to exact vehicle contours with OEM lock clips preventing pedal obstruction.'}

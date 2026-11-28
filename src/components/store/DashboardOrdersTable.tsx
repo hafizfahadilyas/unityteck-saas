@@ -42,7 +42,11 @@ import {
   localizePaymentMethod,
   localizeSalesChannel,
 } from '../../utils/domainLabels';
-import { ORDER_STATUS_CATALOG, catalogLabel } from '../../utils/orderCatalogOptions';
+import {
+  ORDER_SOURCE_CATALOG,
+  ORDER_STATUS_CATALOG,
+  catalogLabel,
+} from '../../utils/orderCatalogOptions';
 
 const RetailInvoiceModal = lazy(() =>
   import('../common/RetailInvoiceModal').then((m) => ({ default: m.RetailInvoiceModal })),
@@ -573,13 +577,11 @@ export const DashboardOrdersTable: React.FC<DashboardOrdersTableProps> = ({
               style={{ background: 'var(--input-bg)', borderColor: 'var(--border)', color: 'var(--input-fg)' }}
             >
               <option value="all">{t('allChannels')}</option>
-              <option value="Direct">{localizeSalesChannel('Direct', locale)}</option>
-              <option value="TikTok">{localizeSalesChannel('TikTok', locale)}</option>
-              <option value="Snapchat">{localizeSalesChannel('Snapchat', locale)}</option>
-              <option value="Instagram">{localizeSalesChannel('Instagram', locale)}</option>
-              <option value="WhatsApp">{localizeSalesChannel('WhatsApp', locale)}</option>
-              <option value="Facebook">{localizeSalesChannel('Facebook', locale)}</option>
-              <option value="Google">{localizeSalesChannel('Google Ads', locale)}</option>
+              {ORDER_SOURCE_CATALOG.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {catalogLabel(opt, isAr) || localizeSalesChannel(opt.value, locale)}
+                </option>
+              ))}
             </select>
           </div>
         </div>

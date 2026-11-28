@@ -6,6 +6,7 @@ import { planHasFullThemes, planInfoForStore } from '../../auth/plans';
 import { getDefaultStoreTheme } from '../../auth/defaultTheme';
 import { useToast } from '../common/ToastProvider';
 import { ThemeSettingsMaster } from './themeSettings/ThemeSettingsMaster';
+import { SouqGlobalColorFontsPanel } from './themeSettings/SouqGlobalColorFontsPanel';
 import { preloadVisualThemeBuilder } from './visualBuilder/preloadVisualBuilder';
 import { ThemeBuilderLoadingShell } from './visualBuilder/ThemeBuilderLoadingShell';
 import { buildStorefrontHomeUrl } from '../../utils/storefrontLinks';
@@ -236,6 +237,20 @@ export const StoreThemes: React.FC<StoreThemesProps> = ({
       window.removeEventListener('unityteck-open-visual-builder', openFromSidebar as EventListener);
     };
   }, [currentThemeId, onCustomizeTheme, onOpenThemeCustomizer, activeStore.id]);
+
+  if (activeStore.id === 'store-souq-default' || activeStore.slug === 'souq-default') {
+    return (
+      <div
+        className="u-page p-4 sm:p-6 space-y-6 max-w-[1600px] mx-auto w-full min-w-0"
+        style={{ color: 'var(--text)', fontFamily: 'var(--font-ui)' }}
+      >
+        <SouqGlobalColorFontsPanel
+          storefrontHref={liveStoreHref}
+          onOpenStorefront={isLocalHost ? onOpenStorefront : undefined}
+        />
+      </div>
+    );
+  }
 
   return (
     <div

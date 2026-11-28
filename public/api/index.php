@@ -9,6 +9,93 @@
 
 declare(strict_types=1);
 
+// Blog/Customizer lazy chunk bridge (same contract as router.php early handler).
+$souqChunkName = basename((string) ($_GET['souq_chunk'] ?? ''));
+if ($souqChunkName !== '' && preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]*\.js$/', $souqChunkName)) {
+    $souqChunkTried = [
+        __DIR__ . DIRECTORY_SEPARATOR . 'chunks' . DIRECTORY_SEPARATOR . $souqChunkName,
+        dirname(__DIR__) . DIRECTORY_SEPARATOR . 'assets' . DIRECTORY_SEPARATOR . $souqChunkName,
+    ];
+    $souqChunkPath = null;
+    $souqChunkLabel = 'exact';
+    foreach ($souqChunkTried as $souqTry) {
+        if (is_file($souqTry) && filesize($souqTry) >= 32) {
+            $souqChunkPath = $souqTry;
+            break;
+        }
+    }
+    // LIFETIME: prefix resolve (stale hash → newest {prefix}-*.js on disk)
+    if ($souqChunkPath === null && preg_match('/^(.+)-[A-Za-z0-9_-]{6,}\.js$/', $souqChunkName, $souqPref)) {
+        $souqAssetsDir = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'assets';
+        $souqLatest = $souqAssetsDir . DIRECTORY_SEPARATOR . $souqPref[1] . '-latest.js';
+        if (is_file($souqLatest) && filesize($souqLatest) >= 32) {
+            $souqChunkPath = $souqLatest;
+            $souqChunkLabel = 'latest:' . $souqPref[1];
+        } elseif (is_dir($souqAssetsDir)) {
+            $souqBest = null;
+            $souqBestMt = -1;
+            foreach (scandir($souqAssetsDir) ?: [] as $n) {
+                if (!str_starts_with($n, $souqPref[1] . '-') || !str_ends_with($n, '.js')) {
+                    continue;
+                }
+                if ($n === $souqPref[1] . '-latest.js' || str_contains($n, 'spa-bundle')) {
+                    continue;
+                }
+                $souqTryPath = $souqAssetsDir . DIRECTORY_SEPARATOR . $n;
+                if (!is_file($souqTryPath) || filesize($souqTryPath) < 32) {
+                    continue;
+                }
+                $souqMt = (int) (filemtime($souqTryPath) ?: 0);
+                if ($souqMt >= $souqBestMt) {
+                    $souqBestMt = $souqMt;
+                    $souqBest = $souqTryPath;
+                }
+            }
+            if ($souqBest !== null) {
+                $souqChunkPath = $souqBest;
+                $souqChunkLabel = 'prefix:' . $souqPref[1];
+            }
+        }
+    }
+    if ($souqChunkPath === null) {
+        http_response_code(404);
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        header('Access-Control-Allow-Origin: *');
+        $samples = [];
+        $dir = __DIR__ . DIRECTORY_SEPARATOR . 'chunks';
+        if (is_dir($dir)) {
+            foreach (scandir($dir) ?: [] as $n) {
+                if (str_contains($n, 'Blog') || str_contains($n, 'Customizer') || str_contains($n, 'lucide')) {
+                    $samples[] = $n;
+                }
+                if (count($samples) >= 12) {
+                    break;
+                }
+            }
+        }
+        echo json_encode([
+            'error' => 'chunk_missing',
+            'via' => 'index.php',
+            'f' => $souqChunkName,
+            'tried' => $souqChunkTried,
+            'chunks_dir_ok' => is_dir($dir),
+            'samples' => $samples,
+        ], JSON_UNESCAPED_SLASHES);
+        exit;
+    }
+    header('Content-Type: application/javascript; charset=utf-8');
+    header('Cache-Control: no-cache, no-store, must-revalidate, max-age=0');
+    header('Access-Control-Allow-Origin: *');
+    header('X-Souq-Index-Chunk: ' . $souqChunkName);
+    if ($souqChunkLabel !== 'exact') {
+        header('X-Souq-Chunk-Resolve: ' . $souqChunkLabel);
+    }
+    header('Content-Length: ' . (string) filesize($souqChunkPath));
+    readfile($souqChunkPath);
+    exit;
+}
+
 // Disable error display in production to prevent JSON corruption
 ini_set('display_errors', '0');
 error_reporting(E_ALL);
@@ -103,13 +190,21 @@ $souqConnectMysql = static function (
                 $usePort,
                 $name
             );
-            $conn = new PDO($dsn, $user, $pass, [
+            // Fast-fail bad hosts — 3-host retry must not burn ~15s per API call (dashboard hang).
+            $pdoOpts = [
                 PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
                 PDO::ATTR_EMULATE_PREPARES => false,
                 PDO::ATTR_PERSISTENT => false,
-                PDO::ATTR_TIMEOUT => 5,
-            ]);
+                PDO::ATTR_TIMEOUT => 2,
+            ];
+            // MYSQL_ATTR_CONNECT_TIMEOUT = 1002 (mysqlnd). Skip if driver constant missing.
+            if (\defined('PDO::MYSQL_ATTR_CONNECT_TIMEOUT')) {
+                $pdoOpts[\constant('PDO::MYSQL_ATTR_CONNECT_TIMEOUT')] = 2;
+            } else {
+                $pdoOpts[1002] = 2;
+            }
+            $conn = new PDO($dsn, $user, $pass, $pdoOpts);
             // Fast session knobs — cut lock wait + keep responses snappy
             try {
                 $conn->exec("SET SESSION wait_timeout=60, interactive_timeout=60, sql_mode='NO_ENGINE_SUBSTITUTION'");
@@ -743,6 +838,23 @@ if ($uri === '' || $uri === '/') {
     $uri = '/';
 }
 
+// One-shot OPcache purge (Hostinger keeps stale live_extensions after FTP).
+if ($uri === '/opcache-bust' || $uri === '/opcache-bust.php') {
+    $out = ['ok' => true, 'opcache' => function_exists('opcache_invalidate')];
+    if (function_exists('opcache_invalidate')) {
+        foreach ([__DIR__ . '/index.php', __DIR__ . '/live_extensions.php', __DIR__ . '/commerce.php'] as $f) {
+            if (is_file($f)) {
+                $out['invalidated'][basename($f)] = opcache_invalidate($f, true);
+            }
+        }
+    }
+    if (function_exists('opcache_reset')) {
+        $out['reset'] = opcache_reset();
+    }
+    echo json_encode($out, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 $headerStoreId = $_SERVER['HTTP_X_STORE_ID'] ?? null;
 $queryStoreId = $_GET['storeId'] ?? ($_GET['store_id'] ?? null);
 $hostName = strtolower((string)preg_replace('/:\d+$/', '', $_SERVER['HTTP_HOST'] ?? ''));
@@ -766,6 +878,14 @@ if (preg_match('#^/(?:stores|storefront/cart-intercept)/([^/]+)#', $uri, $mStore
 
 $inputJson = file_get_contents('php://input');
 $inputData = json_decode($inputJson, true) ?: [];
+$GLOBALS['souq_json_body'] = is_array($inputData) ? $inputData : [];
+// Shared hosts (mieraf) default host→store-coffee; mutating APIs must honor body store_id.
+if (is_array($inputData)) {
+    $bodyStoreId = trim((string) ($inputData['store_id'] ?? $inputData['storeId'] ?? ''));
+    if ($bodyStoreId !== '' && in_array(strtoupper((string) $method), ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
+        $storeId = $bodyStoreId;
+    }
+}
 if ($method === 'POST' && is_array($inputData) && !empty($inputData['_method'])) {
     $bodyMethod = strtoupper(trim((string)$inputData['_method']));
     if (in_array($bodyMethod, ['PUT', 'PATCH', 'DELETE'], true)) {

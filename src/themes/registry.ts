@@ -8,6 +8,7 @@ import {
   souqCommonRetailThemeConfig,
   souqCommonServicesThemeConfig,
 } from './souqCommon/theme.config';
+import { souqGlobalFoundationThemeConfig } from './souqGlobalFoundation/theme.config';
 
 /**
  * Primary registry mapping canonical theme IDs and aliases to their manifests.
@@ -35,6 +36,7 @@ registerTheme(souqCommonRetailThemeConfig, [
 registerTheme(souqCommonCatalogThemeConfig, ['souq-catalog']);
 registerTheme(souqCommonServicesThemeConfig, ['souq-services']);
 registerTheme(souqCommonBoutiqueThemeConfig, ['souq-boutique']);
+registerTheme(souqGlobalFoundationThemeConfig, ['souq-global-foundation', 'global-color-fonts']);
 
 // Flagship pilots — do not force-migrate
 registerTheme(coffeeRoastersThemeConfig, [
@@ -135,6 +137,11 @@ export function resolveStoreTheme(
     sId.includes('flower') ||
     (sId.includes('gift') && !sId.includes('souq')) ||
     sId.includes('makkah');
+
+  // Isolated clean foundation for store-souq-default ONLY (do not touch other stores)
+  if (sId === 'store-souq-default' || sId === 'souq-default') {
+    return souqGlobalFoundationThemeConfig;
+  }
 
   // Explicit assignment
   if (activeThemeId) {

@@ -84,9 +84,17 @@ DirectoryIndex storefront-shell.php index.html
   RewriteRule ^robots\.txt$ /robots.php [L]
   RewriteRule ^llms\.txt$ /llms.php [L]
 
+  # OPcache / maintenance helpers at site root (must not hit SPA shell)
+  RewriteRule ^_opcache_bust\.php$ - [L]
+  RewriteRule ^_chunk_diag\.php$ - [L]
+  RewriteRule ^spa-bundle-c02\.php$ - [L]
+
   # Live Hostinger Multi-Tenant REST API Gateway
-  RewriteRule ^api/(.*)$ /api/index.php [QSA,L]
-  RewriteRule ^api$ /api/index.php [QSA,L]
+  # router.php = fresh entry (avoids stale OPcache on long-lived index.php)
+  RewriteCond %{REQUEST_FILENAME} -f
+  RewriteRule ^api/.*\.php$ - [L]
+  RewriteRule ^api/(.*)$ /api/router.php [QSA,L]
+  RewriteRule ^api$ /api/router.php [QSA,L]
 
   # Master Admin = central Hostinger ONLY (mieraf-ksa.com).
   # Flowers / store hosts must never serve /master* — bounce to central login.
@@ -117,13 +125,31 @@ DirectoryIndex storefront-shell.php index.html
   # Support souq static export /_next assets
   RewriteRule ^_next/(.*)$ /souq/_next/$1 [L]
 
-  # Missing or stale index JS bundle requested by cached HTML -> rewrite directly to active bundle!
+  # Main Vite index JS via PHP — hCDN/LiteSpeed keep stale hashed copies after FTP overwrite.
+  RewriteRule ^assets/index-[A-Za-z0-9_-]+\.js$ /assets/spa-bundle.php [L,QSA]
+
+  # Legacy HTML still loading /spa-bundle.php — keep working via root PHP (imports rewritten there).
+  RewriteRule ^spa-bundle\.php$ - [L]
+
+  # Chunks requested at site root when entry was /spa-bundle.php (./foo → /foo) → real files under /assets/.
   RewriteCond %{REQUEST_FILENAME} !-f
-  RewriteRule ^assets/index-[A-Za-z0-9_-]+\.js$ /assets/index-latest-bundle.js [L]
+  RewriteRule ^([A-Za-z0-9][A-Za-z0-9_.-]*-[A-Za-z0-9_-]+\.js)$ /assets/$1 [L]
 
   # Missing or stale index CSS requested by cached HTML -> rewrite directly to active CSS bundle!
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteRule ^assets/index-[A-Za-z0-9_-]+\.css$ /assets/index-latest-bundle.css [L]
+
+  # LIFETIME (all stores / all hosts): ALWAYS serve Vite hashed JS via PHP resolver.
+  # hCDN often returns hard HTML 404 for missing /assets/{Name}-{hash}.js BEFORE
+  # Apache RewriteCond !-f can run — so !-f-only rules never save the SPA.
+  # PHP: exact → {prefix}-latest.js → newest {prefix}-*.js → stale refresh.
+  # Nested imports are rewritten inside vite-chunk-resolve.php / spa-bundle.php.
+  RewriteRule ^assets/(vendor-[A-Za-z0-9._-]+\.js)$ /assets/vite-chunk-resolve.php?f=$1 [L,QSA]
+  RewriteRule ^assets/([A-Za-z0-9][A-Za-z0-9._-]*-[A-Za-z0-9_-]{6,}\.js)$ /assets/vite-chunk-resolve.php?f=$1 [L,QSA]
+
+  # Non-hashed / odd JS names still missing → resolver (prefix / refresh).
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteRule ^assets/([A-Za-z0-9][A-Za-z0-9._-]*\.js)$ /assets/vite-chunk-resolve.php?f=$1 [L,QSA]
 
   # Missing stale index bundle fallback script if not caught above
   RewriteCond %{REQUEST_URI} ^/assets/index-[A-Za-z0-9_-]+\.js$ [NC]

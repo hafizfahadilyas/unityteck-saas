@@ -64,6 +64,7 @@ import { getCustomerDisplayName, getLocalizedAddress, getLocalizedItemName } fro
 import {
   localizeOrderStatus,
   localizePaymentMethod,
+  localizePaymentStatus,
   localizeSalesChannel,
   localizeShippingCompany,
 } from '../../utils/domainLabels';
@@ -715,18 +716,25 @@ export const StoreOrders: React.FC = () => {
         return false;
       })();
 
-      // Payment Status filter
+      // Payment Status filter — real order.payment_status / paymentStatus only (no invent)
       const matchesPaymentStatus = (() => {
         if (orderFilters.paymentStatus === 'all') return true;
-        const ps = (o.paymentStatus || '').toLowerCase();
-        const target = orderFilters.paymentStatus.toLowerCase();
+        const ps = (o.paymentStatus || '').toLowerCase().replace(/_/g, ' ');
+        const target = orderFilters.paymentStatus.toLowerCase().replace(/_/g, ' ');
         if (ps === target) return true;
-        if (target === 'paid') return (ps.includes('paid') && !ps.includes('partial')) || o.status === 'completed';
-        if (target === 'pending payment') return ps.includes('pending') || o.status === 'pending';
-        if (target === 'payment failed') return ps.includes('fail');
+        if (target === 'paid') return (ps === 'paid' || ps.includes('paid')) && !ps.includes('partial') && !ps.includes('unpaid');
+        if (target === 'pending payment' || target === 'pending') {
+          return ps.includes('pending') || ps === 'awaiting' || o.status === 'pending';
+        }
+        if (target === 'payment failed' || target === 'failed') return ps.includes('fail');
         if (target === 'refunded') return ps.includes('refund') && !ps.includes('partial');
-        if (target === 'partially refunded') return ps.includes('partially refund');
-        if (target === 'partially paid') return ps.includes('partial') || o.status === 'partially_paid';
+        if (target === 'partially refunded') return ps.includes('partial') && ps.includes('refund');
+        if (target === 'partially paid') {
+          return (ps.includes('partial') && !ps.includes('refund')) || o.status === 'partially_paid';
+        }
+        if (target === 'unpaid') {
+          return ps === 'unpaid' || ps === '' || (!ps.includes('paid') && !ps.includes('refund') && !ps.includes('fail') && (ps.includes('pending') || !o.paymentStatus));
+        }
         return false;
       })();
 
@@ -1989,15 +1997,21 @@ export const StoreOrders: React.FC = () => {
                       return;
                     }
                     {
-                      const rawPay = String(o.paymentStatus || 'Pending').toLowerCase();
+                      const rawPay = String(o.paymentStatus || 'Pending Payment').toLowerCase().replace(/_/g, ' ');
                       const normalizedPay =
                         rawPay === 'paid'
                           ? 'Paid'
-                          : rawPay === 'failed'
-                            ? 'Failed'
-                            : rawPay === 'refunded'
-                              ? 'Refunded'
-                              : 'Pending';
+                          : rawPay.includes('partial') && rawPay.includes('refund')
+                            ? 'Partially Refunded'
+                            : rawPay.includes('partial')
+                              ? 'Partially Paid'
+                              : rawPay.includes('fail')
+                                ? 'Payment Failed'
+                                : rawPay.includes('refund')
+                                  ? 'Refunded'
+                                  : rawPay === 'unpaid'
+                                    ? 'Unpaid'
+                                    : 'Pending Payment';
                       setPaymentInfoDraft({
                         paymentMethod: o.paymentMethod || '',
                         paymentStatus: normalizedPay,
@@ -2051,9 +2065,12 @@ export const StoreOrders: React.FC = () => {
                       style={detailFieldInputStyle}
                     >
                       <option value="Paid">{isAr ? 'مدفوع' : 'Paid'}</option>
-                      <option value="Pending">{isAr ? 'بانتظار الدفع' : 'Pending'}</option>
-                      <option value="Failed">{isAr ? 'فشلت العملية' : 'Failed'}</option>
+                      <option value="Pending Payment">{isAr ? 'بانتظار الدفع' : 'Pending Payment'}</option>
+                      <option value="Unpaid">{isAr ? 'غير مدفوع' : 'Unpaid'}</option>
+                      <option value="Partially Paid">{isAr ? 'مدفوع جزئياً' : 'Partially Paid'}</option>
+                      <option value="Payment Failed">{isAr ? 'فشلت عملية الدفع' : 'Payment Failed'}</option>
                       <option value="Refunded">{isAr ? 'مسترد' : 'Refunded'}</option>
+                      <option value="Partially Refunded">{isAr ? 'مسترجع جزئياً' : 'Partially Refunded'}</option>
                     </select>
                   </div>
                   <div className="space-y-1">
@@ -2090,15 +2107,7 @@ export const StoreOrders: React.FC = () => {
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-slate-700 dark:text-slate-300">{t('paymentStatus')}</span>
                     <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-900 border border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300">
-                      {o.paymentStatus?.toLowerCase() === 'unpaid' ||
-                      o.paymentStatus?.toLowerCase() === 'pending' ||
-                      !o.paymentStatus
-                        ? t('unpaidStatus')
-                        : o.paymentStatus?.toLowerCase() === 'refunded'
-                          ? (isAr ? 'مسترد' : 'Refunded')
-                          : o.paymentStatus?.toLowerCase() === 'failed'
-                            ? (isAr ? 'فشلت' : 'Failed')
-                            : t('paidStatus')}
+                      {localizePaymentStatus(o.paymentStatus, locale)}
                     </span>
                   </div>
 

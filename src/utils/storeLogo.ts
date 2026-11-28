@@ -31,7 +31,9 @@ export function withLogoCacheBust(url: string, version?: string | number | null)
   const src = resolveStoreLogoSrc(url);
   if (!src) return '';
   if (src.startsWith('data:') || src.startsWith('blob:')) return src;
-  const v = version != null && String(version).trim() ? String(version).trim() : String(Date.now());
-  if (/[?&]v=/.test(src)) return src.replace(/([?&]v=)[^&]*/i, `$1${encodeURIComponent(v)}`);
-  return `${src}${src.includes('?') ? '&' : '?'}v=${encodeURIComponent(v)}`;
+  const raw = version != null ? String(version).trim() : '';
+  // No version → return stable URL (never Date.now() per render — that reloads the logo forever)
+  if (!raw || raw === '0') return src;
+  if (/[?&]v=/.test(src)) return src.replace(/([?&]v=)[^&]*/i, `$1${encodeURIComponent(raw)}`);
+  return `${src}${src.includes('?') ? '&' : '?'}v=${encodeURIComponent(raw)}`;
 }

@@ -26,6 +26,8 @@ const PPTX_DIR = path.resolve(String(args.dir || 'D:/sueman/pptx'));
 const OUT_DIR = path.resolve(ROOT, String(args.out || 'data/pptx-studio-pack'));
 const PUBLIC_DIR = path.resolve(ROOT, 'public/pptx-studio-pack');
 const SAMPLE_N = args.sample ? Number(args.sample) : 0;
+const LIMIT_N = args.limit ? Number(args.limit) : 0;
+const WIPE_PACK = args.wipe === 'true' || args.wipe === '';
 const SEED_DB = args['seed-db'] === 'true' || args['seed-db'] === '';
 /** Default off — full packs are huge (~200MB) and must not land in Vite `public/` / deploy. */
 const COPY_PUBLIC = args['copy-public'] === 'true';
@@ -195,13 +197,21 @@ async function main() {
     console.error('PPTX dir missing:', PPTX_DIR);
     process.exit(1);
   }
+  if (WIPE_PACK && fs.existsSync(OUT_DIR)) {
+    for (const name of fs.readdirSync(OUT_DIR)) {
+      if (name === '.gitkeep') continue;
+      fs.rmSync(path.join(OUT_DIR, name), { recursive: true, force: true });
+    }
+    console.log('Wiped prior pack at', OUT_DIR);
+  }
   fs.mkdirSync(OUT_DIR, { recursive: true });
 
   let files = fs
     .readdirSync(PPTX_DIR)
-    .filter((f) => f.toLowerCase().endsWith('.pptx'))
+    .filter((f) => f.toLowerCase().endsWith('.pptx') && !f.startsWith('~$'))
     .sort((a, b) => a.localeCompare(b, 'ar'));
-  if (SAMPLE_N > 0) files = files.slice(0, SAMPLE_N);
+  const cap = LIMIT_N > 0 ? LIMIT_N : SAMPLE_N;
+  if (cap > 0) files = files.slice(0, cap);
 
   console.log(`Importing ${files.length} PPTX from ${PPTX_DIR}`);
   const designs: PackDesign[] = [];

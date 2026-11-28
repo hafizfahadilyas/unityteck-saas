@@ -4207,18 +4207,112 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
                 'payment_status' => $gateRow['payment_status'] ?? 'n/a',
             ];
         }
+        // Ensure trial + payments tables (Hostinger PHP path)
+        try {
+            $pdo->exec("CREATE TABLE IF NOT EXISTS store_ai_trial_usages (
+                id VARCHAR(64) PRIMARY KEY,
+                store_id VARCHAR(64) NOT NULL UNIQUE,
+                trial_items_limit INT UNSIGNED NOT NULL DEFAULT 5,
+                trial_items_used INT UNSIGNED NOT NULL DEFAULT 0,
+                status VARCHAR(32) NOT NULL DEFAULT 'active',
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+            $pdo->exec("CREATE TABLE IF NOT EXISTS store_ai_payments (
+                id VARCHAR(64) PRIMARY KEY,
+                store_id VARCHAR(64) NOT NULL,
+                package_id VARCHAR(64) NOT NULL,
+                package_name VARCHAR(128) NOT NULL,
+                amount_sar DECIMAL(10,2) NOT NULL DEFAULT 0,
+                payment_method VARCHAR(64) NOT NULL DEFAULT 'bank_transfer',
+                transaction_ref VARCHAR(128) NOT NULL,
+                sender_name VARCHAR(128) NULL,
+                proof_path VARCHAR(512) NULL,
+                proof_url TEXT NULL,
+                proof_type VARCHAR(32) NOT NULL DEFAULT 'image',
+                status VARCHAR(32) NOT NULL DEFAULT 'pending',
+                limits_granted JSON NULL,
+                notes TEXT NULL,
+                reviewed_at TIMESTAMP NULL,
+                reviewed_by VARCHAR(128) NULL,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX idx_store_ai_pay_store (store_id),
+                INDEX idx_store_ai_pay_status (store_id, status)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        } catch (Throwable $e) {
+            // ignore DDL race
+        }
+
+        $trialLimit = 5;
+        $trialUsed = 0;
+        $trialStatus = 'active';
+        try {
+            $stTrial = $pdo->prepare('SELECT * FROM store_ai_trial_usages WHERE store_id = ? LIMIT 1');
+            $stTrial->execute([$storeId]);
+            $trialRow = $stTrial->fetch(PDO::FETCH_ASSOC);
+            if (!$trialRow) {
+                $tid = 'aitrial-' . strtolower(bin2hex(random_bytes(6)));
+                $insT = $pdo->prepare('INSERT INTO store_ai_trial_usages (id, store_id, trial_items_limit, trial_items_used, status) VALUES (?,?,?,?,?)');
+                $insT->execute([$tid, $storeId, 5, 0, 'active']);
+                $trialLimit = 5;
+                $trialUsed = 0;
+                $trialStatus = 'active';
+            } else {
+                $trialLimit = max(1, (int) ($trialRow['trial_items_limit'] ?? 5));
+                $trialUsed = max(0, (int) ($trialRow['trial_items_used'] ?? 0));
+                $trialStatus = (string) ($trialRow['status'] ?? 'active');
+            }
+        } catch (Throwable $e) {
+            $trialLimit = 5;
+            $trialUsed = 0;
+            $trialStatus = 'active';
+        }
+
+        $anyUnlocked = !empty($imgMod['unlocked']) || !empty($txtMod['unlocked']) || !empty($autoMod['unlocked']);
+        $payStatuses = [
+            strtolower((string) ($imgMod['payment_status'] ?? '')),
+            strtolower((string) ($txtMod['payment_status'] ?? '')),
+            strtolower((string) ($autoMod['payment_status'] ?? '')),
+        ];
+        $hasPaidUnlock = $trialStatus === 'paid'
+            || in_array('approved', $payStatuses, true)
+            || in_array('comped', $payStatuses, true)
+            || in_array('paid', $payStatuses, true);
+        $trialRemaining = max(0, $trialLimit - $trialUsed);
+        $isPaid = $hasPaidUnlock || ($anyUnlocked && $trialRemaining <= 0 && $trialStatus !== 'active');
+        $isTrialActive = !$isPaid && $trialRemaining > 0 && $trialStatus !== 'exhausted';
+
+        $paymentsList = [];
+        try {
+            $stPay = $pdo->prepare('SELECT * FROM store_ai_payments WHERE store_id = ? ORDER BY created_at DESC LIMIT 50');
+            $stPay->execute([$storeId]);
+            $paymentsList = $stPay->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        } catch (Throwable $e) {
+            $paymentsList = [];
+        }
+
         echo json_encode(['data' => [
             'store_id' => $storeId,
             'pro_eligible' => !empty($meta['pro_eligible']),
             'plan_code' => (string) ($meta['plan'] ?? 'free'),
             'openai_key_configured' => souq_openai_key_status()['configured'] ?? false,
             'gemini_ready' => !empty($gemini['image_provider_ready']),
+            'trial' => [
+                'limit' => $trialLimit,
+                'used' => $trialUsed,
+                'remaining' => $trialRemaining,
+                'status' => $isPaid ? 'paid' : ($isTrialActive ? 'active' : 'exhausted'),
+                'is_active' => $isTrialActive,
+                'is_paid' => $isPaid,
+            ],
             'modules' => [
                 'images' => $imgMod,
                 'text' => $txtMod,
                 'automation' => $autoMod,
             ],
             'engine_modules' => $engineModules,
+            'payments' => $paymentsList,
             'bank_transfer_details' => [
                 'bank_name_ar' => 'مصرف الراجحي',
                 'bank_name_en' => 'Al Rajhi Bank',
@@ -4279,9 +4373,203 @@ function souq_live_extensions_dispatch(PDO $pdo, string $uri, string $method, st
             ],
             'levels' => ['low' => ['label' => 'Low'], 'medium' => ['label' => 'Medium'], 'high' => ['label' => 'High']],
             'master_owned' => true,
+            'gateway_build' => 'ai-pay-iso-live-20261128',
             'note_en' => 'Master Admin owns Pro, limits, and payment unlock. Raising limits requires a new payment unlock.',
             'note_ar' => 'الماستر يملك الخطة الاحترافية والحدود وفتح الدفع. رفع الحدود يتطلب فتح دفع جديد.',
         ]], JSON_UNESCAPED_UNICODE);
+        return true;
+    }
+
+    if ($uri === '/ai-suite/payment/submit' && $method === 'POST') {
+        $body = is_array($input) && $input !== [] ? $input : ($GLOBALS['souq_json_body'] ?? []);
+        if (!is_array($body) || $body === []) {
+            $raw = file_get_contents('php://input');
+            $decoded = json_decode((string) $raw, true);
+            $body = is_array($decoded) ? $decoded : [];
+        }
+        $bodyStore = trim((string) ($body['store_id'] ?? $body['storeId'] ?? ''));
+        if ($bodyStore !== '') {
+            $storeId = $bodyStore;
+        }
+        if ($storeId === '') {
+            http_response_code(422);
+            echo json_encode(['message' => 'store_id is required.', 'ok' => false]);
+            return true;
+        }
+        $packageId = trim((string) ($body['package_id'] ?? ''));
+        $txRef = trim((string) ($body['transaction_ref'] ?? ''));
+        $amount = (float) ($body['amount_sar'] ?? 0);
+        $sender = trim((string) ($body['sender_name'] ?? ''));
+        $methodPay = trim((string) ($body['payment_method'] ?? 'bank_transfer'));
+        $proofB64 = (string) ($body['proof_base64'] ?? '');
+        $proofName = trim((string) ($body['proof_filename'] ?? 'slip.jpg'));
+        if ($packageId === '' || strlen($txRef) < 3 || $amount < 1) {
+            http_response_code(422);
+            echo json_encode([
+                'ok' => false,
+                'message' => 'package_id, transaction_ref, and amount_sar are required.',
+                'message_ar' => 'الباقة ورقم العملية والمبلغ مطلوبة.',
+            ], JSON_UNESCAPED_UNICODE);
+            return true;
+        }
+
+        try {
+            $pdo->exec("CREATE TABLE IF NOT EXISTS store_ai_payments (
+                id VARCHAR(64) PRIMARY KEY,
+                store_id VARCHAR(64) NOT NULL,
+                package_id VARCHAR(64) NOT NULL,
+                package_name VARCHAR(128) NOT NULL,
+                amount_sar DECIMAL(10,2) NOT NULL DEFAULT 0,
+                payment_method VARCHAR(64) NOT NULL DEFAULT 'bank_transfer',
+                transaction_ref VARCHAR(128) NOT NULL,
+                sender_name VARCHAR(128) NULL,
+                proof_path VARCHAR(512) NULL,
+                proof_url TEXT NULL,
+                proof_type VARCHAR(32) NOT NULL DEFAULT 'image',
+                status VARCHAR(32) NOT NULL DEFAULT 'pending',
+                limits_granted JSON NULL,
+                notes TEXT NULL,
+                reviewed_at TIMESTAMP NULL,
+                reviewed_by VARCHAR(128) NULL,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX idx_store_ai_pay_store (store_id),
+                INDEX idx_store_ai_pay_status (store_id, status)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        } catch (Throwable $e) {
+            // ignore
+        }
+
+        $pkgMap = [
+            'ai_low' => ['label_en' => 'AI Starter Suite', 'label_ar' => 'باقة الذكاء الأساسية', 'image_quota' => 50, 'text_tokens' => 150000, 'auto_questions' => 50, 'calling_minutes' => 30],
+            'ai_starter' => ['label_en' => 'AI Starter Suite', 'label_ar' => 'باقة الذكاء الأساسية', 'image_quota' => 50, 'text_tokens' => 150000, 'auto_questions' => 50, 'calling_minutes' => 30],
+            'ai_medium' => ['label_en' => 'AI Growth Pro', 'label_ar' => 'باقة ذكاء النمو المتقدم', 'image_quota' => 200, 'text_tokens' => 500000, 'auto_questions' => 200, 'calling_minutes' => 120],
+            'ai_pro' => ['label_en' => 'AI Growth Pro', 'label_ar' => 'باقة ذكاء النمو المتقدم', 'image_quota' => 200, 'text_tokens' => 500000, 'auto_questions' => 200, 'calling_minutes' => 120],
+            'ai_high' => ['label_en' => 'AI Enterprise Unlimited', 'label_ar' => 'باقة المؤسسات اللامحدودة', 'image_quota' => 1000, 'text_tokens' => 2000000, 'auto_questions' => 1000, 'calling_minutes' => 500],
+            'ai_enterprise' => ['label_en' => 'AI Enterprise Unlimited', 'label_ar' => 'باقة المؤسسات اللامحدودة', 'image_quota' => 1000, 'text_tokens' => 2000000, 'auto_questions' => 1000, 'calling_minutes' => 500],
+        ];
+        $pkg = $pkgMap[$packageId] ?? [
+            'label_en' => $packageId,
+            'label_ar' => $packageId,
+            'image_quota' => 50,
+            'text_tokens' => 150000,
+            'auto_questions' => 50,
+            'calling_minutes' => 30,
+        ];
+
+        $proofType = 'image';
+        $proofPath = null;
+        $proofUrl = null;
+        if ($proofB64 !== '') {
+            $ext = 'jpg';
+            if (str_contains($proofB64, 'application/pdf')) {
+                $ext = 'pdf';
+                $proofType = 'pdf';
+            } elseif (str_contains($proofB64, 'image/png')) {
+                $ext = 'png';
+            } elseif (str_contains($proofB64, 'image/webp')) {
+                $ext = 'webp';
+            }
+            $rawB64 = $proofB64;
+            if (str_contains($rawB64, ';base64,')) {
+                $parts = explode(';base64,', $rawB64);
+                $rawB64 = end($parts);
+            }
+            $bin = base64_decode($rawB64, true);
+            if ($bin !== false) {
+                $dir = __DIR__ . '/../storage/payment-proofs';
+                if (!is_dir($dir)) {
+                    @mkdir($dir, 0755, true);
+                }
+                $fname = 'ai-proof-' . preg_replace('/[^a-zA-Z0-9_-]/', '', $storeId) . '-' . bin2hex(random_bytes(4)) . '.' . $ext;
+                $full = $dir . '/' . $fname;
+                if (@file_put_contents($full, $bin) !== false) {
+                    $proofPath = 'payment-proofs/' . $fname;
+                    $proofUrl = '/storage/payment-proofs/' . $fname;
+                }
+            }
+            if ($proofName !== '' && str_ends_with(strtolower($proofName), '.pdf')) {
+                $proofType = 'pdf';
+            }
+        }
+
+        $payId = 'aipay-' . strtolower(bin2hex(random_bytes(6)));
+        $limits = json_encode([
+            'image_quota' => $pkg['image_quota'],
+            'text_tokens' => $pkg['text_tokens'],
+            'auto_questions' => $pkg['auto_questions'],
+            'calling_minutes' => $pkg['calling_minutes'],
+        ], JSON_UNESCAPED_UNICODE);
+        $pkgName = ($pkg['label_en'] ?? $packageId) . ' / ' . ($pkg['label_ar'] ?? '');
+
+        try {
+            $ins = $pdo->prepare('INSERT INTO store_ai_payments
+                (id, store_id, package_id, package_name, amount_sar, payment_method, transaction_ref, sender_name, proof_path, proof_url, proof_type, status, limits_granted, notes)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+            $ins->execute([
+                $payId,
+                $storeId,
+                $packageId,
+                $pkgName,
+                $amount,
+                $methodPay !== '' ? $methodPay : 'bank_transfer',
+                $txRef,
+                $sender !== '' ? $sender : null,
+                $proofPath,
+                $proofUrl,
+                $proofType,
+                'pending',
+                $limits,
+                'Awaiting Master review',
+            ]);
+        } catch (Throwable $e) {
+            http_response_code(500);
+            echo json_encode([
+                'ok' => false,
+                'message' => 'Failed to save payment proof.',
+                'message_ar' => 'تعذر حفظ إيصال السداد.',
+            ], JSON_UNESCAPED_UNICODE);
+            return true;
+        }
+
+        echo json_encode([
+            'ok' => true,
+            'message' => 'Payment slip submitted. Waiting for Master approval.',
+            'message_ar' => 'تم إرسال الإيصال. بانتظار اعتماد الماستر.',
+            'data' => [
+                'payment' => [
+                    'id' => $payId,
+                    'store_id' => $storeId,
+                    'package_id' => $packageId,
+                    'package_name' => $pkgName,
+                    'amount_sar' => $amount,
+                    'payment_method' => $methodPay,
+                    'transaction_ref' => $txRef,
+                    'status' => 'pending',
+                    'proof_url' => $proofUrl,
+                    'proof_type' => $proofType,
+                    'store_id_source' => $bodyStore !== '' ? 'body' : 'gateway',
+                ],
+            ],
+        ], JSON_UNESCAPED_UNICODE);
+        return true;
+    }
+
+    if ($uri === '/ai-suite/payments' && $method === 'GET') {
+        if ($storeId === '') {
+            http_response_code(422);
+            echo json_encode(['message' => 'store_id is required.', 'ok' => false]);
+            return true;
+        }
+        $rows = [];
+        try {
+            $st = $pdo->prepare('SELECT * FROM store_ai_payments WHERE store_id = ? ORDER BY created_at DESC LIMIT 100');
+            $st->execute([$storeId]);
+            $rows = $st->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        } catch (Throwable $e) {
+            $rows = [];
+        }
+        echo json_encode(['ok' => true, 'data' => $rows], JSON_UNESCAPED_UNICODE);
         return true;
     }
 

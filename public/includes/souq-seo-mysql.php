@@ -329,6 +329,47 @@ function souq_seo_resolve(string $host, ?string $path = null, ?array $query = nu
         if ($byHint) {
             return $byHint;
         }
+        // Path mount won (e.g. /bleco on mieraf) but DB/API miss — never fall through to apex coffee.
+        if ($hint === 'store-bleco') {
+            $canonPath = $path && str_starts_with(strtolower((string) $path), '/bleco')
+                ? (string) $path
+                : '/bleco';
+            return [
+                'store_id' => 'store-bleco',
+                'title' => 'متجر السعيدي لخدمات السيارات | تنجيد وتلبيس مقاعد السيارات بمكة المكرمة',
+                'description' => 'خدمات تنجيد وتلبيس مقاعد السيارات وتفصيل الدعاسات الفاخرة المقاومة للماء والأتربة بأعلى معايير الحرفية بمكة المكرمة',
+                'keywords' => 'تنجيد سيارات, تلبيس مقاعد, أرضيات 5D, مكة',
+                'canonical' => 'https://' . $host . $canonPath,
+                'gtm' => null,
+                'ga4' => null,
+                'gsc' => null,
+                'og_image' => '',
+                'lang' => 'ar',
+                'dir' => 'rtl',
+                'product_ids' => [],
+                'page_slugs' => [],
+            ];
+        }
+        if ($hint === 'store-coffee') {
+            $canonPath = $path && str_starts_with(strtolower((string) $path), '/coffee')
+                ? (string) $path
+                : '/coffee';
+            return [
+                'store_id' => 'store-coffee',
+                'title' => 'هايبرو السعودية | المتجر الرسمي لمكائن ومستلزمات القهوة المختصة',
+                'description' => 'متخصصون في بيع مكائن القهوة ومستلزماتها ذات الجودة العالية | مكائن ٢٠ بار، مطاحن بن تيتانيوم، أركان ودواليب القهوة الفاخرة بالسعودية',
+                'keywords' => 'مكائن قهوة, هايبرو, السعودية',
+                'canonical' => 'https://' . $host . $canonPath,
+                'gtm' => null,
+                'ga4' => null,
+                'gsc' => null,
+                'og_image' => '',
+                'lang' => 'ar',
+                'dir' => 'rtl',
+                'product_ids' => [],
+                'page_slugs' => [],
+            ];
+        }
     }
 
     $api = souq_seo_api_bootstrap($host);

@@ -1,0 +1,39 @@
+# Deploy · Dist Wipe · Snapshot Lock (LIFETIME)
+
+**Owner order:** `dist/` mid-FTP wipe → live hashed chunk **404** = banned forever. Fix is permanent in scripts — do not revert to “upload from live dist/”.
+
+## Absolute
+
+1. **FTP reads ONLY `.deploy-snap/`** after `freezeDistSnapshot()` in `scripts/deploy-delta.js`. Never stream files from live `dist/` during upload.
+2. **`npm run deploy:fast*`** → `scripts/deploy-fast.mjs` (one lock across clean → build → snap → FTP). Do not rewire package.json back to bare `clean-dist && vite && deploy-delta` without the wrapper.
+3. **`clean-dist.mjs`** must call `assertDistMutable` — refuse wipe when another PID holds `.deploy-manifests/.deploy.lock` (unless `DEPLOY_OWNED_LOCK=1` from deploy-fast parent).
+4. Soft-skip missing `assets/*` mid-upload = **banned**. Missing snapshot file = hard fail.
+5. Parallel workers must keep **per-client cwd cache** (no shared `currentRemoteDir` race).
+
+## Commands
+
+| Need | Command |
+|---|---|
+| UI+API delta | `npm run deploy:fast` / `deploy:fast:flowers` / `deploy:fast:central` |
+| API only | `npm run deploy:api` |
+| Manual delta after build | `node scripts/deploy-delta.js --target=…` (still freezes snap first) |
+
+## Vendor lucide / hashed chunk 404 (LIFETIME)
+
+- Every deploy creates `assets/vendor-*-latest.js` aliases + ships `assets/vite-chunk-resolve.php`.
+- `.htaccess` always routes `vendor-*.js` through the resolver; missing other hashed JS also falls back.
+- `index.html` + `storefront-shell.php` rewrite vendor modulepreloads to `vite-chunk-resolve.php?f=…` (hCDN skips missing-file rewrites).
+- Hot emergency (both hosts): `node scripts/_hot-upload-vendor-chunk-lifetime.mjs --target=all`
+- Live verify must check modulepreload `vendor-*` (not only `spa-bundle.php`). Fail deploy if 404.
+
+## Bans
+
+- Uploading from `dist/` while another process can `rm -rf dist`
+- Clearing deploy lock to “speed up” while FTP still running
+- Claiming deploy done when live `assets/StoreSocialPublisher-*.js` / `vendor-lucide-*.js` (or other new hashed chunk) returns 404
+- Fixing only flowers or only central — always both hosts for shared SPA asset hashes
+
+## Status
+
+Deploy slice → **Ho gaya** / **Baqi** + note snap root + live HTTP for main index + `vendor-lucide` + one lazy chunk.
+---

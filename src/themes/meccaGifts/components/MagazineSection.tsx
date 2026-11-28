@@ -6,80 +6,12 @@ import { fetchBlogDataApi } from '../../../api/tenantApi';
 import type { BlogArticleItem } from '../../../types/blog';
 import { ArrowLeft, ArrowRight, BookOpen, Clock, X, Sparkles, Share2 } from 'lucide-react';
 import { handleImageError, cleanImageUrl } from '../../../utils/imageFallback';
+import { SOUQ_PLACEHOLDER_BLOG } from '../../souqCommon/souqMediaPlaceholders';
 
-const DEFAULT_RETAIL_ARTICLES: BlogArticleItem[] = [
-  {
-    id: 'retail-art-1',
-    title: 'دليلك لاختيار الساعة المثالية المناسبة لإطلالتك اليومية',
-    titleEn: 'Choosing the Perfect Watch for Your Everyday Style',
-    titleAr: 'دليلك لاختيار الساعة المثالية المناسبة لإطلالتك اليومية',
-    category: 'أناقة وساعات',
-    categoryEn: 'Watches & Style',
-    categoryAr: 'أناقة وساعات',
-    summary: 'نصائح حصرية تساعدك في اختيار الساعة الملائمة لمظهرك اليومي والرسمي وفق أعلى معايير الجودة والأناقة.',
-    summaryEn: 'Expert tips on selecting the ideal timepiece matching your professional and casual lifestyle.',
-    summaryAr: 'نصائح حصرية تساعدك في اختيار الساعة الملائمة لمظهرك اليومي والرسمي وفق أعلى معايير الجودة والأناقة.',
-    readTime: '3 دقائق قراءة',
-    readTimeEn: '3 min read',
-    thumbnail: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&auto=format&fit=crop&q=80',
-    content: 'تفاصيل ومواصفات اختيار الساعات الفاخرة التي تدوم طويلاً وتمنحك حضوراً واثقاً في جميع المناسبات.',
-    contentEn: 'A comprehensive guide to picking luxury, durable timepieces that reflect confidence.',
-    published_at: new Date().toISOString(),
-  },
-  {
-    id: 'retail-art-2',
-    title: 'كيف تختار سماعات الرأس اللاسلكية الأنسب لاحتياجاتك اليومية',
-    titleEn: 'How to Pick the Best Wireless Headphones for Daily Use',
-    titleAr: 'كيف تختار سماعات الرأس اللاسلكية الأنسب لاحتياجاتك اليومية',
-    category: 'صوتيات وتكنولوجيا',
-    categoryEn: 'Audio & Tech',
-    categoryAr: 'صوتيات وتكنولوجيا',
-    summary: 'مقارنة شاملة بين ميزات عزل الضوضاء ونقاء الصوت وعمر البطارية في أحدث السماعات العصرية.',
-    summaryEn: 'A complete comparison between active noise cancellation, audio fidelity, and battery endurance.',
-    readTime: '4 دقائق قراءة',
-    readTimeEn: '4 min read',
-    thumbnail: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800&auto=format&fit=crop&q=80',
-    content: 'دليل تفصيلي لاستكشاف تقنيات الصوت الذكي واختيار السماعة التي تلائم العمل والرياضة.',
-    contentEn: 'Detailed guide for exploring smart audio tech and picking headphones for gym and work.',
-    published_at: new Date().toISOString(),
-  },
-  {
-    id: 'retail-art-3',
-    title: 'أسرار تنسيق النظارات الشمسية والإكسسوارات العصرية',
-    titleEn: 'Styling Secrets: Sunglasses and Modern Lifestyle Accessories',
-    titleAr: 'أسرار تنسيق النظارات الشمسية والإكسسوارات العصرية',
-    category: 'إكسسوارات وموضة',
-    categoryEn: 'Eyewear & Fashion',
-    categoryAr: 'إكسسوارات وموضة',
-    summary: 'طرق احترافية لتنسيق النظارات والمحافظ والإكسسوارات لتمنحك مظهراً متكاملاً وجذاباً.',
-    summaryEn: 'Curated fashion guidelines on styling luxury eyewear with modern wardrobe elements.',
-    readTime: '3 دقائق قراءة',
-    readTimeEn: '3 min read',
-    thumbnail: 'https://images.unsplash.com/photo-1572635196237-14b3f281503f?w=800&auto=format&fit=crop&q=80',
-    content: 'تعرف على معايير الحماية من الأشعة فوق البنفسجية وكيفية اختيار الإطار المناسب لشكل وجهك.',
-    contentEn: 'Learn how to pick frame shapes matching your face and ensuring UV protection.',
-    published_at: new Date().toISOString(),
-  },
-  {
-    id: 'retail-art-4',
-    title: 'فن تقديم الهدايا الراقية وتأثيرها في بناء العلاقات',
-    titleEn: 'The Art of Executive Gifting and Lasting Impressions',
-    titleAr: 'فن تقديم الهدايا الراقية وتأثيرها في بناء العلاقات',
-    category: 'هدايا ومناسبات',
-    categoryEn: 'Gifting & Moments',
-    categoryAr: 'هدايا ومناسبات',
-    summary: 'أفكار ملهمة لاختيار مجموعات الهدايا الفاخرة التي تترك انطباعاً دائماً لدى متلقيها في كل مناسبة.',
-    summaryEn: 'Inspiring ideas for choosing executive gift boxes that create memorable milestones.',
-    readTime: '5 دقائق قراءة',
-    readTimeEn: '5 min read',
-    thumbnail: 'https://images.unsplash.com/photo-1549465220-1a8b9238cd48?w=800&auto=format&fit=crop&q=80',
-    content: 'كيف تختار هدية تعبر عن التقدير الصادق وتلائم مناسبات التكريم والنجاح والاحتفالات.',
-    contentEn: 'How to pick thoughtful gifts that celebrate success and personal milestones.',
-    published_at: new Date().toISOString(),
-  },
-];
-
-export const MagazineSection: React.FC = () => {
+export const MagazineSection: React.FC<{
+  templateStyle?: string;
+  placeholderImage?: string;
+}> = ({ templateStyle, placeholderImage }) => {
   const { language } = useApp();
   const isAr = language === 'ar';
   const { activeStore } = useTenant();
@@ -128,10 +60,38 @@ export const MagazineSection: React.FC = () => {
     };
   }, [loadArticles]);
 
-  const effectiveArticles = articles.length > 0 ? articles : (isSouq ? DEFAULT_RETAIL_ARTICLES : []);
+  // Souq: never invent Unsplash/demo magazine rows. Empty blog → placeholder design cards.
+  const effectiveArticles = articles.length > 0 ? articles : [];
+  const poster = placeholderImage || SOUQ_PLACEHOLDER_BLOG;
 
   if (!loading && effectiveArticles.length === 0) {
-    return null;
+    if (!isSouq) return null;
+    const slots = [1, 2, 3, 4].map((n) => ({
+      id: `ph-blog-${n}`,
+      title: isAr ? `مقال ${n}` : `Article ${n}`,
+    }));
+    return (
+      <section id="magazine-section" className="py-14 md:py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+        <div className="flex items-center justify-between mb-8 pb-3 border-b border-[#e5e7eb]">
+          <h2 className="text-2xl sm:text-3xl font-bold text-[#111827]">
+            {isAr ? 'مدونة المتجر' : 'Store Magazine'}
+          </h2>
+        </div>
+        <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 ${String(templateStyle || '')}`}>
+          {slots.map((slot) => (
+            <article key={slot.id} className="rounded-2xl border border-[#e5e7eb] overflow-hidden bg-white">
+              <img src={poster} alt="" className="w-full h-40 object-cover" />
+              <div className="p-4">
+                <h3 className="text-sm font-bold text-[#111827]">{slot.title}</h3>
+                <p className="text-[11px] text-[#6b7280] mt-1">
+                  {isAr ? 'صورة تجريبية — لا توجد مقالات بعد' : 'Placeholder — no articles yet'}
+                </p>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+    );
   }
 
   return (

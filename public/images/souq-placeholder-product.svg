@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 800" role="img" aria-label="Product placeholder">
+  <defs>
+    <linearGradient id="pbg" x1="0" y1="0" x2="640" y2="800" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="100%" stop-color="#f0fdfa"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="800" fill="url(#pbg)"/>
+  <rect x="28" y="28" width="584" height="744" rx="28" fill="#ffffff" stroke="#e2e8f0" stroke-width="2"/>
+  <rect x="76" y="96" width="488" height="440" rx="24" fill="#f0fdfa" stroke="#ccfbf1" stroke-width="2" stroke-dasharray="10 8"/>
+  <circle cx="320" cy="316" r="68" fill="#0d9488" fill-opacity="0.1"/>
+  <path d="M286 300l34-18 34 18v36l-34 18-34-18z" fill="none" stroke="#0f766e" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M286 300l34 18 34-18M320 318v36" fill="none" stroke="#0f766e" stroke-width="3.5" stroke-linecap="round"/>
+  <rect x="112" y="592" width="260" height="16" rx="8" fill="#e2e8f0"/>
+  <rect x="112" y="628" width="168" height="12" rx="6" fill="#f1f5f9"/>
+  <rect x="112" y="676" width="136" height="36" rx="18" fill="#0f766e" fill-opacity="0.14"/>
+</svg>

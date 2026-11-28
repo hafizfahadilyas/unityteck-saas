@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useApp } from '../context/AppContext';
 import { useTenant } from '../../../context/TenantContext';
 import { isSouqCommonTenant } from '../../souqCommon/isSouqCommonTenant';
+import { SOUQ_PLACEHOLDER_VIDEO } from '../../souqCommon/souqMediaPlaceholders';
 import { storeWhatsAppUrl } from '../../settings/storeContact';
 import {
   Sparkles,
@@ -53,7 +54,7 @@ export const RETAIL_SHOWCASE_PANELS: VideoAccordionPanel[] = [
     descriptionEn: 'Handpicked timepieces and refined accessories crafted to elevate your daily style with supreme precision.',
     ctaText: 'تسوق الساعات والإكسسوارات',
     ctaTextEn: 'Shop Timepieces',
-    videoUrl: 'https://framerusercontent.com/assets/FG8386Hk7nDg3uNeUpuIuxEqQA.mp4',
+    videoUrl: '',
     categoryFilter: 'ساعات وإكسسوارات',
     whatsAppText: 'مرحباً، أود الاستفسار وطلب تشكيلة الساعات والإكسسوارات المعروضة.',
     accentColor: '#0f766e'
@@ -69,7 +70,7 @@ export const RETAIL_SHOWCASE_PANELS: VideoAccordionPanel[] = [
     descriptionEn: 'High-fidelity audio gear and smart devices designed for effortless clarity and modern lifestyle performance.',
     ctaText: 'استكشف الإلكترونيات',
     ctaTextEn: 'Explore Electronics',
-    videoUrl: 'https://framerusercontent.com/assets/Ayt3BZEkCuduYMfN1UStV70YO8c.mp4',
+    videoUrl: '',
     categoryFilter: 'إلكترونيات وأجهزة',
     whatsAppText: 'مرحباً، أود الاستفسار وطلب الأجهزة الإلكترونية والسماعات.',
     accentColor: '#0ea5e9'
@@ -85,7 +86,7 @@ export const RETAIL_SHOWCASE_PANELS: VideoAccordionPanel[] = [
     descriptionEn: 'Contemporary sunglasses blending high-UV defense with sleek, iconic frames suited for every journey.',
     ctaText: 'تصفح النظارات والإطلالات',
     ctaTextEn: 'Browse Eyewear',
-    videoUrl: 'https://framerusercontent.com/assets/8X7yVRp00QdsQrj5UMRVxY1rGNc.mp4',
+    videoUrl: '',
     categoryFilter: 'ساعات وإكسسوارات',
     whatsAppText: 'مرحباً، أود الاستفسار وطلب النظارات الشمسية العصرية.',
     accentColor: '#f59e0b'
@@ -101,7 +102,7 @@ export const RETAIL_SHOWCASE_PANELS: VideoAccordionPanel[] = [
     descriptionEn: 'Ready-to-deliver luxury gift boxes uniting premium items for lasting impressions and celebrations.',
     ctaText: 'اختر بوكس الإهداء',
     ctaTextEn: 'Select Gift Box',
-    videoUrl: 'https://framerusercontent.com/assets/3MHcEOgGVuRCJnzN6PHeSdFEolQ.mp4',
+    videoUrl: '',
     categoryFilter: 'هدايا ومجموعات راقية',
     whatsAppText: 'مرحباً، أود تنسيق واختيار بوكس إهداء فاخر متكامل.',
     accentColor: '#10b981'
@@ -175,12 +176,84 @@ export const SAUDI_COFFEE_PANELS: VideoAccordionPanel[] = [
   }
 ];
 
-export const SocialReelsSection: React.FC = () => {
+const SOUQ_PLACEHOLDER_PANELS: VideoAccordionPanel[] = [
+  {
+    id: 'souq-vid-1',
+    num: '01',
+    tag: 'منتج',
+    tagEn: 'Product',
+    title: 'فيديو المنتج',
+    titleEn: 'Product video',
+    description: 'ارفع فيديو منتجك من مكتبة الوسائط.',
+    descriptionEn: 'Upload a product video from your media library.',
+    ctaText: 'تسوق الآن',
+    ctaTextEn: 'Shop now',
+    videoUrl: '',
+    categoryFilter: '',
+    whatsAppText: '',
+    accentColor: '#0f766e',
+  },
+  {
+    id: 'souq-vid-2',
+    num: '02',
+    tag: 'منتج',
+    tagEn: 'Product',
+    title: 'فيديو تجريبي',
+    titleEn: 'Placeholder video',
+    description: 'لا توجد فيديوهات بعد — يظهر مكان الصورة التجريبية.',
+    descriptionEn: 'No videos yet — a placeholder is shown until you upload.',
+    ctaText: 'تصفح',
+    ctaTextEn: 'Browse',
+    videoUrl: '',
+    categoryFilter: '',
+    whatsAppText: '',
+    accentColor: '#0f766e',
+  },
+  {
+    id: 'souq-vid-3',
+    num: '03',
+    tag: 'منتج',
+    tagEn: 'Product',
+    title: 'تجربة المنتج',
+    titleEn: 'Product in action',
+    description: 'تصميم القسم فقط حتى رفع الفيديو.',
+    descriptionEn: 'Section design only until a video is uploaded.',
+    ctaText: 'المتجر',
+    ctaTextEn: 'Shop',
+    videoUrl: '',
+    categoryFilter: '',
+    whatsAppText: '',
+    accentColor: '#0f766e',
+  },
+  {
+    id: 'souq-vid-4',
+    num: '04',
+    tag: 'منتج',
+    tagEn: 'Product',
+    title: 'فيديو رابع',
+    titleEn: 'Fourth video',
+    description: 'أربع بطاقات تجريبية لتخطيط الشبكة.',
+    descriptionEn: 'Four placeholder cards for the grid layout.',
+    ctaText: 'المزيد',
+    ctaTextEn: 'More',
+    videoUrl: '',
+    categoryFilter: '',
+    whatsAppText: '',
+    accentColor: '#0f766e',
+  },
+];
+
+export const SocialReelsSection: React.FC<{
+  templateStyle?: string;
+  placeholderImage?: string;
+}> = ({ templateStyle, placeholderImage }) => {
   const { language, navigateToCategory } = useApp();
   const { activeStore } = useTenant();
   const isAr = language === 'ar';
   const isSouq = isSouqCommonTenant(activeStore) || (activeStore?.id && activeStore.id !== 'store-1' && activeStore.id !== 'store-coffee');
-  const panels = isSouq ? RETAIL_SHOWCASE_PANELS : SAUDI_COFFEE_PANELS;
+  const poster = placeholderImage || SOUQ_PLACEHOLDER_VIDEO;
+  const panels = isSouq ? SOUQ_PLACEHOLDER_PANELS : SAUDI_COFFEE_PANELS;
+  const layoutClass = String(templateStyle || '').includes('grid') ? 'souq-video-grid' : '';
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [isMuted, setIsMuted] = useState(true);
@@ -289,8 +362,12 @@ export const SocialReelsSection: React.FC = () => {
   return (
     <section
       id="video-accordion-pro"
-      className="py-14 sm:py-20 md:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto select-none overflow-hidden"
-      aria-label={isAr ? "سينما الضيافة والقهوة السعودية" : "Video Accordion Pro: Saudi Luxury Coffee & Hospitality"}
+      className={`py-14 sm:py-20 md:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto select-none overflow-hidden ${layoutClass}`}
+      aria-label={
+        isSouq
+          ? (isAr ? 'فيديوهات المنتجات' : 'Product Video Reels')
+          : (isAr ? 'سينما الضيافة والقهوة السعودية' : 'Video Accordion Pro: Saudi Luxury Coffee & Hospitality')
+      }
     >
       {/* ── Section Title Header: Uniform Site-wide Layout ────────────────────────────── */}
       <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 pb-3 border-b border-[#ece7de] gap-4">
@@ -425,8 +502,9 @@ export const SocialReelsSection: React.FC = () => {
                     ref={(el) => {
                       videoRefs.current[idx] = el;
                     }}
-                    src={panel.videoUrl}
-                    autoPlay
+                    src={panel.videoUrl || undefined}
+                    poster={isSouq ? poster : undefined}
+                    autoPlay={!isSouq}
                     loop
                     muted={isMuted}
                     playsInline
@@ -590,7 +668,8 @@ export const SocialReelsSection: React.FC = () => {
                     {/* Background muted video preview */}
                     <div className="absolute inset-0 overflow-hidden bg-black/60 pointer-events-none">
                       <video
-                        src={panel.videoUrl}
+                        src={panel.videoUrl || undefined}
+                        poster={isSouq ? poster : undefined}
                         muted
                         playsInline
                         preload="metadata"
@@ -630,8 +709,9 @@ export const SocialReelsSection: React.FC = () => {
                         ref={(el) => {
                           videoRefs.current[idx] = el;
                         }}
-                        src={panel.videoUrl}
-                        autoPlay
+                        src={panel.videoUrl || undefined}
+                        poster={isSouq ? poster : undefined}
+                        autoPlay={!isSouq}
                         loop
                         muted={isMuted}
                         playsInline

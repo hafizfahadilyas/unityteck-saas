@@ -33,7 +33,6 @@ import {
 } from 'lucide-react';
 import { MECCA_CATEGORIES_SEED } from '../../StoreCategories';
 import { getStoreBrands, type BrandItem } from '../../StoreBrandsView';
-import { EIGHT_FEATURED_CATEGORIES } from '../../../../themes/meccaGifts/data/mockData';
 import {
   COFFEE_CIRCULAR_CATEGORIES,
 } from '../../../../themes/meccaGifts/components/TopCircularCategories';
@@ -509,7 +508,7 @@ export const UniversalSectionInspector: React.FC<UniversalSectionInspectorProps>
               ? s.categories
               : isCoffee
               ? COFFEE_CIRCULAR_CATEGORIES
-              : EIGHT_FEATURED_CATEGORIES;
+              : [];
 
             const handleUpdateCategory = (idx: number, patch: Record<string, any>) => {
               const next = [...currentCategories];
@@ -1562,6 +1561,24 @@ export const UniversalSectionInspector: React.FC<UniversalSectionInspectorProps>
                   onChange={(e) => onUpdateSetting('paddingBottom', Number(e.target.value))}
                   className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white"
                 />
+              </div>
+              <div className="col-span-2">
+                <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                  {isAr ? 'الحد الأدنى للارتفاع (بكسل)' : 'Min Height (px)'}
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  max="1200"
+                  value={s.minHeight ?? 0}
+                  onChange={(e) => onUpdateSetting('minHeight', Number(e.target.value))}
+                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white"
+                />
+                <p className="text-[9px] text-slate-500 mt-1">
+                  {isAr
+                    ? '0 = تلقائي. يُطبَّق على الواجهة بعد الحفظ والنشر (ثيمات الزهور/سوق).'
+                    : '0 = auto. Applies on storefront after Save & Publish (flowers/Souq).'}
+                </p>
               </div>
             </div>
 

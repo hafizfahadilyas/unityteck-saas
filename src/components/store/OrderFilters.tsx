@@ -19,6 +19,8 @@ import {
   ORDER_SOURCE_CATALOG,
   ORDER_STATUS_CATALOG,
   PAYMENT_METHOD_CATALOG,
+  PAYMENT_STATUS_CATALOG,
+  PAYMENT_STATUS_FILTER_ALL,
   SHIPPING_COMPANY_CATALOG,
   catalogLabel,
 } from '../../utils/orderCatalogOptions';
@@ -38,7 +40,8 @@ export type FilterPaymentStatus =
   | 'Pending Payment'
   | 'Payment Failed'
   | 'Refunded'
-  | 'Partially Refunded';
+  | 'Partially Refunded'
+  | 'Unpaid';
 
 export type FilterShippingStatus =
   | 'all'
@@ -90,13 +93,14 @@ export const OrderFilters: React.FC<OrderFiltersProps> = ({
   ];
 
   const paymentStatusOptions: { value: FilterPaymentStatus; label: string }[] = [
-    { value: 'all', label: isAr ? 'الكل' : 'All' },
-    { value: 'Paid', label: t('paidStatus') || localizePaymentStatus('Paid', locale) },
-    { value: 'Partially Paid', label: isAr ? 'مدفوع جزئياً' : 'Partially Paid' },
-    { value: 'Pending Payment', label: isAr ? 'بانتظار الدفع' : 'Pending Payment' },
-    { value: 'Payment Failed', label: isAr ? 'فشلت عملية الدفع' : 'Payment Failed' },
-    { value: 'Refunded', label: localizePaymentStatus('Refunded', locale) },
-    { value: 'Partially Refunded', label: isAr ? 'مسترجع جزئياً' : 'Partially Refunded' },
+    {
+      value: PAYMENT_STATUS_FILTER_ALL.value as FilterPaymentStatus,
+      label: catalogLabel(PAYMENT_STATUS_FILTER_ALL, isAr),
+    },
+    ...PAYMENT_STATUS_CATALOG.map((opt) => ({
+      value: opt.value as FilterPaymentStatus,
+      label: catalogLabel(opt, isAr) || localizePaymentStatus(opt.value, locale),
+    })),
   ];
 
   const shippingStatusOptions: { value: FilterShippingStatus; label: string }[] = [

@@ -151,6 +151,11 @@ export async function distributeCanvaToStores(opts: {
     }
     if (apiOn) {
       try {
+        const previewPath =
+          typeof payload.previewDataUrl === 'string' &&
+          (payload.previewDataUrl.startsWith('/') || payload.previewDataUrl.startsWith('http'))
+            ? payload.previewDataUrl
+            : undefined;
         await saveStudioDesign(storeId, {
           editor_type: editorTypeFromCategory(payload.category),
           category: payload.category,
@@ -160,6 +165,12 @@ export async function distributeCanvaToStores(opts: {
           design_json: {
             ...payload.designJson,
             masterDistributed: true,
+            layers: payload.layers,
+            width: payload.width,
+            height: payload.height,
+            category: payload.category,
+            source: payload.source || 'master',
+            ...(previewPath ? { previewDataUrl: previewPath } : {}),
           },
           source: 'master',
         });
@@ -311,6 +322,11 @@ export async function saveFullCanvaToMasterAdmin(opts: {
   }
   if (apiOn) {
     try {
+      const previewPath =
+        typeof payload.previewDataUrl === 'string' &&
+        (payload.previewDataUrl.startsWith('/') || payload.previewDataUrl.startsWith('http'))
+          ? payload.previewDataUrl
+          : undefined;
       const row = await saveStudioDesign(MASTER_MEDIA_STORE_ID, {
         id: studioDesignId || undefined,
         editor_type: editorTypeFromCategory(payload.category),
@@ -321,8 +337,14 @@ export async function saveFullCanvaToMasterAdmin(opts: {
         design_json: {
           ...payload.designJson,
           masterLibrary: true,
+          masterDistributed: false,
           layers: payload.layers,
+          width: payload.width,
+          height: payload.height,
+          category: payload.category,
+          source: payload.source || 'master',
           updatedFromMasterCanva: true,
+          ...(previewPath ? { previewDataUrl: previewPath } : {}),
         },
         source: 'master',
       });

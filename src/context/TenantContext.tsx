@@ -516,6 +516,11 @@ interface TenantContextType {
   updateStoreSEOConfig: (storeId: string, updates: Partial<StoreSEOConfig>) => void;
   /** Master health hub: load SEO / payments / shipping for one store without switching active. */
   prefetchStoreHealthBundle: (storeId: string) => Promise<void>;
+  /**
+   * Load shipping/payments/coupons/seo extras on demand (not on dashboard boot).
+   * Call when merchant opens shipping, payments, coupons, SEO, or settings tabs.
+   */
+  ensureStoreRestData: (storeId?: string) => Promise<void>;
   connectGoogleAccount: (storeId: string, email: string) => void;
   disconnectGoogleAccount: (storeId: string) => void;
   submitUrlToGoogleIndexing: (
@@ -716,6 +721,7 @@ export function createFallbackTenantContext(): TenantContextType {
     },
     updateStoreSEOConfig: () => {},
     prefetchStoreHealthBundle: async () => {},
+    ensureStoreRestData: async () => {},
     connectGoogleAccount: () => {},
     disconnectGoogleAccount: () => {},
     submitUrlToGoogleIndexing: async () => ({ ok: false, message: 'Tenant not ready' }),
@@ -1619,10 +1625,13 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             (v) => ({ ok: true as const, v }),
             () => ({ ok: false as const, v: [] as Order[] }),
           );
-        const customersPromise = tenantApi.fetchCustomers(storeId).then(
-          (v) => ({ ok: true as const, v }),
-          () => ({ ok: false as const, v: [] as Customer[] }),
-        );
+        // Cap boot customers — full list loads on Customers tab (ensureStoreRestData / revalidate).
+        const customersPromise = tenantApi
+          .fetchCustomers(storeId, { page: 1, per_page: 80 })
+          .then(
+            (v) => ({ ok: true as const, v }),
+            () => ({ ok: false as const, v: [] as Customer[] }),
+          );
 
         void ordersPromise.then((ordersSettled) => {
           if (!ordersSettled.ok || !Array.isArray(ordersSettled.v)) return;
@@ -1906,7 +1915,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             break;
           }
           case 'customers': {
-            const customers = await tenantApi.fetchCustomers(storeId);
+            const customers = await tenantApi.fetchCustomers(storeId, { all: true });
             setCustomersMap((prev) => ({ ...prev, [storeId]: customers }));
             break;
           }
@@ -1930,7 +1939,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             return;
           }
           default:
-            await loadStoreScopedData(storeId);
+            await loadStoreScopedData(storeId, { tier: 'core' });
             break;
         }
         // Remote sync: local-only bump so we don't BroadcastChannel ping-pong
@@ -2299,26 +2308,15 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
         const activeId = preferred;
         void (async () => {
+          // Core only on boot — rest-tier (9 endpoints) waits for ensureStoreRestData (tab open).
           await loadStoreScopedData(activeId, { tier: 'core' }).catch(() => undefined);
           if (cancelled) return;
-          // Defer rest-tier (9 endpoints) until dashboard shell is idle — do not compete with catalog.
-          const scheduleRest = () => {
-            if (!cancelled) void loadStoreScopedData(activeId, { tier: 'rest' });
-          };
-          const ric = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
-          if (typeof ric === 'function') {
-            ric(scheduleRest, { timeout: 4000 });
-          } else {
-            window.setTimeout(scheduleRest, 2500);
-          }
           // Other stores load when opened. Prefetching every tenant blocks the active catalog
           // (3 stores now, 100 later).
-          if (!cancelled) {
-            bootFailCountRef.current = 0;
-            // localOnly — boot must not BroadcastChannel → softRefresh → boot loop
-            bumpCacheTag(platformTag(), { localOnly: true });
-            setCacheEpoch(getCacheEpoch() + 1);
-          }
+          bootFailCountRef.current = 0;
+          // localOnly — boot must not BroadcastChannel → softRefresh → boot loop
+          bumpCacheTag(platformTag(), { localOnly: true });
+          setCacheEpoch(getCacheEpoch() + 1);
         })();
       } catch (err) {
         if (cancelled) return;
@@ -2408,18 +2406,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
     }).catch(() => {});
 
-    void loadStoreScopedData(activeStoreId, { tier: 'core' }).then(() => {
-      if (cancelled || !hasLiveApiAuth()) return;
-      const scheduleRest = () => {
-        if (!cancelled) void loadStoreScopedData(activeStoreId, { tier: 'rest' });
-      };
-      const ric = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
-      if (typeof ric === 'function') {
-        ric(scheduleRest, { timeout: 4000 });
-      } else {
-        window.setTimeout(scheduleRest, 2500);
-      }
-    });
+    void loadStoreScopedData(activeStoreId, { tier: 'core' }).catch(() => undefined);
 
     return () => {
       cancelled = true;
@@ -6146,6 +6133,15 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setCacheEpoch((n) => n + 1);
   }, []);
 
+  const ensureStoreRestData = useCallback(
+    async (storeId?: string) => {
+      const sid = String(storeId || activeStoreIdRef.current || '').trim();
+      if (!sid || !API_MODE) return;
+      await loadStoreScopedData(sid, { tier: 'rest' }).catch(() => undefined);
+    },
+    [loadStoreScopedData],
+  );
+
   const connectGoogleAccount = (storeId: string, email: string) => {
     const clean = String(email || '').trim().toLowerCase();
     if (!clean.includes('@') || clean === 'admin@google.com') return;
@@ -6704,6 +6700,7 @@ export const TenantProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         currentSEOConfig,
         updateStoreSEOConfig,
         prefetchStoreHealthBundle,
+        ensureStoreRestData,
         connectGoogleAccount,
         disconnectGoogleAccount,
         submitUrlToGoogleIndexing,

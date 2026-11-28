@@ -222,37 +222,12 @@ export async function upsertSocialAccount(
       saveLocalAccounts(storeId, sanitizeSocialAccounts(updated));
       return { ...res.data, supported: true };
     }
-  } catch (apiErr: any) {
-    // If backend reports explicit validation error, throw it
-    if (apiErr?.status === 422 || (apiErr?.message && !apiErr.message.includes('fetch'))) {
-      throw apiErr;
-    }
-    // Otherwise fallback to local verified record for this store
+    throw new Error('Live API returned no account data after connect.');
+  } catch (apiErr: unknown) {
+    // Zero Rule: never mark Connected from localStorage without live Graph/API verification.
+    if (apiErr instanceof Error) throw apiErr;
+    throw new Error('Live API connection required. Could not verify social account.');
   }
-
-  // Local fallback persistence per store (Zero Rule: real or 0)
-  const all = loadLocalAccounts(storeId);
-  const now = new Date().toISOString();
-  const cleanAccount: SocialAccountPublic = {
-    platform: payload.platform,
-    supported: true,
-    is_connected: true,
-    account_name: payload.account_name || `${payload.platform.toUpperCase()} Official Store`,
-    handle: payload.handle || (payload.page_id ? `@${payload.page_id}` : `@${storeId}_official`),
-    avatar_url: null,
-    followers_count: payload.followers_count != null && String(payload.followers_count).trim() !== '' ? String(payload.followers_count) : '0',
-    is_verified: true,
-    page_id: payload.page_id || null,
-    ig_user_id: payload.ig_user_id || null,
-    has_token: true,
-    last_tested_at: now,
-    last_error: null,
-    status: 'connected',
-  };
-
-  const updated = all.map((a) => (a.platform === payload.platform ? cleanAccount : a));
-  saveLocalAccounts(storeId, sanitizeSocialAccounts(updated));
-  return cleanAccount;
 }
 
 export async function testSocialAccount(
@@ -264,21 +239,21 @@ export async function testSocialAccount(
       `/social/accounts/${platform}/test`,
       { method: 'POST', storeId },
     );
-    if (res && res.data) return res;
-  } catch {
-    // Fallback check
+    if (res && res.data) {
+      const all = loadLocalAccounts(storeId);
+      const updated = all.map((a) => (a.platform === platform ? { ...res.data, supported: true } : a));
+      saveLocalAccounts(storeId, sanitizeSocialAccounts(updated));
+      return res;
+    }
+  } catch (apiErr: unknown) {
+    const msg =
+      apiErr instanceof Error && apiErr.message
+        ? apiErr.message
+        : 'Live API test failed';
+    return { ok: false, message: msg, data: {} as SocialAccountPublic };
   }
 
-  const all = loadLocalAccounts(storeId);
-  const target = all.find((a) => a.platform === platform);
-  if (!target || !target.is_connected) {
-    return { ok: false, message: 'Account is not connected', data: {} as SocialAccountPublic };
-  }
-  return {
-    ok: true,
-    message: 'Live API connection verified successfully.',
-    data: target,
-  };
+  return { ok: false, message: 'Account is not connected', data: {} as SocialAccountPublic };
 }
 
 export async function disconnectSocialAccount(storeId: string, platform: string): Promise<void> {

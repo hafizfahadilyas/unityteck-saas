@@ -52,6 +52,7 @@ export interface ImportedStudioLayer {
   textAlign?: 'left' | 'center' | 'right';
   opacity?: number;
   imageUrl?: string;
+  fontFamily?: string;
   locked?: boolean;
 }
 

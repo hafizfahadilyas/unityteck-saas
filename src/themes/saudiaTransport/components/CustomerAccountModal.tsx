@@ -65,6 +65,8 @@ interface CustomerAccountModalProps {
   isOpen: boolean;
   onClose: () => void;
   isAr?: boolean;
+  /** Full page (no overlay) for /profile route — not a modal. */
+  layout?: 'modal' | 'page';
   onApplyGarageVehicle?: (brand: string, model: string, year: string) => void;
 }
 
@@ -72,6 +74,7 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
   isOpen,
   onClose,
   isAr = true,
+  layout = 'modal',
   onApplyGarageVehicle
 }) => {
   const { activeStore, currentOrders } = useTenant();
@@ -358,10 +361,21 @@ export const CustomerAccountModal: React.FC<CustomerAccountModalProps> = ({
 
   if (!isOpen) return null;
 
+  const isPage = layout === 'page';
+  const shellClass = isPage
+    ? 'relative mx-auto w-full max-w-2xl bg-slate-50 text-slate-900 rounded-3xl shadow-xl overflow-hidden flex flex-col min-h-[70vh] my-6'
+    : 'relative w-full max-w-2xl bg-slate-50 text-white rounded-3xl border border-[#d5a027]/40 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]';
+
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-fadeIn">
-      <div 
-        className="relative w-full max-w-2xl bg-slate-50 text-white rounded-3xl border border-[#d5a027]/40 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+    <div
+      className={
+        isPage
+          ? 'w-full px-3 sm:px-4 animate-fadeIn'
+          : 'fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-fadeIn'
+      }
+    >
+      <div
+        className={shellClass}
         onClick={(e) => e.stopPropagation()}
         dir={isAr ? 'rtl' : 'ltr'}
       >

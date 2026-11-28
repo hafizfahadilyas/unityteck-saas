@@ -17,6 +17,7 @@ import {
   ShoppingCart,
   CreditCard,
   Package,
+  Boxes,
   Users,
   Megaphone,
   Truck,
@@ -43,6 +44,22 @@ import {
 import { SouqEMakkahLogo, SouqEMakkahMark } from '../common/SouqEMakkahLogo';
 import { bindStoreChrome, currentChromeRevision, loadStoreChrome, readChromeCache } from '../../i18n/storeChrome';
 import { resolveStoreLogoSrc, withLogoCacheBust } from '../../utils/storeLogo';
+import { readStoreIdentity } from '../../themes/settings/storeIdentity';
+
+/** BAQI A4: sidebar logo from store row → identity (never placeholder tokens). */
+function resolveSidebarStoreLogo(
+  store: { id: string; name: string; logo?: string; phone?: string; whatsapp?: string } | null | undefined,
+): string {
+  if (!store?.id) return '';
+  const fromStore = resolveStoreLogoSrc(store.logo);
+  if (fromStore) return fromStore;
+  try {
+    const identity = readStoreIdentity(store.id, store);
+    return resolveStoreLogoSrc(identity.logoUrl);
+  } catch {
+    return '';
+  }
+}
 
 interface StoreSidebarProps {
   currentTab: string;
@@ -56,6 +73,7 @@ const STORE_IOS_ICON_TINT: Record<string, string> = {
   dashboard: '#007AFF',
   pages: '#5856D6',
   products: '#FF9500',
+  inventory: '#30D158',
   orders: '#FF2D55',
   customers: '#34C759',
   payments: '#AF52DE',
@@ -90,30 +108,88 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
   /** Locale-locked nav title — never mix EN into AR chrome (or vice versa). */
   const navTitle = (id: string) => labelForNav(locale, STORE_NAV_KEYS, id);
   const [logoEpoch, setLogoEpoch] = useState(0);
-  const [liveLogo, setLiveLogo] = useState(() => resolveStoreLogoSrc(activeStore?.logo));
+  const [liveLogo, setLiveLogo] = useState(() => resolveSidebarStoreLogo(activeStore));
   const sidebarLogoSrc = withLogoCacheBust(
-    liveLogo || resolveStoreLogoSrc(activeStore?.logo),
+    liveLogo || resolveSidebarStoreLogo(activeStore),
     logoEpoch || undefined,
   );
+  const storeLogoAlt = getStoreDisplayName(activeStore, isAr ? 'ar' : 'en') || (isAr ? 'شعار المتجر' : 'Store logo');
   const { canTab } = usePermissions();
   const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
-    setLiveLogo(resolveStoreLogoSrc(activeStore?.logo));
+    setLiveLogo(resolveSidebarStoreLogo(activeStore));
+    // Lazy theme hydrate (header/alt logo) — keep themeSettingsStore out of main chunk
+    let cancelled = false;
+    const storeId = activeStore?.id;
+    if (!storeId) return;
+    void import('../../themes/settings/themeSettingsStore')
+      .then(({ readAllThemeSettings }) => {
+        if (cancelled || !activeStore) return;
+        const theme = readAllThemeSettings(storeId, activeStore);
+        const fromHeader = resolveStoreLogoSrc(
+          (theme.customHeader?.logo as { imageUrl?: string } | undefined)?.imageUrl,
+        );
+        const fromAlt = resolveStoreLogoSrc(theme.general?.alternativeLogoUrl);
+        const fromThemeIdentity = resolveStoreLogoSrc(theme.identity?.logoUrl);
+        const next = fromHeader || fromAlt || fromThemeIdentity || resolveSidebarStoreLogo(activeStore);
+        if (next) setLiveLogo(next);
+      })
+      .catch(() => {
+        /* ignore */
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [activeStore?.id, activeStore?.logo]);
 
   useEffect(() => {
-    const onStoreIdentity = (event: Event) => {
-      const detail = (event as CustomEvent<{ storeId?: string; logo?: string }>).detail;
-      if (!detail?.storeId || detail.storeId !== activeStore?.id) return;
-      const next = resolveStoreLogoSrc(detail.logo);
-      if (!next) return;
+    const refreshLogo = (detailLogo?: string) => {
+      const fromEvent = resolveStoreLogoSrc(detailLogo);
+      const next = fromEvent || resolveSidebarStoreLogo(activeStore);
+      if (!next) {
+        setLiveLogo('');
+        return;
+      }
       setLiveLogo(next);
       setLogoEpoch(Date.now());
     };
+    const onStoreIdentity = (event: Event) => {
+      const detail = (event as CustomEvent<{ storeId?: string; logo?: string }>).detail;
+      if (!detail?.storeId || detail.storeId !== activeStore?.id) return;
+      refreshLogo(detail.logo);
+    };
+    const onThemeSettings = (event: Event) => {
+      const detail = (event as CustomEvent<{ storeId?: string }>).detail;
+      if (detail?.storeId && detail.storeId !== activeStore?.id) return;
+      refreshLogo();
+      void import('../../themes/settings/themeSettingsStore')
+        .then(({ readAllThemeSettings }) => {
+          if (!activeStore?.id) return;
+          const theme = readAllThemeSettings(activeStore.id, activeStore);
+          const next =
+            resolveStoreLogoSrc(
+              (theme.customHeader?.logo as { imageUrl?: string } | undefined)?.imageUrl,
+            ) ||
+            resolveStoreLogoSrc(theme.general?.alternativeLogoUrl) ||
+            resolveStoreLogoSrc(theme.identity?.logoUrl) ||
+            resolveSidebarStoreLogo(activeStore);
+          if (next) {
+            setLiveLogo(next);
+            setLogoEpoch(Date.now());
+          }
+        })
+        .catch(() => {
+          /* ignore */
+        });
+    };
     window.addEventListener('unityteck-store-updated', onStoreIdentity as EventListener);
-    return () => window.removeEventListener('unityteck-store-updated', onStoreIdentity as EventListener);
-  }, [activeStore?.id]);
+    window.addEventListener('unityteck-theme-settings', onThemeSettings as EventListener);
+    return () => {
+      window.removeEventListener('unityteck-store-updated', onStoreIdentity as EventListener);
+      window.removeEventListener('unityteck-theme-settings', onThemeSettings as EventListener);
+    };
+  }, [activeStore?.id, activeStore]);
 
   const selectTab = (tab: string) => {
     onSelectTab(tab);
@@ -195,7 +271,22 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
     }, 60);
   };
 
+  const openInventoryView = (
+    view: 'dashboard' | 'all' | 'warehouses' | 'movements' | 'transfers' | 'adjustments' | 'settings',
+  ) => {
+    try {
+      sessionStorage.setItem('unityteck-inventory-view', view);
+    } catch {
+      /* storage may be unavailable */
+    }
+    selectTab('inventory');
+    window.setTimeout(() => {
+      window.dispatchEvent(new CustomEvent('unityteck-inventory-view', { detail: view }));
+    }, 60);
+  };
+
   const isProductsFamily = ['products', 'categories', 'brands', 'media'].includes(currentTab);
+  const isInventoryFamily = currentTab === 'inventory';
   const isOrdersFamily = ['orders', 'invoices', 'appointments'].includes(currentTab);
   const isPaymentsFamily = currentTab === 'payments';
   /** Themes hub + Theme Store (former App Store) stay under one sidebar family */
@@ -281,6 +372,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
 
   const [openSubmenus, setOpenSubmenus] = useState<Record<string, boolean>>({
     products: true,
+    inventory: isInventoryFamily,
     orders: isOrdersFamily,
     payments: isPaymentsFamily,
     themes: isThemesFamily,
@@ -292,6 +384,9 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
   useEffect(() => {
     if (isProductsFamily) {
       setOpenSubmenus((prev) => ({ ...prev, products: true }));
+    }
+    if (isInventoryFamily) {
+      setOpenSubmenus((prev) => ({ ...prev, inventory: true }));
     }
     if (isOrdersFamily) {
       setOpenSubmenus((prev) => ({ ...prev, orders: true }));
@@ -313,6 +408,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
     }
   }, [
     isProductsFamily,
+    isInventoryFamily,
     isOrdersFamily,
     isPaymentsFamily,
     isThemesFamily,
@@ -327,6 +423,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
       { id: 'dashboard', icon: LayoutDashboard },
       { id: 'pages', icon: Files },
       { id: 'products', icon: Package },
+      { id: 'inventory', icon: Boxes },
       { id: 'orders', icon: ShoppingCart },
       { id: 'payments', icon: CreditCard },
       { id: 'customers', icon: Users },
@@ -454,8 +551,8 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
             {sidebarLogoSrc ? (
               <img
                 src={sidebarLogoSrc}
-                alt=""
-                className="w-full h-full object-cover rounded-full"
+                alt={storeLogoAlt}
+                className="w-full h-full object-contain rounded-full"
                 onError={(e) => {
                   const el = e.currentTarget;
                   el.style.display = 'none';
@@ -578,6 +675,7 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
         {navItems.map((item) => {
           const Icon = item.icon;
           const isProducts = item.id === 'products';
+          const isInventory = item.id === 'inventory';
           const isOrders = item.id === 'orders';
           const isPayments = item.id === 'payments';
           const isThemes = item.id === 'themes';
@@ -590,26 +688,35 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
           // Coming Soon = fixed disabled button (no click, no dropdown).
           const hasSubmenu =
             !comingSoon &&
-            (isProducts || isOrders || isPayments || isThemes || isMarketing || isShipping || isSettings);
+            (isProducts ||
+              isInventory ||
+              isOrders ||
+              isPayments ||
+              isThemes ||
+              isMarketing ||
+              isShipping ||
+              isSettings);
           const isActive = comingSoon
             ? false
             : isProducts
               ? isProductsFamily
-              : isOrders
-                ? isOrdersFamily
-                : isPayments
-                  ? isPaymentsFamily
-                  : isThemes
-                    ? isThemesFamily
-                    : isMarketing
-                      ? isMarketingFamily
-                      : isWhatsApp
-                        ? isCommToolsFamily
-                        : isSettings
-                          ? currentTab === 'settings' || currentTab === 'hosting' || currentTab === 'marketplace'
-                          : isAiHub
-                            ? currentTab === 'ai-media' || currentTab === 'analytics'
-                            : currentTab === item.id;
+              : isInventory
+                ? isInventoryFamily
+                : isOrders
+                  ? isOrdersFamily
+                  : isPayments
+                    ? isPaymentsFamily
+                    : isThemes
+                      ? isThemesFamily
+                      : isMarketing
+                        ? isMarketingFamily
+                        : isWhatsApp
+                          ? isCommToolsFamily
+                          : isSettings
+                            ? currentTab === 'settings' || currentTab === 'hosting' || currentTab === 'marketplace'
+                            : isAiHub
+                              ? currentTab === 'ai-media' || currentTab === 'analytics'
+                              : currentTab === item.id;
           const isSubmenuOpen = !comingSoon && Boolean(openSubmenus[item.id]);
 
           return (
@@ -619,10 +726,52 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                 disabled={comingSoon}
                 aria-disabled={comingSoon || undefined}
                 onMouseEnter={() => {
-                  if (item.id === 'canva') void import('./StoreCanvaStudio');
+                  if (item.id === 'canva') {
+                    void import('./StoreCanvaStudio');
+                    void import('../../services/canvaPptxPackIndex').then((m) =>
+                      m.loadPptxPackIndex(false),
+                    );
+                  } else if (item.id === 'products') {
+                    void import('./StoreProducts');
+                  } else if (item.id === 'orders') {
+                    void import('./StoreOrders');
+                  } else if (item.id === 'inventory') {
+                    void import('./StoreInventory');
+                  } else if (item.id === 'customers') {
+                    void import('./StoreCustomers');
+                  } else if (item.id === 'settings') {
+                    void import('./StoreSettings');
+                  } else if (item.id === 'shipping') {
+                    void import('./StoreShipping');
+                  } else if (item.id === 'payments') {
+                    void import('./StorePayments');
+                  } else if (item.id === 'ai-media') {
+                    void import('./StoreAiToolsHub');
+                  }
                 }}
                 onTouchStart={() => {
-                  if (item.id === 'canva') void import('./StoreCanvaStudio');
+                  if (item.id === 'canva') {
+                    void import('./StoreCanvaStudio');
+                    void import('../../services/canvaPptxPackIndex').then((m) =>
+                      m.loadPptxPackIndex(false),
+                    );
+                  } else if (item.id === 'products') {
+                    void import('./StoreProducts');
+                  } else if (item.id === 'orders') {
+                    void import('./StoreOrders');
+                  } else if (item.id === 'inventory') {
+                    void import('./StoreInventory');
+                  } else if (item.id === 'customers') {
+                    void import('./StoreCustomers');
+                  } else if (item.id === 'settings') {
+                    void import('./StoreSettings');
+                  } else if (item.id === 'shipping') {
+                    void import('./StoreShipping');
+                  } else if (item.id === 'payments') {
+                    void import('./StorePayments');
+                  } else if (item.id === 'ai-media') {
+                    void import('./StoreAiToolsHub');
+                  }
                 }}
                 onClick={() => {
                   if (comingSoon) return;
@@ -792,6 +941,88 @@ export const StoreSidebar: React.FC<StoreSidebarProps> = ({
                         <span className="truncate">{isAr ? sub.labelAr : sub.labelEn}</span>
                       </button>
                     ))}
+                </div>
+              )}
+
+              {/* Submenu for Inventory — Dashboard · All Inventory */}
+              {isInventory && !collapsed && isSubmenuOpen && isActive && (
+                <div className="store-subnav ps-7 pe-1 space-y-0.5 py-1">
+                  {(
+                    [
+                      {
+                        id: 'inv-dashboard',
+                        view: 'dashboard' as const,
+                        labelAr: 'لوحة المخزون',
+                        labelEn: 'Inventory Dashboard',
+                        color: 'bg-emerald-400',
+                      },
+                      {
+                        id: 'inv-all',
+                        view: 'all' as const,
+                        labelAr: 'كل المخزون',
+                        labelEn: 'All Inventory',
+                        color: 'bg-lime-400',
+                      },
+                      {
+                        id: 'inv-warehouses',
+                        view: 'warehouses' as const,
+                        labelAr: 'المستودعات',
+                        labelEn: 'Warehouses',
+                        color: 'bg-teal-400',
+                      },
+                      {
+                        id: 'inv-movements',
+                        view: 'movements' as const,
+                        labelAr: 'حركات المخزون',
+                        labelEn: 'Stock Movements',
+                        color: 'bg-sky-400',
+                      },
+                      {
+                        id: 'inv-transfers',
+                        view: 'transfers' as const,
+                        labelAr: 'نقل المخزون',
+                        labelEn: 'Stock Transfers',
+                        color: 'bg-cyan-400',
+                      },
+                      {
+                        id: 'inv-adjustments',
+                        view: 'adjustments' as const,
+                        labelAr: 'تعديل المخزون والجرد',
+                        labelEn: 'Adjustment & Stocktaking',
+                        color: 'bg-amber-400',
+                      },
+                      {
+                        id: 'inv-settings',
+                        view: 'settings' as const,
+                        labelAr: 'إعدادات المخزون',
+                        labelEn: 'Inventory Settings',
+                        color: 'bg-slate-400',
+                      },
+                    ] as const
+                  ).map((sub) => {
+                    let activeView = 'dashboard';
+                    try {
+                      activeView = sessionStorage.getItem('unityteck-inventory-view') || 'dashboard';
+                    } catch {
+                      /* ignore */
+                    }
+                    const subActive = currentTab === 'inventory' && activeView === sub.view;
+                    return (
+                      <button
+                        key={sub.id}
+                        type="button"
+                        onClick={() => openInventoryView(sub.view)}
+                        className={`w-full text-start py-1.5 px-2 rounded-lg text-[11.5px] transition-colors flex items-center gap-2 cursor-pointer ${
+                          subActive
+                            ? 'font-bold text-white bg-white/15 shadow-xs'
+                            : 'font-semibold text-slate-200 hover:text-white hover:bg-white/10'
+                        }`}
+                      >
+                        <span className={`w-1.5 h-1.5 rounded-full ${sub.color} shrink-0`} />
+                        <span className="truncate">{isAr ? sub.labelAr : sub.labelEn}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
 

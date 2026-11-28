@@ -50,6 +50,7 @@ import { captureTrafficSource } from '../../utils/trafficSource';
 import { trackStorefrontEvent } from '../../utils/storefrontAnalytics';
 import { getDefaultStoreTheme } from '../../auth/defaultTheme';
 import { isSouqCommonTenant } from '../souqCommon/isSouqCommonTenant';
+import { buildSouqStorefrontCssVars } from '../souqCommon/souqStorefrontCssVars';
 
 interface MeccaGiftsThemeViewProps {
   initialPage?: string;
@@ -103,18 +104,35 @@ const MeccaGiftsInner: React.FC<MeccaGiftsThemeViewProps> = ({ initialPage, isAd
   }, []);
 
   const activeBlocks = useMemo(() => {
+    if (!activeStore?.id) return [];
     // Common tenants must NOT load flora blocks — use active / default theme id
     const themeId = isSouq ? activeThemeId || 'theme-souq-common-retail' : 'theme-flora-luxe';
     return getLiveOrStoredBlocks(activeStore.id, themeId, activeStore).filter(
       (b) => b.visible !== false && b.type !== 'header' && b.type !== 'footer'
     );
-  }, [activeStore.id, activeStore, blocksTick, isSouq, activeThemeId]);
+  }, [activeStore?.id, activeStore, blocksTick, isSouq, activeThemeId]);
 
   const themeSettings = useMemo(() => {
+    if (!activeStore?.id) {
+      return { maintenance: { enabled: false }, colors: {} } as ReturnType<typeof readAllThemeSettings>;
+    }
     return readAllThemeSettings(activeStore.id, activeStore);
-  }, [activeStore.id, activeStore]);
+  }, [activeStore?.id, activeStore]);
 
   const isMaintenance = Boolean(themeSettings.maintenance?.enabled && !isAdminBypass);
+
+  const souqCssVars = useMemo(() => {
+    if (!isSouq) return undefined;
+    return buildSouqStorefrontCssVars(themeSettings) as React.CSSProperties;
+  }, [isSouq, themeSettings]);
+
+  useEffect(() => {
+    if (!isSouq || typeof document === 'undefined') return;
+    const font = souqCssVars?.['--souq-font' as keyof React.CSSProperties];
+    if (typeof font === 'string' && font.trim()) {
+      document.documentElement.style.setProperty('--souq-font', font);
+    }
+  }, [isSouq, souqCssVars]);
 
   // Dynamic products per section derived from store catalog with rich fallbacks
   const sectionProducts = useMemo(() => {
@@ -173,202 +191,346 @@ const MeccaGiftsInner: React.FC<MeccaGiftsThemeViewProps> = ({ initialPage, isAd
     );
   }
 
+  const wrapPublishedBlock = (b: ThemeBlockElement, node: React.ReactNode) => {
+    const s = (b.settings && typeof b.settings === 'object' ? b.settings : {}) as Record<string, any>;
+    const style: React.CSSProperties = {};
+    if (s.bgColor) style.backgroundColor = s.bgColor;
+    if (s.textColor) style.color = s.textColor;
+    if (s.paddingTop != null && s.paddingTop !== '') style.paddingTop = `${Number(s.paddingTop)}px`;
+    if (s.paddingBottom != null && s.paddingBottom !== '') style.paddingBottom = `${Number(s.paddingBottom)}px`;
+    if (s.marginTop != null && s.marginTop !== '') style.marginTop = `${Number(s.marginTop)}px`;
+    if (s.marginBottom != null && s.marginBottom !== '') style.marginBottom = `${Number(s.marginBottom)}px`;
+    if (s.minHeight != null && s.minHeight !== '') style.minHeight = `${Number(s.minHeight)}px`;
+    if (s.bgImage) {
+      style.backgroundImage = `url("${s.bgImage}")`;
+      style.backgroundSize = s.bgSize && s.bgSize !== 'default' ? s.bgSize : 'cover';
+      style.backgroundPosition = s.bgPosition && s.bgPosition !== 'default' ? s.bgPosition : 'center';
+      style.backgroundRepeat = s.bgRepeat || 'no-repeat';
+    }
+    const hasStyle = Object.keys(style).length > 0;
+    if (!hasStyle) return <React.Fragment key={b.id}>{node}</React.Fragment>;
+    return (
+      <div key={b.id} data-block-id={b.id} data-block-type={b.type} style={style}>
+        {node}
+      </div>
+    );
+  };
+
   const renderSectionBlock = (b: ThemeBlockElement) => {
+    const s = b.settings;
     switch (b.type) {
       case 'hero_slider':
-      case 'hero':
-        return <MotionHeroSlider key={b.id} />;
+      case 'hero': {
+        const slides = Array.isArray(s?.slides) && s.slides.length > 0 ? s.slides : undefined;
+        return wrapPublishedBlock(
+          b,
+          <MotionHeroSlider slides={slides} templateStyle={b.templateStyle} />,
+        );
+      }
       case 'brand_logos':
       case 'marquee_banner':
-        return <MarqueeBanner key={b.id} />;
+        return wrapPublishedBlock(b, <MarqueeBanner />);
       case 'store_features_bar':
       case 'features':
-        return <StoreFeaturesBar key={b.id} />;
+        return wrapPublishedBlock(b, <StoreFeaturesBar />);
       case 'circle_categories':
-        return <TopCircularCategories key={b.id} />;
+        return wrapPublishedBlock(
+          b,
+          <TopCircularCategories
+            categories={s?.categories}
+            columns={s?.columns}
+            titleAr={s?.titleAr || s?.mainTitleAr}
+            titleEn={s?.titleEn || s?.mainTitleEn}
+            templateStyle={b.templateStyle}
+            placeholderImage={s?.placeholderImage}
+          />,
+        );
       case 'best_sellers':
-        return <BestSellersSection key={b.id} />;
+        if (isSouq) {
+          return wrapPublishedBlock(
+            b,
+            <ProductSectionSlider
+              title={locale === 'ar' ? (s?.titleAr || 'الأكثر مبيعاً') : (s?.titleEn || 'Top selling products')}
+              titleEn={s?.titleEn || 'Top selling products'}
+              subtitle={
+                locale === 'ar'
+                  ? (s?.subtitleAr || 'المنتجات الأكثر طلباً من عملائك')
+                  : (s?.subtitleEn || 'Most ordered items from your catalog')
+              }
+              subtitleEn={s?.subtitleEn || 'Most ordered items from your catalog'}
+              products={currentProducts || products}
+              categoryFilter={s?.categoryFilter || ''}
+              limit={s?.limit || 6}
+              columns={Number(s?.columns) || 3}
+              layout={s?.layout || 'slider'}
+              cardVariantMode={s?.cardVariantMode === 'single' ? 'single' : 'mixed'}
+              templateStyle={b.templateStyle}
+            />,
+          );
+        }
+        return wrapPublishedBlock(
+          b,
+          <BestSellersSection
+            settings={{
+              ...s,
+              titleEn: s?.titleEn || 'Top selling products',
+              titleAr: s?.titleAr || 'الأكثر مبيعاً',
+              subtitleEn: s?.subtitleEn || 'Best sellers from your live catalog',
+              subtitleAr: s?.subtitleAr || 'الأكثر طلباً من كتالوجك الحقيقي',
+            }}
+          />,
+        );
       case 'promo_countdown_banner':
       case 'special_offer':
-        return <PromoCountdownBanner key={b.id} />;
+        return wrapPublishedBlock(b, <PromoCountdownBanner />);
       case 'curated_showcase':
       case 'detailed_products':
-        return <CuratedShowcase key={b.id} />;
+        return wrapPublishedBlock(b, <CuratedShowcase />);
       case 'product_videos':
       case 'social_reels':
       case 'video_reels':
-        return <SocialReelsSection key={b.id} />;
+        return wrapPublishedBlock(
+          b,
+          <SocialReelsSection templateStyle={b.templateStyle} placeholderImage={s?.placeholderImage} />,
+        );
       case 'product_tabs':
-        return (
+        return wrapPublishedBlock(
+          b,
           <ProductSectionSlider
-            key={b.id}
             title={
               locale === 'ar'
-                ? b.settings?.titleAr || 'أحدث المنتجات والعروض'
-                : b.settings?.titleEn || 'Latest Products & Offers'
+                ? s?.titleAr || 'أحدث المنتجات والعروض'
+                : s?.titleEn || 'Latest Products & Offers'
             }
-            titleEn={b.settings?.titleEn || 'Latest Products & Offers'}
+            titleEn={s?.titleEn || 'Latest Products & Offers'}
             subtitle={
               locale === 'ar'
-                ? b.settings?.subtitleAr || 'تشكيلة مختارة تلبي أعلى معايير الجودة'
-                : b.settings?.subtitleEn || 'Handpicked selection of quality products'
+                ? s?.subtitleAr || 'تشكيلة مختارة تلبي أعلى معايير الجودة'
+                : s?.subtitleEn || 'Handpicked selection of quality products'
             }
-            subtitleEn={b.settings?.subtitleEn || 'Handpicked selection of quality products'}
+            subtitleEn={s?.subtitleEn || 'Handpicked selection of quality products'}
             products={currentProducts || products}
-            categoryFilter={b.settings?.categoryFilter || ''}
-            limit={b.settings?.limit || 8}
-            layout={b.settings?.layout || 'slider'}
-          />
+            categoryFilter={s?.categoryFilter || ''}
+            limit={s?.limit || 6}
+            layout={s?.layout || 'slider'}
+            columns={Number(s?.columns) || 3}
+            cardVariantMode={s?.cardVariantMode === 'mixed' ? 'mixed' : 'single'}
+            templateStyle={b.templateStyle}
+          />,
         );
       case 'discounted_bouquets_3d':
         if (isSouq) return null;
-        return <DiscountedBouquets3DGallery key={b.id} products={sectionProducts.discounted} />;
+        return wrapPublishedBlock(
+          b,
+          <DiscountedBouquets3DGallery products={sectionProducts.discounted} />,
+        );
       case 'sec_natural_flowers':
       case 'product_section_natural':
         if (isSouq) {
-          return (
+          return wrapPublishedBlock(
+            b,
             <ProductSectionSlider
-              key={b.id}
-              title={locale === 'ar' ? (b.settings?.titleAr || 'منتجات مختارة ومميزة') : (b.settings?.titleEn || 'Featured Products')}
-              titleEn={b.settings?.titleEn || 'Featured Products'}
-              subtitle={locale === 'ar' ? (b.settings?.subtitleAr || 'تشكيلة تلبي مختلف الاحتياجات بأعلى معايير الجودة') : (b.settings?.subtitleEn || 'Carefully curated items meeting the highest quality standards')}
-              subtitleEn={b.settings?.subtitleEn || 'Carefully curated items meeting the highest quality standards'}
+              title={locale === 'ar' ? (s?.titleAr || 'منتجات مختارة ومميزة') : (s?.titleEn || 'Featured Products')}
+              titleEn={s?.titleEn || 'Featured Products'}
+              subtitle={locale === 'ar' ? (s?.subtitleAr || 'تشكيلة تلبي مختلف الاحتياجات بأعلى معايير الجودة') : (s?.subtitleEn || 'Carefully curated items meeting the highest quality standards')}
+              subtitleEn={s?.subtitleEn || 'Carefully curated items meeting the highest quality standards'}
               products={currentProducts || products}
-              categoryFilter={b.settings?.categoryFilter || ''}
-              limit={b.settings?.limit || 6}
-              layout={b.settings?.layout || 'slider'}
-            />
+              categoryFilter={s?.categoryFilter || ''}
+              limit={s?.limit || 6}
+              columns={Number(s?.columns) || 3}
+              layout={s?.layout || 'slider'}
+              cardVariantMode={s?.cardVariantMode === 'single' ? 'single' : 'mixed'}
+              templateStyle={b.templateStyle}
+            />,
           );
         }
-        return (
+        return wrapPublishedBlock(
+          b,
           <ProductSectionSlider
-            key={b.id}
-            title={locale === 'ar' ? (b.settings?.titleAr || 'باقات الورود الطبيعية') : (b.settings?.titleEn || 'Natural Fresh Flower Bouquets')}
-            titleEn={b.settings?.titleEn || 'Natural Fresh Flower Bouquets'}
-            subtitle={locale === 'ar' ? (b.settings?.subtitleAr || 'أجود أنواع الجوري الهولندي والإكوادوري المنسق بأيدي أمهر الخبراء') : (b.settings?.subtitleEn || 'Finest Dutch and Ecuadorian long-stem roses tailored by master florists')}
-            subtitleEn={b.settings?.subtitleEn || 'Finest Dutch and Ecuadorian long-stem roses tailored by master florists'}
+            title={locale === 'ar' ? (s?.titleAr || 'باقات الورود الطبيعية') : (s?.titleEn || 'Natural Fresh Flower Bouquets')}
+            titleEn={s?.titleEn || 'Natural Fresh Flower Bouquets'}
+            subtitle={locale === 'ar' ? (s?.subtitleAr || 'أجود أنواع الجوري الهولندي والإكوادوري المنسق بأيدي أمهر الخبراء') : (s?.subtitleEn || 'Finest Dutch and Ecuadorian long-stem roses tailored by master florists')}
+            subtitleEn={s?.subtitleEn || 'Finest Dutch and Ecuadorian long-stem roses tailored by master florists'}
             products={sectionProducts.natural}
             categoryFilter="باقات الورود الطبيعية"
-            limit={b.settings?.limit || 6}
-            layout={b.settings?.layout || 'slider'}
-          />
+            limit={s?.limit || 6}
+            layout={s?.layout || 'slider'}
+          />,
         );
       case 'sec_chocolate_roses':
       case 'product_section_chocolate':
         if (isSouq) {
-          return (
+          return wrapPublishedBlock(
+            b,
             <ProductSectionSlider
-              key={b.id}
-              title={locale === 'ar' ? (b.settings?.titleAr || 'أحدث العروض والمنتجات') : (b.settings?.titleEn || 'Latest Offers & Products')}
-              titleEn={b.settings?.titleEn || 'Latest Offers & Products'}
-              subtitle={locale === 'ar' ? (b.settings?.subtitleAr || 'أفضل المنتجات بأسعار تنافسية وجودة عالية') : (b.settings?.subtitleEn || 'Best products at competitive prices')}
-              subtitleEn={b.settings?.subtitleEn || 'Best products at competitive prices'}
+              title={locale === 'ar' ? (s?.titleAr || 'أحدث العروض والمنتجات') : (s?.titleEn || 'Latest Offers & Products')}
+              titleEn={s?.titleEn || 'Latest Offers & Products'}
+              subtitle={locale === 'ar' ? (s?.subtitleAr || 'أفضل المنتجات بأسعار تنافسية وجودة عالية') : (s?.subtitleEn || 'Best products at competitive prices')}
+              subtitleEn={s?.subtitleEn || 'Best products at competitive prices'}
               products={currentProducts || products}
-              categoryFilter={b.settings?.categoryFilter || ''}
-              limit={b.settings?.limit || 6}
-              layout={b.settings?.layout || 'slider'}
-            />
+              categoryFilter={s?.categoryFilter || ''}
+              limit={s?.limit || 6}
+              columns={Number(s?.columns) || 3}
+              layout={s?.layout || 'slider'}
+              cardVariantMode={s?.cardVariantMode === 'single' ? 'single' : 'mixed'}
+              templateStyle={b.templateStyle}
+            />,
           );
         }
-        return (
+        return wrapPublishedBlock(
+          b,
           <ProductSectionSlider
-            key={b.id}
-            title={locale === 'ar' ? (b.settings?.titleAr || 'ورد وشوكولاتة بلجيكية فاخرة') : (b.settings?.titleEn || 'Roses & Luxury Belgian Chocolates')}
-            titleEn={b.settings?.titleEn || 'Roses & Luxury Belgian Chocolates'}
-            subtitle={locale === 'ar' ? (b.settings?.subtitleAr || 'أفخم تشكيلات باتشي وبستاني المنسقة مع باقات الجوري الساحرة') : (b.settings?.subtitleEn || 'Signature Patchi and Bostani chocolate boxes paired with fresh roses')}
-            subtitleEn={b.settings?.subtitleEn || 'Signature Patchi and Bostani chocolate boxes paired with fresh roses'}
+            title={locale === 'ar' ? (s?.titleAr || 'ورد وشوكولاتة بلجيكية فاخرة') : (s?.titleEn || 'Roses & Luxury Belgian Chocolates')}
+            titleEn={s?.titleEn || 'Roses & Luxury Belgian Chocolates'}
+            subtitle={locale === 'ar' ? (s?.subtitleAr || 'أفخم تشكيلات باتشي وبستاني المنسقة مع باقات الجوري الساحرة') : (s?.subtitleEn || 'Signature Patchi and Bostani chocolate boxes paired with fresh roses')}
+            subtitleEn={s?.subtitleEn || 'Signature Patchi and Bostani chocolate boxes paired with fresh roses'}
             products={sectionProducts.chocolate}
             categoryFilter="ورد وشوكولاتة بلجيكية فاخرة"
-            limit={b.settings?.limit || 6}
-            layout={b.settings?.layout || 'slider'}
-          />
+            limit={s?.limit || 6}
+            layout={s?.layout || 'slider'}
+          />,
         );
       case 'sec_luxury_gifts':
       case 'product_section_luxury':
         if (isSouq) {
-          return (
+          return wrapPublishedBlock(
+            b,
             <ProductSectionSlider
-              key={b.id}
-              title={locale === 'ar' ? (b.settings?.titleAr || 'الأكثر طلباً ورواجاً') : (b.settings?.titleEn || 'Most Popular Items')}
-              titleEn={b.settings?.titleEn || 'Most Popular Items'}
-              subtitle={locale === 'ar' ? (b.settings?.subtitleAr || 'تشكيلة مختارة من أكثر المنتجات طلباً من عملائنا') : (b.settings?.subtitleEn || 'Top trending products loved by shoppers')}
-              subtitleEn={b.settings?.subtitleEn || 'Top trending products loved by shoppers'}
+              title={locale === 'ar' ? (s?.titleAr || 'الأكثر طلباً ورواجاً') : (s?.titleEn || 'Most Popular Items')}
+              titleEn={s?.titleEn || 'Most Popular Items'}
+              subtitle={locale === 'ar' ? (s?.subtitleAr || 'تشكيلة مختارة من أكثر المنتجات طلباً من عملائنا') : (s?.subtitleEn || 'Top trending products loved by shoppers')}
+              subtitleEn={s?.subtitleEn || 'Top trending products loved by shoppers'}
               products={currentProducts || products}
-              categoryFilter={b.settings?.categoryFilter || ''}
-              limit={b.settings?.limit || 6}
-              layout={b.settings?.layout || 'slider'}
-            />
+              categoryFilter={s?.categoryFilter || ''}
+              limit={s?.limit || 6}
+              columns={Number(s?.columns) || 3}
+              layout={s?.layout || 'slider'}
+              cardVariantMode={s?.cardVariantMode === 'single' ? 'single' : 'mixed'}
+              templateStyle={b.templateStyle}
+            />,
           );
         }
-        return (
+        return wrapPublishedBlock(
+          b,
           <ProductSectionSlider
-            key={b.id}
-            title={locale === 'ar' ? (b.settings?.titleAr || 'هدايا ملكية فاخرة (رجالية ونسائية)') : (b.settings?.titleEn || 'Royal Luxury Gift Sets (Men & Women)')}
-            titleEn={b.settings?.titleEn || 'Royal Luxury Gift Sets (Men & Women)'}
-            subtitle={locale === 'ar' ? (b.settings?.subtitleAr || 'أطقم هدايا استثنائية تضم عطوراً فاخرة، ساعات، أطقم مجوهرات وباقات زهور نضرة') : (b.settings?.subtitleEn || 'Signature executive and feminine luxury gift sets with blooms and fine accessories')}
-            subtitleEn={b.settings?.subtitleEn || 'Signature executive and feminine luxury gift sets with blooms and fine accessories'}
+            title={locale === 'ar' ? (s?.titleAr || 'هدايا ملكية فاخرة (رجالية ونسائية)') : (s?.titleEn || 'Royal Luxury Gift Sets (Men & Women)')}
+            titleEn={s?.titleEn || 'Royal Luxury Gift Sets (Men & Women)'}
+            subtitle={locale === 'ar' ? (s?.subtitleAr || 'أطقم هدايا استثنائية تضم عطوراً فاخرة، ساعات، أطقم مجوهرات وباقات زهور نضرة') : (s?.subtitleEn || 'Signature executive and feminine luxury gift sets with blooms and fine accessories')}
+            subtitleEn={s?.subtitleEn || 'Signature executive and feminine luxury gift sets with blooms and fine accessories'}
             products={sectionProducts.luxury}
             categoryFilter="هدايا رجالية"
-            limit={b.settings?.limit || 6}
-            layout={b.settings?.layout || 'slider'}
-          />
+            limit={s?.limit || 6}
+            layout={s?.layout || 'slider'}
+          />,
         );
       case 'trending_this_week':
-        if (isSouq) return null;
-        return <TrendingThisWeekSection key={b.id} />;
+        if (isSouq) {
+          return wrapPublishedBlock(
+            b,
+            <ProductSectionSlider
+              title={
+                locale === 'ar'
+                  ? (s?.titleAr || 'الأكثر رواجاً هذا الأسبوع')
+                  : (s?.titleEn || 'Trending this week')
+              }
+              titleEn={s?.titleEn || 'Trending this week'}
+              subtitle={
+                locale === 'ar'
+                  ? (s?.subtitleAr || 'اختيارات شائعة من متجرك')
+                  : (s?.subtitleEn || 'Popular picks from your store')
+              }
+              subtitleEn={s?.subtitleEn || 'Popular picks from your store'}
+              products={currentProducts || products}
+              categoryFilter={s?.categoryFilter || ''}
+              limit={s?.limit || 6}
+              columns={Number(s?.columns) || 3}
+              layout={s?.layout || 'slider'}
+              cardVariantMode={s?.cardVariantMode === 'single' ? 'single' : 'mixed'}
+              templateStyle={b.templateStyle}
+            />,
+          );
+        }
+        return wrapPublishedBlock(
+          b,
+          <TrendingThisWeekSection
+            settings={{
+              ...s,
+              titleEn: s?.titleEn,
+              titleAr: s?.titleAr,
+            }}
+          />,
+        );
       case 'occasion_why_us':
         if (isSouq) return null;
-        return <OccasionAndWhyUsSection key={b.id} />;
+        return wrapPublishedBlock(b, <OccasionAndWhyUsSection settings={s} />);
       case 'custom_gift_banner':
         if (isSouq) return null;
-        return <CustomGiftBanner key={b.id} />;
+        return wrapPublishedBlock(b, <CustomGiftBanner settings={s} />);
       case 'promo_banners_pair':
-        return <PromoBannersPair key={b.id} />;
+        return wrapPublishedBlock(
+          b,
+          <PromoBannersPair
+            settings={{
+              ...s,
+              single: s?.single || b.templateStyle === 'promo-banner',
+              templateStyle: b.templateStyle,
+            }}
+          />,
+        );
       case 'metrics_section':
-        return <MetricsSection key={b.id} />;
+        return wrapPublishedBlock(b, <MetricsSection settings={s} />);
       case 'featured_collections':
-        return <FeaturedCollectionsSection key={b.id} />;
+        return wrapPublishedBlock(b, <FeaturedCollectionsSection settings={s} />);
       case 'featured_products':
       case 'promotions': {
         const pool =
           (currentProducts && currentProducts.length > 0
             ? currentProducts
             : products) || [];
-        return (
+        return wrapPublishedBlock(
+          b,
           <ProductSectionSlider
-            key={b.id}
             title={
               locale === 'ar'
-                ? b.settings?.titleAr || (b.type === 'promotions' ? 'عروض' : 'منتجات مميزة')
-                : b.settings?.titleEn || (b.type === 'promotions' ? 'Promotions' : 'Featured Products')
+                ? s?.titleAr || (b.type === 'promotions' ? 'عروض' : 'منتجات مميزة')
+                : s?.titleEn || (b.type === 'promotions' ? 'Promotions' : 'Featured Products')
             }
-            titleEn={b.settings?.titleEn || (b.type === 'promotions' ? 'Promotions' : 'Featured Products')}
+            titleEn={s?.titleEn || (b.type === 'promotions' ? 'Promotions' : 'Featured Products')}
             subtitle={
               locale === 'ar'
-                ? b.settings?.subtitleAr || 'منتجات متجرك من الكتالوج الحقيقي'
-                : b.settings?.subtitleEn || 'Products from your live catalog'
+                ? s?.subtitleAr || 'منتجات متجرك من الكتالوج الحقيقي'
+                : s?.subtitleEn || 'Products from your live catalog'
             }
-            subtitleEn={b.settings?.subtitleEn || 'Products from your live catalog'}
-            products={pool.slice(0, b.settings?.limit || 8)}
+            subtitleEn={s?.subtitleEn || 'Products from your live catalog'}
+            products={pool.slice(0, s?.limit || 6)}
             categoryFilter=""
-            limit={b.settings?.limit || 8}
-            layout={b.settings?.layout || 'grid'}
-          />
+            limit={s?.limit || 6}
+            columns={s?.columns || 3}
+            layout={s?.layout || (String(b.templateStyle || '').includes('slider') ? 'slider' : 'grid')}
+            cardVariantMode={s?.cardVariantMode === 'mixed' ? 'mixed' : 'single'}
+            templateStyle={b.templateStyle}
+          />,
         );
       }
       case 'reviews':
       case 'testimonials':
-        return <TestimonialsSection key={b.id} />;
+        return wrapPublishedBlock(b, <TestimonialsSection settings={s} />);
       case 'newsletter':
-        return <NewsletterSection key={b.id} />;
+        return wrapPublishedBlock(b, <NewsletterSection />);
       case 'faq':
-        return <FaqSection key={b.id} />;
+        return wrapPublishedBlock(b, <FaqSection settings={s} />);
       case 'offer_video_banner':
-        return <OfferVideoBanner key={b.id} />;
+        return wrapPublishedBlock(b, <OfferVideoBanner />);
       case 'magazine_section':
-        return <MagazineSection key={b.id} />;
+        return wrapPublishedBlock(
+          b,
+          <MagazineSection templateStyle={b.templateStyle} placeholderImage={s?.placeholderImage} />,
+        );
       case 'shop_by_category':
-        return <ShopByCategorySection key={b.id} />;
+        return wrapPublishedBlock(
+          b,
+          <ShopByCategorySection templateStyle={b.templateStyle} settings={s} />,
+        );
       default:
         return null;
     }
@@ -376,10 +538,12 @@ const MeccaGiftsInner: React.FC<MeccaGiftsThemeViewProps> = ({ initialPage, isAd
 
   return (
     <div
-      className={`min-h-screen flex flex-col font-sans relative overflow-x-hidden w-full max-w-[100vw] ${
+      data-theme={isSouq ? 'souq-common' : undefined}
+      style={souqCssVars}
+      className={`min-h-screen flex flex-col relative overflow-x-hidden w-full max-w-[100vw] ${
         isSouq
-          ? 'bg-white text-[#111827] selection:bg-[#0f766e]/20'
-          : 'bg-[#FAF9F5] text-[#202521] selection:bg-[#102a1c]/20'
+          ? 'souq-common-theme-root bg-[var(--souq-card-bg,#ffffff)] text-[var(--souq-text,#111827)] selection:bg-[color-mix(in_srgb,var(--souq-primary)_20%,transparent)]'
+          : 'font-sans bg-[#FAF9F5] text-[#202521] selection:bg-[#102a1c]/20'
       }`}
     >
       {/* Branded Luxury Storefront Preloader */}

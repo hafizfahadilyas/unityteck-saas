@@ -13,13 +13,14 @@ type Props = {
 };
 
 /**
- * Horizontal luxury carousel — snap cards, high-contrast readable navigation, smooth & infinite loop.
- * Mobile & desktop touch-friendly: smooth momentum scrolling, readable controls, infinite lifetime loop.
+ * Ultra-smooth RTL/LTR horizontal luxury carousel.
+ * - Uses native touch momentum without fighting CSS scroll-behavior during finger drag.
+ * - Desktop hairline arrow controls; clean non-overlapping pill dots on mobile & desktop.
  */
 export const AlsaeediInfiniteCarousel: React.FC<Props> = ({
   isAr = true,
   children,
-  autoMs = 4500,
+  autoMs = 4800,
   className = '',
   labelPrev,
   labelNext,
@@ -31,43 +32,60 @@ export const AlsaeediInfiniteCarousel: React.FC<Props> = ({
   const touchActiveRef = useRef(false);
   const items = React.Children.toArray(children).filter(Boolean);
 
-  // Track active slide on scroll
+  // Accurate RTL/LTR active slide detection via bounding rects
   useEffect(() => {
     const el = scrollerRef.current;
     if (!el || items.length === 0) return;
 
-    let timeoutId: number;
+    let rafId = 0;
+    const updateActive = () => {
+      const slides = Array.from(el.querySelectorAll<HTMLElement>('[data-alsaeedi-slide]'));
+      if (slides.length === 0) return;
+      const containerRect = el.getBoundingClientRect();
+      let bestIdx = 0;
+      let bestDist = Infinity;
+      slides.forEach((slide, idx) => {
+        const rect = slide.getBoundingClientRect();
+        const dist = Math.abs(
+          isAr ? containerRect.right - rect.right : rect.left - containerRect.left,
+        );
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIdx = idx;
+        }
+      });
+      setActiveIndex(bestIdx);
+    };
+
     const handleScroll = () => {
-      window.clearTimeout(timeoutId);
-      timeoutId = window.setTimeout(() => {
-        const scrollLeft = Math.abs(el.scrollLeft);
-        const card = el.querySelector<HTMLElement>('[data-alsaeedi-slide]');
-        const step = card ? card.offsetWidth + 16 : el.clientWidth;
-        const index = Math.round(scrollLeft / step);
-        setActiveIndex(Math.min(items.length - 1, Math.max(0, index)));
-      }, 50);
+      window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(updateActive);
     };
 
     el.addEventListener('scroll', handleScroll, { passive: true });
     return () => {
-      window.clearTimeout(timeoutId);
+      window.cancelAnimationFrame(rafId);
       el.removeEventListener('scroll', handleScroll);
     };
-  }, [items.length]);
+  }, [items.length, isAr]);
 
   const scrollToSlide = useCallback(
     (index: number) => {
       const el = scrollerRef.current;
       if (!el) return;
-      const card = el.querySelector<HTMLElement>('[data-alsaeedi-slide]');
-      const step = card ? card.offsetWidth + 16 : el.clientWidth * 0.85;
-      const targetPos = index * step;
-      const isRtl = isAr;
-      const scrollPos = isRtl ? -targetPos : targetPos;
-      el.scrollTo({ left: scrollPos, behavior: 'smooth' });
-      setActiveIndex(index);
+      const slides = Array.from(el.querySelectorAll<HTMLElement>('[data-alsaeedi-slide]'));
+      const clamped = Math.max(0, Math.min(slides.length - 1, index));
+      const target = slides[clamped];
+      if (!target) return;
+      const containerRect = el.getBoundingClientRect();
+      const targetRect = target.getBoundingClientRect();
+      const delta = isAr
+        ? targetRect.right - containerRect.right
+        : targetRect.left - containerRect.left;
+      el.scrollBy({ left: delta, behavior: 'smooth' });
+      setActiveIndex(clamped);
     },
-    [isAr]
+    [isAr],
   );
 
   const scrollByCard = useCallback(
@@ -75,18 +93,12 @@ export const AlsaeediInfiniteCarousel: React.FC<Props> = ({
       const el = scrollerRef.current;
       if (!el || touchActiveRef.current || items.length === 0) return;
 
-      const card = el.querySelector<HTMLElement>('[data-alsaeedi-slide]');
-      const step = card ? card.offsetWidth + 16 : Math.max(260, Math.floor(el.clientWidth * 0.85));
       const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
-
-      // Current normalized progress
       const currentScroll = Math.abs(el.scrollLeft);
-      const isAtEnd = currentScroll >= maxScroll - 16;
-      const isAtStart = currentScroll <= 16;
+      const isAtEnd = currentScroll >= maxScroll - 12;
+      const isAtStart = currentScroll <= 12;
 
       let nextIndex = activeIndex + dir;
-
-      // Infinite loop wrap-around
       if (dir > 0 && (nextIndex >= items.length || isAtEnd)) {
         nextIndex = 0;
       } else if (dir < 0 && (nextIndex < 0 || isAtStart)) {
@@ -95,10 +107,9 @@ export const AlsaeediInfiniteCarousel: React.FC<Props> = ({
 
       scrollToSlide(nextIndex);
     },
-    [activeIndex, items.length, scrollToSlide]
+    [activeIndex, items.length, scrollToSlide],
   );
 
-  // Auto-advance loop: runs indefinitely unless hovered or touched
   useEffect(() => {
     if (!autoMs || items.length < 2 || paused) return;
     const id = window.setInterval(() => {
@@ -107,22 +118,24 @@ export const AlsaeediInfiniteCarousel: React.FC<Props> = ({
     return () => window.clearInterval(id);
   }, [autoMs, items.length, paused, scrollByCard]);
 
-  // Touch handlers to pause during interaction
   useEffect(() => {
     const el = scrollerRef.current;
     if (!el) return;
+    let resumeTimer: number;
     const onTouchStart = () => {
+      window.clearTimeout(resumeTimer);
       touchActiveRef.current = true;
       setPaused(true);
     };
     const onTouchEnd = () => {
       touchActiveRef.current = false;
-      window.setTimeout(() => setPaused(false), 2500);
+      resumeTimer = window.setTimeout(() => setPaused(false), 3000);
     };
     el.addEventListener('touchstart', onTouchStart, { passive: true });
     el.addEventListener('touchend', onTouchEnd, { passive: true });
     el.addEventListener('touchcancel', onTouchEnd, { passive: true });
     return () => {
+      window.clearTimeout(resumeTimer);
       el.removeEventListener('touchstart', onTouchStart);
       el.removeEventListener('touchend', onTouchEnd);
       el.removeEventListener('touchcancel', onTouchEnd);
@@ -136,7 +149,7 @@ export const AlsaeediInfiniteCarousel: React.FC<Props> = ({
 
   return (
     <div
-      className={`relative ${className}`}
+      className={`relative group/carousel ${className}`}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocusCapture={() => setPaused(true)}
@@ -144,14 +157,13 @@ export const AlsaeediInfiniteCarousel: React.FC<Props> = ({
         if (!e.currentTarget.contains(e.relatedTarget as Node)) setPaused(false);
       }}
     >
-      {/* Horizontal Scroller with Smooth Touch & Snap */}
+      {/* Native smooth momentum touch scroller */}
       <div
         ref={scrollerRef}
-        className="alsaeedi-chip-scroll flex snap-x snap-mandatory gap-3 sm:gap-4 overflow-x-auto overscroll-x-contain pb-3 pe-1 ps-1 scroll-smooth"
+        className="alsaeedi-chip-scroll flex snap-x snap-mandatory gap-3 sm:gap-4 overflow-x-auto overscroll-x-contain pb-2"
         style={{
           WebkitOverflowScrolling: 'touch',
           touchAction: 'pan-x pinch-zoom',
-          scrollBehavior: 'smooth',
         }}
         role="region"
         aria-roledescription="carousel"
@@ -160,61 +172,64 @@ export const AlsaeediInfiniteCarousel: React.FC<Props> = ({
           <div
             key={(React.isValidElement(child) && child.key) || i}
             data-alsaeedi-slide
-            className="w-[85%] shrink-0 snap-start sm:w-[48%] lg:w-[32%] xl:w-[24%]"
+            className="w-[82%] shrink-0 snap-start sm:w-[47.5%] lg:w-[31.8%] xl:w-[23.8%]"
           >
             {child}
           </div>
         ))}
       </div>
 
-      {/* Prominent, readable navigation controls — visible on mobile and desktop */}
+      {/* Desktop clean hairline arrow buttons (hidden on mobile so cards are never covered) */}
       {items.length > 1 ? (
-        <div className="pointer-events-none absolute inset-y-0 start-0 end-0 flex items-center justify-between px-1 sm:px-2 z-20">
+        <div className="pointer-events-none hidden sm:flex absolute inset-y-0 -start-2 -end-2 items-center justify-between z-20">
           <button
             type="button"
             onClick={() => scrollByCard(-1)}
-            className="pointer-events-auto inline-flex h-9 w-9 sm:h-11 sm:w-11 items-center justify-center rounded-full bg-[#915f3c] hover:bg-[#7e5233] text-white shadow-[0_4px_14px_rgba(145,95,60,0.4)] active:scale-95 transition-all cursor-pointer"
+            className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/95 border border-[var(--alsaeedi-border)] text-[var(--alsaeedi-text)] hover:bg-[var(--alsaeedi-accent)] hover:border-[var(--alsaeedi-accent)] hover:text-white active:scale-95 transition-all cursor-pointer"
             aria-label={prevLabel}
             title={prevLabel}
           >
             {isAr ? (
-              <ChevronRight className="h-5 w-5 sm:h-6 sm:w-6 text-white stroke-[2.5]" />
+              <ChevronRight className="h-4 w-4 stroke-[2.2]" />
             ) : (
-              <ChevronLeft className="h-5 w-5 sm:h-6 sm:w-6 text-white stroke-[2.5]" />
+              <ChevronLeft className="h-4 w-4 stroke-[2.2]" />
             )}
           </button>
           <button
             type="button"
             onClick={() => scrollByCard(1)}
-            className="pointer-events-auto inline-flex h-9 w-9 sm:h-11 sm:w-11 items-center justify-center rounded-full bg-[#915f3c] hover:bg-[#7e5233] text-white shadow-[0_4px_14px_rgba(145,95,60,0.4)] active:scale-95 transition-all cursor-pointer"
+            className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/95 border border-[var(--alsaeedi-border)] text-[var(--alsaeedi-text)] hover:bg-[var(--alsaeedi-accent)] hover:border-[var(--alsaeedi-accent)] hover:text-white active:scale-95 transition-all cursor-pointer"
             aria-label={nextLabel}
             title={nextLabel}
           >
             {isAr ? (
-              <ChevronLeft className="h-5 w-5 sm:h-6 sm:w-6 text-white stroke-[2.5]" />
+              <ChevronLeft className="h-4 w-4 stroke-[2.2]" />
             ) : (
-              <ChevronRight className="h-5 w-5 sm:h-6 sm:w-6 text-white stroke-[2.5]" />
+              <ChevronRight className="h-4 w-4 stroke-[2.2]" />
             )}
           </button>
         </div>
       ) : null}
 
-      {/* Slide indicators / pagination dots */}
+      {/* Smooth interactive pagination bar (mobile + desktop) */}
       {showDots && items.length > 1 && (
-        <div className="flex items-center justify-center gap-1.5 pt-2">
-          {items.map((_, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => scrollToSlide(idx)}
-              className={`h-2 rounded-full transition-all cursor-pointer ${
-                activeIndex === idx
-                  ? 'w-6 bg-[#915f3c] shadow-xs'
-                  : 'w-2 bg-slate-300 hover:bg-slate-400'
-              }`}
-              aria-label={`Slide ${idx + 1}`}
-            />
-          ))}
+        <div className="flex items-center justify-center gap-1.5 pt-3">
+          {items.slice(0, 10).map((_, idx) => {
+            const isCurrent = activeIndex === idx;
+            return (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => scrollToSlide(idx)}
+                className="h-2 rounded-full transition-all duration-300 cursor-pointer"
+                style={{
+                  width: isCurrent ? '22px' : '7px',
+                  backgroundColor: isCurrent ? 'var(--alsaeedi-accent)' : '#d6d0c8',
+                }}
+                aria-label={isAr ? `شريحة ${idx + 1}` : `Slide ${idx + 1}`}
+              />
+            );
+          })}
         </div>
       )}
     </div>

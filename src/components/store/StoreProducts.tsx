@@ -200,8 +200,9 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
     productType: true,
     googleCategories: true,
     salesChannels: true,
-    discountStartDate: true,
-    discountEndDate: true,
+    // BAQI: date / sales-count clutter off by default (still toggleable in Customize Columns)
+    discountStartDate: false,
+    discountEndDate: false,
     actions: true,
   });
 
@@ -293,7 +294,9 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
     if (!isApiEnabled() || !activeStore?.id) return;
     let cancelled = false;
     const reqId = (catalogReqSeqRef.current += 1);
-    setCatalogBusy(true);
+    // Soft refresh: only show Loading when this store has no painted rows yet.
+    const warm = (rowCacheRef.current[activeStore.id]?.length || 0) > 0;
+    setCatalogBusy(!warm);
     const status =
       filterCriteria.status === 'Draft'
         ? 'draft'
@@ -1093,8 +1096,15 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
       );
     }
     return (
-      <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700 inline-flex items-center gap-1">
-        <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+      <span
+        className="px-2.5 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1 border"
+        style={{
+          background: 'var(--surface)',
+          borderColor: 'var(--border)',
+          color: 'var(--muted)',
+        }}
+      >
+        <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'var(--muted)' }} />
         <span>{t('draftProducts')}</span>
       </span>
     );
@@ -1457,108 +1467,107 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
         </div>
       </div>
 
-      {/* ── 4 KPI CARDS DEDICATED GRID (Mockup 06 - Soft Pastel Tints & High Contrast) ── */}
+      {/* ── 4 KPI CARDS — Holst surface (no slate/blue/purple gray washes) ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 min-w-0">
-        {/* Card 1: Total Products (Soft Blue) */}
-        <div className="bg-blue-50/70 hover:bg-blue-50/90 dark:bg-blue-950/30 p-3 sm:p-5 rounded-2xl border border-blue-200/80 dark:border-blue-900/40 shadow-2xs flex flex-col justify-between transition-all min-w-0">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-700 dark:text-blue-200">
-              {t('totalProductsCard')}
-            </span>
-            <div className="w-8 h-8 rounded-xl bg-blue-100 dark:bg-blue-900/60 text-blue-800 dark:text-blue-300 flex items-center justify-center shrink-0">
-              <Package className="w-4 h-4" />
+        {(
+          [
+            {
+              key: 'total',
+              label: t('totalProductsCard'),
+              value: kpi.total,
+              growth: kpi.totalGrowth,
+              icon: Package,
+              tone: 'accent' as const,
+            },
+            {
+              key: 'active',
+              label: t('activeProducts'),
+              value: kpi.active,
+              growth: kpi.activeGrowth,
+              icon: TrendingUp,
+              tone: 'success' as const,
+            },
+            {
+              key: 'oos',
+              label: t('outOfStock'),
+              value: kpi.outOfStock,
+              growth: kpi.outOfStockGrowth,
+              icon: AlertTriangle,
+              tone: 'danger' as const,
+            },
+            {
+              key: 'draft',
+              label: t('draftProducts'),
+              value: kpi.draft,
+              growth: null as null,
+              icon: Tag,
+              tone: 'muted' as const,
+              badge: isAr ? 'مسودات' : 'Draft',
+            },
+          ] as const
+        ).map((card) => {
+          const Icon = card.icon;
+          const iconColor =
+            card.tone === 'success'
+              ? 'var(--tone-success)'
+              : card.tone === 'danger'
+                ? 'var(--tone-danger)'
+                : card.tone === 'muted'
+                  ? 'var(--muted)'
+                  : 'var(--accent)';
+          return (
+            <div
+              key={card.key}
+              className="store-glass-kpi p-3 sm:p-5 rounded-2xl border shadow-2xs flex flex-col justify-between transition-all min-w-0"
+              style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold" style={{ color: 'var(--muted)' }}>
+                  {card.label}
+                </span>
+                <div
+                  className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+                  style={{
+                    background: 'var(--icon-box-bg)',
+                    color: iconColor,
+                  }}
+                >
+                  <Icon className="w-4 h-4" />
+                </div>
+              </div>
+              <div className="flex items-baseline justify-between mt-3 gap-2">
+                <span className="text-2xl sm:text-3xl font-black tracking-tight" style={{ color: 'var(--text)' }}>
+                  {card.value.toLocaleString()}
+                </span>
+                {card.growth && card.growth.hasData ? (
+                  <span
+                    className="text-xs font-bold flex items-center gap-0.5 px-2 py-0.5 rounded-md"
+                    style={{
+                      color: card.growth.pct >= 0 ? 'var(--tone-success)' : 'var(--tone-danger)',
+                      background:
+                        card.growth.pct >= 0
+                          ? 'color-mix(in srgb, var(--tone-success) 12%, transparent)'
+                          : 'color-mix(in srgb, var(--tone-danger) 12%, transparent)',
+                    }}
+                  >
+                    {card.growth.pct >= 0 ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
+                    <span>{Math.abs(card.growth.pct)}%</span>
+                  </span>
+                ) : card.badge ? (
+                  <span
+                    className="text-xs font-bold px-2 py-0.5 rounded-md"
+                    style={{
+                      color: 'var(--muted)',
+                      background: 'color-mix(in srgb, var(--muted) 10%, transparent)',
+                    }}
+                  >
+                    {card.badge}
+                  </span>
+                ) : null}
+              </div>
             </div>
-          </div>
-          <div className="flex items-baseline justify-between mt-3">
-            <span className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
-              {kpi.total.toLocaleString()}
-            </span>
-            {kpi.totalGrowth.hasData ? (
-              <span className={`text-xs font-bold flex items-center gap-0.5 px-2 py-0.5 rounded-md ${
-                kpi.totalGrowth.pct >= 0
-                  ? 'text-emerald-700 dark:text-emerald-400 bg-emerald-100/70 dark:bg-emerald-950/50'
-                  : 'text-rose-700 dark:text-rose-400 bg-rose-100/70 dark:bg-rose-950/50'
-              }`}>
-                {kpi.totalGrowth.pct >= 0 ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
-                <span>{Math.abs(kpi.totalGrowth.pct)}%</span>
-              </span>
-            ) : null}
-          </div>
-        </div>
-
-        {/* Card 2: Active (Soft Emerald) */}
-        <div className="bg-emerald-50/70 hover:bg-emerald-50/90 dark:bg-emerald-950/30 p-3 sm:p-5 rounded-2xl border border-emerald-200/80 dark:border-emerald-900/40 shadow-2xs flex flex-col justify-between transition-all min-w-0">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-700 dark:text-emerald-200">
-              {t('activeProducts')}
-            </span>
-            <div className="w-8 h-8 rounded-xl bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 flex items-center justify-center shrink-0">
-              <TrendingUp className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="flex items-baseline justify-between mt-3">
-            <span className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
-              {kpi.active.toLocaleString()}
-            </span>
-            {kpi.activeGrowth.hasData ? (
-              <span className={`text-xs font-bold flex items-center gap-0.5 px-2 py-0.5 rounded-md ${
-                kpi.activeGrowth.pct >= 0
-                  ? 'text-emerald-700 dark:text-emerald-400 bg-emerald-100/70 dark:bg-emerald-950/50'
-                  : 'text-rose-700 dark:text-rose-400 bg-rose-100/70 dark:bg-rose-950/50'
-              }`}>
-                {kpi.activeGrowth.pct >= 0 ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
-                <span>{Math.abs(kpi.activeGrowth.pct)}%</span>
-              </span>
-            ) : null}
-          </div>
-        </div>
-
-        {/* Card 3: Out of Stock (Soft Rose) */}
-        <div className="bg-rose-50/70 hover:bg-rose-50/90 dark:bg-rose-950/30 p-3 sm:p-5 rounded-2xl border border-rose-200/80 dark:border-rose-900/40 shadow-2xs flex flex-col justify-between transition-all min-w-0">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-700 dark:text-rose-200">
-              {t('outOfStock')}
-            </span>
-            <div className="w-8 h-8 rounded-xl bg-rose-100 dark:bg-rose-900/60 text-rose-800 dark:text-rose-300 flex items-center justify-center shrink-0">
-              <AlertTriangle className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="flex items-baseline justify-between mt-3">
-            <span className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
-              {kpi.outOfStock.toLocaleString()}
-            </span>
-            {kpi.outOfStockGrowth.hasData ? (
-              <span className={`text-xs font-bold flex items-center gap-0.5 px-2 py-0.5 rounded-md ${
-                kpi.outOfStockGrowth.pct >= 0
-                  ? 'text-rose-700 dark:text-rose-400 bg-rose-100/70 dark:bg-rose-950/50'
-                  : 'text-emerald-700 dark:text-emerald-400 bg-emerald-100/70 dark:bg-emerald-950/50'
-              }`}>
-                {kpi.outOfStockGrowth.pct >= 0 ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
-                <span>{Math.abs(kpi.outOfStockGrowth.pct)}%</span>
-              </span>
-            ) : null}
-          </div>
-        </div>
-
-        {/* Card 4: Draft (Soft Purple) */}
-        <div className="bg-purple-50/70 hover:bg-purple-50/90 dark:bg-purple-950/30 p-3 sm:p-5 rounded-2xl border border-purple-200/80 dark:border-purple-900/40 shadow-2xs flex flex-col justify-between transition-all min-w-0">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-700 dark:text-purple-200">
-              {t('draftProducts')}
-            </span>
-            <div className="w-8 h-8 rounded-xl bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-300 flex items-center justify-center shrink-0">
-              <Tag className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="flex items-baseline justify-between mt-3">
-            <span className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
-              {kpi.draft.toLocaleString()}
-            </span>
-            <span className="text-xs font-bold text-purple-700 dark:text-purple-300 bg-purple-100/70 dark:bg-purple-950/50 px-2 py-0.5 rounded-md">
-              {isAr ? 'مسودات' : 'Draft'}
-            </span>
-          </div>
-        </div>
+          );
+        })}
       </div>
 
       {/* ── CATALOG CONTAINER (TABLE OR GRID) + SIDE DRAWER (Screenshot 2 Exact) ── */}
@@ -1575,170 +1584,201 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
               color: 'var(--text)',
             }}
           >
-            {/* ── TABLE TOOLBAR (Spec Section 6 & 9) ── */}
+            {/* ── TABLE TOOLBAR — no overlap: left actions wrap; columns cluster isolated ── */}
             <div
-              className="p-3 border-b border-slate-200/80 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3 relative z-20 overflow-visible"
-              style={{ background: 'var(--surface)' }}
+              className="p-3 border-b flex flex-col gap-3 relative z-30 overflow-visible"
+              style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
             >
-              {/* Left: Bulk Selection & Actions & Grid/List View Toggles */}
-              <div className="flex items-center gap-2 flex-wrap min-w-0">
-                <label className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={pagedProducts.length > 0 && selectedProductIds.length === pagedProducts.length}
-                    onChange={toggleSelectAll}
-                    className="rounded cursor-pointer"
-                  />
-                  <span>{isAr ? 'تحديد الكل' : 'Select All'}</span>
-                </label>
-                <select
-                  value={bulkAction}
-                  onChange={(e) => setBulkAction(e.target.value)}
-                  className="px-2.5 py-1.5 text-xs font-medium rounded-xl border focus:outline-none"
-                  style={{
-                    background: 'var(--surface)',
-                    borderColor: 'var(--border)',
-                    color: 'var(--text)',
-                  }}
-                >
-                  <option value="">{isAr ? 'عمليات تحديد' : 'Selection Operations'}</option>
-                  <option value="publish">{isAr ? 'نشر المنتج' : 'Publish Product'}</option>
-                  <option value="draft">{isAr ? 'تحويل إلى مسودة' : 'Convert to Draft'}</option>
-                  <option value="delete">{isAr ? 'حذف المحدد' : 'Delete Selected'}</option>
-                </select>
-                <button
-                  type="button"
-                  onClick={handleApplyBulkAction}
-                  disabled={selectedProductIds.length === 0}
-                  className="px-3 py-1.5 rounded-xl text-xs font-bold disabled:opacity-40 transition-colors cursor-pointer border"
-                  style={{
-                    background: 'var(--surface)',
-                    borderColor: 'var(--border)',
-                    color: 'var(--text)',
-                  }}
-                >
-                  {isAr ? 'تطبيق' : 'Apply'}
-                </button>
-
-                {/* View Mode Switcher: Grid View & List View (matching Screenshot 2 & 3) */}
-                <div className="flex items-center p-0.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-2xs ms-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setViewMode('grid');
-                      if (showColumnsPopover) closeFloatingPopovers();
-                    }}
-                    className={`p-1.5 rounded-lg transition-all cursor-pointer ${
-                      viewMode === 'grid'
-                        ? 'bg-[var(--accent)] text-white shadow-xs'
-                        : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-                    }`}
-                    title={isAr ? 'عرض شبكي' : 'Grid View'}
-                  >
-                    <LayoutGrid className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('list')}
-                    className={`p-1.5 rounded-lg transition-all cursor-pointer ${
-                      viewMode === 'list'
-                        ? 'bg-[var(--accent)] text-white shadow-xs'
-                        : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-                    }`}
-                    title={isAr ? 'عرض جدولي' : 'List View'}
-                  >
-                    <List className="w-4 h-4" />
-                  </button>
-                </div>
-
-                {/* Grid density — desktop only; hide on mobile + while Edit drawer is open */}
-                {viewMode === 'grid' && !tableCompact && (
-                  <div
-                    className="hidden sm:flex items-center p-0.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-2xs"
-                    role="group"
-                    aria-label={isAr ? 'عدد المنتجات في الصف' : 'Items per row'}
-                    title={isAr ? 'عدد المنتجات في الصف' : 'Items per row'}
-                  >
-                    {([3, 4, 5, 6] as const).map((n) => (
-                      <button
-                        key={n}
-                        type="button"
-                        onClick={() => setGridCols(n)}
-                        className={`min-w-[1.75rem] px-1.5 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                          gridCols === n
-                            ? 'bg-[var(--accent)] text-white shadow-xs'
-                            : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-                        }`}
-                        title={isAr ? `${n} في الصف` : `${n} per row`}
-                        aria-pressed={gridCols === n}
-                      >
-                        {n}
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {selectedProductIds.length > 0 && (
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300">
-                    {selectedProductIds.length} {isAr ? 'محدد' : 'selected'}
-                  </span>
-                )}
-              </div>
-
-              {/* Right: Inline Edit Switch (only in list view), Columns Popover */}
-              <div className="flex items-center gap-2 flex-wrap justify-end relative z-30 min-w-0">
-                {/* Inline Edit Switch (Spec Section 6 & 8) - only in table list view */}
-                {viewMode === 'list' && (
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 min-w-0">
+                {/* Left: Bulk Selection & Actions & Grid/List View Toggles */}
+                <div className="flex items-center gap-2 flex-wrap min-w-0">
                   <label
-                    className="flex items-center gap-2 cursor-pointer px-2.5 py-1.5 rounded-xl border shadow-2xs"
+                    className="flex items-center gap-2 text-xs font-bold cursor-pointer select-none"
+                    style={{ color: 'var(--text)' }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={pagedProducts.length > 0 && selectedProductIds.length === pagedProducts.length}
+                      onChange={toggleSelectAll}
+                      className="rounded cursor-pointer"
+                    />
+                    <span>{isAr ? 'تحديد الكل' : 'Select All'}</span>
+                  </label>
+                  <select
+                    value={bulkAction}
+                    onChange={(e) => setBulkAction(e.target.value)}
+                    className="px-2.5 py-1.5 text-xs font-medium rounded-xl border focus:outline-none shrink-0"
+                    style={{
+                      background: 'var(--surface)',
+                      borderColor: 'var(--border)',
+                      color: 'var(--text)',
+                    }}
+                    aria-label={isAr ? 'عمليات تحديد' : 'Selection Operations'}
+                  >
+                    <option value="">{isAr ? 'عمليات تحديد' : 'Selection Operations'}</option>
+                    <option value="publish">{isAr ? 'نشر المنتج' : 'Publish Product'}</option>
+                    <option value="draft">{isAr ? 'تحويل إلى مسودة' : 'Convert to Draft'}</option>
+                    <option value="delete">{isAr ? 'حذف المحدد' : 'Delete Selected'}</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={handleApplyBulkAction}
+                    disabled={selectedProductIds.length === 0}
+                    className="px-3 py-1.5 rounded-xl text-xs font-bold disabled:opacity-40 transition-colors cursor-pointer border shrink-0"
+                    style={{
+                      background: 'var(--surface)',
+                      borderColor: 'var(--border)',
+                      color: 'var(--text)',
+                    }}
+                  >
+                    {isAr ? 'تطبيق' : 'Apply'}
+                  </button>
+
+                  <div
+                    className="flex items-center p-0.5 rounded-xl border shadow-2xs ms-0 sm:ms-1 shrink-0"
                     style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
                   >
-                    <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                      {isAr ? 'تعديل مباشر' : 'Inline Edit'}
-                    </span>
-                    <div className="relative inline-flex items-center">
-                      <input
-                        type="checkbox"
-                        checked={isInlineEdit}
-                        onChange={(e) => setIsInlineEdit(e.target.checked)}
-                        className="sr-only peer"
-                      />
-                      <div className="w-8 h-4 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3.5 after:transition-all peer-checked:bg-teal-600"></div>
-                    </div>
-                    <div title={isAr ? 'تعديل حقول المنتجات مباشرة في الجدول مع الحفظ التلقائي' : 'Edit catalog fields inline with automatic persistence'} className="cursor-help">
-                      <Info className="w-3.5 h-3.5 text-slate-400" />
-                    </div>
-                  </label>
-                )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setViewMode('grid');
+                        if (showColumnsPopover) closeFloatingPopovers();
+                      }}
+                      className={`p-1.5 rounded-lg transition-all cursor-pointer ${
+                        viewMode === 'grid' ? 'text-white shadow-xs' : ''
+                      }`}
+                      style={
+                        viewMode === 'grid'
+                          ? { background: 'var(--accent)', color: '#fff' }
+                          : { color: 'var(--muted)' }
+                      }
+                      title={isAr ? 'عرض شبكي' : 'Grid View'}
+                    >
+                      <LayoutGrid className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('list')}
+                      className={`p-1.5 rounded-lg transition-all cursor-pointer ${
+                        viewMode === 'list' ? 'text-white shadow-xs' : ''
+                      }`}
+                      style={
+                        viewMode === 'list'
+                          ? { background: 'var(--accent)', color: '#fff' }
+                          : { color: 'var(--muted)' }
+                      }
+                      title={isAr ? 'عرض جدولي' : 'List View'}
+                    >
+                      <List className="w-4 h-4" />
+                    </button>
+                  </div>
 
-                {/* Columns Customization — list/table view only (not grid) */}
-                {viewMode === 'list' && (
-                <div className="relative shrink-0">
-                  <button
-                    ref={columnsBtnRef}
-                    type="button"
-                    onClick={openColumnsPopover}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer shadow-2xs transition-colors ${
-                      showColumnsPopover
-                        ? 'bg-teal-50 border-teal-400 text-teal-800 dark:bg-teal-950/40 dark:border-teal-700 dark:text-teal-200'
-                        : ''
-                    }`}
-                    style={
-                      showColumnsPopover
-                        ? undefined
-                        : {
-                            background: 'var(--surface)',
-                            borderColor: 'var(--border)',
-                            color: 'var(--text)',
+                  {viewMode === 'grid' && !tableCompact && (
+                    <div
+                      className="hidden sm:flex items-center p-0.5 rounded-xl border shadow-2xs shrink-0"
+                      style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+                      role="group"
+                      aria-label={isAr ? 'عدد المنتجات في الصف' : 'Items per row'}
+                      title={isAr ? 'عدد المنتجات في الصف' : 'Items per row'}
+                    >
+                      {([3, 4, 5, 6] as const).map((n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          onClick={() => setGridCols(n)}
+                          className="min-w-[1.75rem] px-1.5 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer"
+                          style={
+                            gridCols === n
+                              ? { background: 'var(--accent)', color: '#fff' }
+                              : { color: 'var(--muted)' }
                           }
-                    }
-                  >
-                    <Sliders className="w-3.5 h-3.5" />
-                    <span>{isAr ? 'تخصيص الأعمدة' : 'Customize Columns'}</span>
-                  </button>
-                </div>
-                )}
+                          title={isAr ? `${n} في الصف` : `${n} per row`}
+                          aria-pressed={gridCols === n}
+                        >
+                          {n}
+                        </button>
+                      ))}
+                    </div>
+                  )}
 
+                  {selectedProductIds.length > 0 && (
+                    <span
+                      className="text-[11px] font-bold px-2 py-0.5 rounded-full shrink-0"
+                      style={{
+                        background: 'color-mix(in srgb, var(--accent) 12%, transparent)',
+                        color: 'var(--accent)',
+                      }}
+                    >
+                      {selectedProductIds.length} {isAr ? 'محدد' : 'selected'}
+                    </span>
+                  )}
+                </div>
+
+                {/* Right: Inline Edit + Customize Columns — own cluster, never overlaps left toolbar */}
+                {viewMode === 'list' && (
+                  <div className="flex items-center gap-2 flex-wrap justify-start lg:justify-end relative z-40 shrink-0 isolate">
+                    <label
+                      className="flex items-center gap-2 cursor-pointer px-2.5 py-1.5 rounded-xl border shadow-2xs shrink-0"
+                      style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+                    >
+                      <span className="text-xs font-bold whitespace-nowrap" style={{ color: 'var(--text)' }}>
+                        {isAr ? 'تعديل مباشر' : 'Inline Edit'}
+                      </span>
+                      <div className="relative inline-flex items-center">
+                        <input
+                          type="checkbox"
+                          checked={isInlineEdit}
+                          onChange={(e) => setIsInlineEdit(e.target.checked)}
+                          className="sr-only peer"
+                        />
+                        <div
+                          className="w-8 h-4 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border after:rounded-full after:h-3 after:w-3.5 after:transition-all"
+                          style={{
+                            background: isInlineEdit ? 'var(--accent)' : 'color-mix(in srgb, var(--muted) 25%, transparent)',
+                            borderColor: 'var(--border)',
+                          }}
+                        />
+                      </div>
+                      <div
+                        title={
+                          isAr
+                            ? 'تعديل حقول المنتجات مباشرة في الجدول مع الحفظ التلقائي'
+                            : 'Edit catalog fields inline with automatic persistence'
+                        }
+                        className="cursor-help"
+                      >
+                        <Info className="w-3.5 h-3.5" style={{ color: 'var(--muted)' }} />
+                      </div>
+                    </label>
+
+                    <div className="relative shrink-0 z-40">
+                      <button
+                        ref={columnsBtnRef}
+                        type="button"
+                        onClick={openColumnsPopover}
+                        className="px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer shadow-2xs transition-colors whitespace-nowrap"
+                        style={
+                          showColumnsPopover
+                            ? {
+                                background: 'color-mix(in srgb, var(--accent) 12%, transparent)',
+                                borderColor: 'var(--accent)',
+                                color: 'var(--accent)',
+                              }
+                            : {
+                                background: 'var(--surface)',
+                                borderColor: 'var(--border)',
+                                color: 'var(--text)',
+                              }
+                        }
+                        aria-expanded={showColumnsPopover}
+                        aria-haspopup="dialog"
+                      >
+                        <Sliders className="w-3.5 h-3.5 shrink-0" />
+                        <span>{isAr ? 'تخصيص الأعمدة' : 'Customize Columns'}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -1820,10 +1860,10 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
                       return (
                         <div
                           key={prod.id}
-                          className={`h-full min-h-[300px] rounded-2xl border transition-all duration-150 p-3.5 flex flex-col group relative overflow-visible ${
+                          className={`u-product-card h-full min-h-[300px] rounded-2xl border p-3.5 flex flex-col group relative overflow-visible ${
                             isEditing
-                              ? 'ring-2 shadow-sm'
-                              : 'hover:shadow-xs'
+                              ? 'ring-2 shadow-sm u-product-card--focus'
+                              : ''
                           }`}
                           style={{
                             background: 'var(--surface)',
@@ -1967,7 +2007,7 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
                             onClick={() => handleOpenEdit(prod)}
                             className="aspect-square w-full max-h-[220px] sm:max-h-[240px] rounded-xl flex items-center justify-center p-3 cursor-pointer transition-transform overflow-hidden mb-3 shrink-0"
                             style={{
-                              background: 'color-mix(in srgb, var(--surface) 70%, #f8fafc)',
+                              background: 'var(--bg)',
                               border: '1px solid var(--border)',
                             }}
                           >
@@ -2239,8 +2279,8 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
                                   src={prod.image || FALLBACK_PRODUCT_IMAGE}
                                   alt={getProductDisplayName(prod, locale)}
                                   onError={(e) => handleImageError(e, FALLBACK_PRODUCT_IMAGE)}
-                                  className="w-8 h-8 rounded-lg object-contain border mx-auto bg-slate-50 dark:bg-slate-800 p-0.5"
-                                  style={{ borderColor: 'var(--border)' }}
+                                  className="w-8 h-8 rounded-lg object-contain border mx-auto p-0.5"
+                                  style={{ background: 'var(--bg)', borderColor: 'var(--border)' }}
                                 />
                               </td>
                             )}
@@ -2773,27 +2813,36 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
         open={showColumnsPopover}
         anchorRef={columnsBtnRef}
         onClose={closeFloatingPopovers}
-        width={256}
+        width={280}
         align="end"
-        estimatedHeight={360}
+        estimatedHeight={380}
+        preferBelow
         className="rounded-2xl border shadow-xl p-3 space-y-2.5"
         style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
       >
-        <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
-          <span className="font-bold text-xs text-slate-900 dark:text-white">
+        <div
+          className="flex items-center justify-between pb-2 border-b"
+          style={{ borderColor: 'var(--border)' }}
+        >
+          <span className="font-bold text-xs" style={{ color: 'var(--text)' }}>
             {isAr ? 'تخصيص الأعمدة' : 'Customize Columns'}
           </span>
           <button
             type="button"
             onClick={closeFloatingPopovers}
-            className="text-slate-400 hover:text-slate-600 cursor-pointer"
+            className="cursor-pointer"
+            style={{ color: 'var(--muted)' }}
+            aria-label={isAr ? 'إغلاق' : 'Close'}
           >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
 
         <div className="relative">
-          <Search className="w-3.5 h-3.5 absolute start-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+          <Search
+            className="w-3.5 h-3.5 absolute start-2.5 top-1/2 -translate-y-1/2"
+            style={{ color: 'var(--muted)' }}
+          />
           <input
             type="text"
             placeholder={isAr ? 'بحث في الأعمدة...' : 'Search columns...'}
@@ -2831,9 +2880,16 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
             .map((col) => (
               <label
                 key={col.id}
-                className="flex items-center justify-between p-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer text-xs"
+                className="flex items-center justify-between p-1.5 rounded-lg cursor-pointer text-xs"
+                style={{ color: 'var(--text)' }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.background = 'var(--hover-bg)';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.background = 'transparent';
+                }}
               >
-                <span className="text-slate-700 dark:text-slate-300 font-medium">{col.label}</span>
+                <span className="font-medium">{col.label}</span>
                 <input
                   type="checkbox"
                   checked={visibleColumns[col.id] !== false}
@@ -2849,7 +2905,7 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
             ))}
         </div>
 
-        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+        <div className="pt-2 border-t flex justify-end" style={{ borderColor: 'var(--border)' }}>
           <button
             type="button"
             onClick={() => {
@@ -2867,13 +2923,14 @@ export const StoreProducts: React.FC<StoreProductsProps> = ({ onNavigateTab }) =
                 productType: true,
                 googleCategories: true,
                 salesChannels: true,
-                discountStartDate: true,
-                discountEndDate: true,
+                discountStartDate: false,
+                discountEndDate: false,
                 actions: true,
               });
               setColumnSearch('');
             }}
-            className="text-[11px] font-bold text-teal-700 dark:text-teal-300 hover:underline cursor-pointer"
+            className="text-[11px] font-bold hover:underline cursor-pointer"
+            style={{ color: 'var(--accent)' }}
           >
             {isAr ? 'إعادة ضبط للافتراضي' : 'Reset to Default'}
           </button>

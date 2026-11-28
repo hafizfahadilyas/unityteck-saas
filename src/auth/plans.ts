@@ -158,6 +158,7 @@ export const STORE_TAB_PLAN_FEATURE: Record<string, PlanFeature | null> = {
   orders: 'orders',
   invoices: 'orders',
   products: 'catalog',
+  inventory: 'catalog',
   categories: 'catalog',
   media: 'media_studio',
   canva: 'media_studio',
@@ -167,6 +168,9 @@ export const STORE_TAB_PLAN_FEATURE: Record<string, PlanFeature | null> = {
   'canva-product-card': 'media_studio',
   /** Always visible — price popup + Master unlock gate usage (not plan hide). */
   'ai-media': null,
+  'growth-advisor': null,
+  'ai-studio': null,
+  marketplace: null,
   brands: 'catalog',
   customers: null,
   marketing: null,

@@ -90,7 +90,7 @@ export function GlobalModal({
   return createPortal(
     <div
       dir={dir}
-      className={`fixed inset-0 ${zIndexClassName} flex items-center justify-center p-3 sm:p-5 overflow-y-auto overscroll-contain bg-slate-950/70 backdrop-blur-md animate-in fade-in duration-150 unity-modal-backdrop ${backdropClassName}`}
+      className={`fixed inset-0 ${zIndexClassName} flex items-center justify-center p-3 sm:p-5 overflow-y-auto overscroll-contain bg-slate-950/70 backdrop-blur-md unity-modal-backdrop ${backdropClassName}`}
       style={{ fontFamily: 'var(--font-ui, inherit)', color: 'var(--text)' }}
       onClick={handleBackdropClick}
       role="presentation"

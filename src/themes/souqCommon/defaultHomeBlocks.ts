@@ -1,13 +1,21 @@
+import {
+  SOUQ_PLACEHOLDER_BANNER,
+  SOUQ_PLACEHOLDER_BLOG,
+  SOUQ_PLACEHOLDER_CATEGORY,
+  SOUQ_PLACEHOLDER_HERO,
+  SOUQ_PLACEHOLDER_HERO_ALT,
+  SOUQ_PLACEHOLDER_MEDIA,
+  SOUQ_PLACEHOLDER_PRODUCT,
+  SOUQ_PLACEHOLDER_VIDEO,
+} from './souqMediaPlaceholders';
+
 /**
  * Default Page Builder home for ALL theme-souq-common-* / new merchants.
  * Easiest style per Theme Settings section (docs/37 · ثيمات المتجر):
- * - Features → classic_cards (Template 01)
- * - Stats → classic_cards
- * - Hero → single-slide retail
- * - Products → featured-grid (4 col)
- * - Offer → simple countdown
- * - Banners → promo-banner
  * Flagship flora/coffee/car never use this pack.
+ *
+ * Images = local placeholders only. Product/category sections use live catalog
+ * (6 items) — empty catalog stays empty (zero mock).
  */
 
 export type SouqHomeBlock = {
@@ -20,29 +28,34 @@ export type SouqHomeBlock = {
   settings: Record<string, unknown>;
 };
 
-/** Easiest templateStyle key per Theme Settings module (01–18). */
+/** Easiest templateStyle key per Theme Settings module (PDF refs). */
 export const SOUQ_SECTION_EASY_STYLES = {
   announcement: 'ann-simple-marquee',
   brandLogos: 'marquee-brand-logos',
   header: 'header-souq-common',
-  hero: 'hero-souq-common',
+  hero: 'hero-classic',
   features: 'classic_cards',
-  categories: 'cats-souq-common',
+  categories: 'cats-circular',
+  shopByCategory: 'cats-cards-simple',
   productTabs: 'prod-tabs-slider',
   productCards: 'featured-grid',
+  productCarousel: 'featured-slider',
   curatedShowcase: 'curated-showcase-grid',
-  productVideos: 'social-video-reels',
+  detailedProducts: 'detailed-luxury-showcase',
+  productVideos: 'video-grid-gallery',
   specialOffer: 'countdown-simple',
   promoBanners: 'promo-banners-pair',
-  shopByCategory: 'cats-cards-simple',
-  banners: 'promo-banner',
+  promoWide: 'promo-banner',
   statistics: 'classic_cards',
   testimonials: 'reviews-simple',
-  magazine: 'mag-editorial-4col',
+  magazine: 'mag-editorial-magazine',
   faq: 'faq-accordion-clean',
   newsletter: 'newsletter-simple',
   footer: 'footer-souq-common',
 } as const;
+
+/** Products shown in each product section on the default home. */
+export const SOUQ_DEFAULT_SECTION_PRODUCT_LIMIT = 6;
 
 export function buildSouqDefaultHomeBlocks(
   storeNameEn: string,
@@ -81,14 +94,18 @@ export function buildSouqDefaultHomeBlocks(
     {
       id: 'hero_slider',
       type: 'hero_slider',
-      titleEn: 'Hero Slider',
-      titleAr: 'شريط الواجهة الرئيسي',
+      titleEn: 'Advanced Slider — Classic Hero',
+      titleAr: 'الشريط المتقدم — كلاسيكي',
       visible: true,
       templateStyle: SOUQ_SECTION_EASY_STYLES.hero,
       settings: {
+        autoPlay: true,
+        transition: 'fade',
+        transitionDuration: 5,
         slides: [
           {
-            imageUrl: 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=1600&auto=format&fit=crop&q=80',
+            imageUrl: SOUQ_PLACEHOLDER_HERO,
+            mobileImageUrl: SOUQ_PLACEHOLDER_MEDIA,
             titleEn: `Welcome to ${nameEn}`,
             titleAr: `مرحباً بكم في ${nameAr}`,
             subtitleEn: 'Quality products with fast delivery across Saudi Arabia',
@@ -96,9 +113,11 @@ export function buildSouqDefaultHomeBlocks(
             ctaEn: 'Shop now',
             ctaAr: 'تسوق الآن',
             ctaHref: '/shop',
+            type: 'image',
           },
           {
-            imageUrl: 'https://images.unsplash.com/photo-1472851294608-062f824d29cc?w=1600&auto=format&fit=crop&q=80',
+            imageUrl: SOUQ_PLACEHOLDER_HERO_ALT,
+            mobileImageUrl: SOUQ_PLACEHOLDER_BANNER,
             titleEn: 'Shop with Confidence in KSA',
             titleAr: 'تسوق بثقة في المملكة',
             subtitleEn: 'Secure payments · Nationwide shipping',
@@ -106,6 +125,7 @@ export function buildSouqDefaultHomeBlocks(
             ctaEn: 'Browse catalog',
             ctaAr: 'تصفح الكتالوج',
             ctaHref: '/shop',
+            type: 'image',
           },
         ],
       },
@@ -126,46 +146,136 @@ export function buildSouqDefaultHomeBlocks(
     {
       id: 'circle_categories',
       type: 'circle_categories',
-      titleEn: 'Categories',
-      titleAr: 'التصنيفات السريعة',
+      titleEn: 'Categories — Circular',
+      titleAr: 'التصنيفات — دائرية',
       visible: true,
       templateStyle: SOUQ_SECTION_EASY_STYLES.categories,
       settings: {
         titleEn: 'Shop by category',
         titleAr: 'تسوق حسب التصنيف',
+        placeholderImage: SOUQ_PLACEHOLDER_CATEGORY,
+      },
+    },
+    {
+      id: 'shop_by_category',
+      type: 'shop_by_category',
+      titleEn: 'Categories — Cards',
+      titleAr: 'التصنيفات — بطاقات',
+      visible: true,
+      templateStyle: SOUQ_SECTION_EASY_STYLES.shopByCategory,
+      settings: {
+        titleEn: 'Browse collections',
+        titleAr: 'تصفح التشكيلات',
+        placeholderImage: SOUQ_PLACEHOLDER_CATEGORY,
       },
     },
     {
       id: 'product_tabs',
       type: 'product_tabs',
-      titleEn: 'Latest Products & Tabs',
-      titleAr: 'أحدث المنتجات والعروض',
+      titleEn: 'Latest Products — Slider',
+      titleAr: 'أحدث المنتجات — منزلق',
       visible: true,
       templateStyle: SOUQ_SECTION_EASY_STYLES.productTabs,
       settings: {
-        titleEn: 'New Arrivals & Highlights',
-        titleAr: 'أحدث التشكيلات والعروض',
-        subtitleEn: 'Explore carefully chosen quality products',
-        subtitleAr: 'تشكيلة مختارة تلبي أعلى معايير الجودة',
-        limit: 8,
+        titleEn: 'New Arrivals',
+        titleAr: 'وصل حديثاً',
+        subtitleEn: 'Six latest products from your catalog',
+        subtitleAr: 'ستة من أحدث منتجات كتالوجك',
+        limit: SOUQ_DEFAULT_SECTION_PRODUCT_LIMIT,
         layout: 'slider',
+        columns: 3,
+        cardVariantMode: 'mixed',
+        placeholderImage: SOUQ_PLACEHOLDER_PRODUCT,
       },
     },
     {
       id: 'featured_products',
       type: 'featured_products',
-      titleEn: 'Featured Products',
-      titleAr: 'منتجات مميزة',
+      titleEn: 'Featured Products — Grid',
+      titleAr: 'منتجات مميزة — شبكة',
       visible: true,
       templateStyle: SOUQ_SECTION_EASY_STYLES.productCards,
       settings: {
         titleEn: 'Featured Products',
         titleAr: 'منتجات مميزة',
-        subtitleEn: 'Top trending items in our store',
-        subtitleAr: 'أفضل المنتجات الأكثر طلباً في متجرنا',
-        limit: 8,
-        columns: 4,
+        subtitleEn: 'Six products in a clean grid',
+        subtitleAr: 'ستة منتجات في شبكة واضحة',
+        limit: SOUQ_DEFAULT_SECTION_PRODUCT_LIMIT,
+        columns: 3,
         layout: 'grid',
+        cardVariantMode: 'mixed',
+        placeholderImage: SOUQ_PLACEHOLDER_PRODUCT,
+      },
+    },
+    {
+      id: 'featured_products_carousel',
+      type: 'featured_products',
+      titleEn: 'Animated Products — Carousel',
+      titleAr: 'منتجات متحركة — كاروسيل',
+      visible: true,
+      templateStyle: SOUQ_SECTION_EASY_STYLES.productCarousel,
+      settings: {
+        titleEn: 'Trending Products',
+        titleAr: 'المنتجات الرائجة',
+        subtitleEn: 'Carousel of six catalog products',
+        subtitleAr: 'عرض متحرك لستة منتجات من الكتالوج',
+        limit: SOUQ_DEFAULT_SECTION_PRODUCT_LIMIT,
+        columns: 3,
+        layout: 'slider',
+        cardVariantMode: 'mixed',
+        autoPlay: true,
+        placeholderImage: SOUQ_PLACEHOLDER_PRODUCT,
+      },
+    },
+    {
+      id: 'best_sellers',
+      type: 'best_sellers',
+      titleEn: 'Top Selling Products',
+      titleAr: 'الأكثر مبيعاً',
+      visible: true,
+      templateStyle: 'prod-best-sellers-grid',
+      settings: {
+        titleEn: 'Top selling products',
+        titleAr: 'الأكثر مبيعاً',
+        subtitleEn: 'Most ordered items from your catalog',
+        subtitleAr: 'المنتجات الأكثر طلباً من عملائك',
+        limit: SOUQ_DEFAULT_SECTION_PRODUCT_LIMIT,
+        columns: 3,
+        layout: 'slider',
+        cardVariantMode: 'mixed',
+        placeholderImage: SOUQ_PLACEHOLDER_PRODUCT,
+      },
+    },
+    {
+      id: 'trending_this_week',
+      type: 'trending_this_week',
+      titleEn: 'Top Trending This Week',
+      titleAr: 'الأكثر رواجاً هذا الأسبوع',
+      visible: true,
+      templateStyle: 'trending-week-slider',
+      settings: {
+        titleEn: 'Trending this week',
+        titleAr: 'الأكثر رواجاً هذا الأسبوع',
+        subtitleEn: 'Popular picks from your store',
+        subtitleAr: 'اختيارات شائعة من متجرك',
+        limit: SOUQ_DEFAULT_SECTION_PRODUCT_LIMIT,
+        columns: 3,
+        layout: 'slider',
+        cardVariantMode: 'mixed',
+        placeholderImage: SOUQ_PLACEHOLDER_PRODUCT,
+      },
+    },
+    {
+      id: 'detailed_products',
+      type: 'detailed_products',
+      titleEn: 'Detailed Products',
+      titleAr: 'المنتجات التفصيلية',
+      visible: true,
+      templateStyle: SOUQ_SECTION_EASY_STYLES.detailedProducts,
+      settings: {
+        titleEn: 'Product details showcase',
+        titleAr: 'عرض تفاصيل المنتجات',
+        placeholderImage: SOUQ_PLACEHOLDER_PRODUCT,
       },
     },
     {
@@ -178,30 +288,33 @@ export function buildSouqDefaultHomeBlocks(
       settings: {
         titleEn: 'Curated Collections',
         titleAr: 'تشكيلات مختارة بعناية',
+        placeholderImage: SOUQ_PLACEHOLDER_MEDIA,
       },
     },
     {
       id: 'product_videos',
       type: 'product_videos',
-      titleEn: 'Product Lifestyle & Video Reels',
-      titleAr: 'فيديوهات وتجارب المنتجات الحية',
+      titleEn: 'Product Videos',
+      titleAr: 'فيديوهات المنتجات',
       visible: true,
       templateStyle: SOUQ_SECTION_EASY_STYLES.productVideos,
       settings: {
         titleEn: 'Products in Action',
-        titleAr: 'لحظات استثنائية تنبض بالحياة',
+        titleAr: 'المنتجات في الحركة',
+        placeholderImage: SOUQ_PLACEHOLDER_VIDEO,
       },
     },
     {
       id: 'promo_countdown_banner',
       type: 'promo_countdown_banner',
-      titleEn: 'Special Offer',
+      titleEn: 'Special Offer Countdown',
       titleAr: 'عرض خاص مع عداد تنازلي',
       visible: true,
       templateStyle: SOUQ_SECTION_EASY_STYLES.specialOffer,
       settings: {
         titleEn: 'Limited-time offer',
         titleAr: 'عرض لفترة محدودة',
+        bgImage: SOUQ_PLACEHOLDER_BANNER,
       },
     },
     {
@@ -211,7 +324,28 @@ export function buildSouqDefaultHomeBlocks(
       titleAr: 'بانرات العروض الترويجية',
       visible: true,
       templateStyle: SOUQ_SECTION_EASY_STYLES.promoBanners,
-      settings: {},
+      settings: {
+        banner1Image: SOUQ_PLACEHOLDER_BANNER,
+        banner2Image: SOUQ_PLACEHOLDER_MEDIA,
+        banner1TitleEn: 'Season collection',
+        banner1TitleAr: 'تشكيلة الموسم',
+        banner2TitleEn: 'New arrivals',
+        banner2TitleAr: 'وصل حديثاً',
+      },
+    },
+    {
+      id: 'promo_banner_wide',
+      type: 'promo_banners_pair',
+      titleEn: 'Full-width Promo Banner',
+      titleAr: 'بانر ترويجي بعرض كامل',
+      visible: true,
+      templateStyle: SOUQ_SECTION_EASY_STYLES.promoWide,
+      settings: {
+        banner1Image: SOUQ_PLACEHOLDER_HERO,
+        banner1TitleEn: 'Shop the collection',
+        banner1TitleAr: 'تسوق التشكيلة',
+        single: true,
+      },
     },
     {
       id: 'metrics_section',
@@ -239,11 +373,13 @@ export function buildSouqDefaultHomeBlocks(
     {
       id: 'magazine_section',
       type: 'magazine_section',
-      titleEn: 'Store Magazine & Articles',
-      titleAr: 'مقالات ومدونة المتجر',
+      titleEn: 'Store Blog',
+      titleAr: 'مدونة المتجر',
       visible: true,
       templateStyle: SOUQ_SECTION_EASY_STYLES.magazine,
-      settings: {},
+      settings: {
+        placeholderImage: SOUQ_PLACEHOLDER_BLOG,
+      },
     },
     {
       id: 'faq',
@@ -277,3 +413,5 @@ export function buildSouqDefaultHomeBlocks(
     },
   ];
 }
+
+export const SOUQ_DEFAULT_HOME_BLOCK_COUNT = 23;

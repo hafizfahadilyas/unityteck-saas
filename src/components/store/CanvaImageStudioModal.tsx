@@ -2208,7 +2208,7 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
           : layer.opacity ?? 1,
         imageUrl: layer.imageUrl,
         locked: layer.locked,
-        fontFamily: isAr ? 'Tajawal' : 'Outfit',
+        fontFamily: layer.fontFamily || (isAr ? 'Tajawal' : 'Outfit'),
         borderRadius: 0,
         bgPadding: 14,
         shapeType: layer.type === 'shape' ? 'rectangle' : undefined,
@@ -2255,6 +2255,9 @@ export const CanvaImageStudioModal: React.FC<CanvaImageStudioModalProps> = ({
     setProductPosY(Math.round(design.height / 2));
 
     const mapped = mapImportedLayers(design.layers);
+    for (const el of mapped) {
+      if (el.fontFamily) ensureStoreGoogleFontLoaded(el.fontFamily);
+    }
     const page = makeBlankStudioPage(0, isAr, {
       backdrop: 'custom',
       customSolidColor: '#ffffff',

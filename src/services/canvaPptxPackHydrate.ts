@@ -17,8 +17,16 @@ import {
   type CanvaMyTemplate,
 } from './canvaMyTemplates';
 import { MASTER_MEDIA_STORE_ID } from './masterCanvaDistribute';
-import { optimizeHomeThumb } from './canvaStudioPreview';
+import { optimizeHomeThumb, renderLayersToCompositeThumb } from './canvaStudioPreview';
 import { resolveDesignTitle } from './canvaTemplateTitles';
+import {
+  fetchPptxPackJson,
+  loadPptxPackIndex,
+  matchPptxPackIndexItem,
+  renderPackIndexCompositeThumb,
+  resolvePackThumbUrl,
+} from './canvaPptxPackIndex';
+import { designRowIdForPack, packKeyFromMyTemplateId } from './pptxPackIds';
 
 const PACK_INDEX_URL = '/pptx-studio-pack/index.json';
 const DEFAULT_HOME_PAGE_SIZE = 10;
@@ -134,6 +142,7 @@ export async function hydratePptxPackStubsFromApi(
   const page = Math.max(1, opts?.page ?? 1);
   const perPage = Math.min(50, Math.max(1, opts?.perPage ?? DEFAULT_HOME_PAGE_SIZE));
   try {
+    await loadPptxPackIndex().catch(() => []);
     const { data: rows, meta } = await withTimeout(
       listStudioDesignsPaged(storeId, undefined, { page, perPage }),
       12_000,
@@ -149,23 +158,64 @@ export async function hydratePptxPackStubsFromApi(
       scanned += 1;
 
       const already = byId.get(row.id);
-      // Keep rows that already have layers or stubs; only insert missing
-      if (already) continue;
+      // Never wipe a full editable design that already has layers
+      if (already?.layers && already.layers.length > 0) continue;
 
       const packKey =
-        typeof dj.packKey === 'string' && dj.packKey
+        (typeof dj.packKey === 'string' && dj.packKey
           ? dj.packKey
-          : String(row.id || row.title || 'design')
-              .toLowerCase()
-              .replace(/[^\p{L}\p{N}]+/gu, '-')
-              .slice(0, 72);
+          : typeof (row as { pack_key?: string }).pack_key === 'string'
+            ? (row as { pack_key?: string }).pack_key
+            : '') ||
+        String(row.id || row.title || 'design')
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}]+/gu, '-')
+          .slice(0, 72);
 
       const layerCount =
-        typeof dj.layerCount === 'number'
+        typeof dj.layerCount === 'number' && dj.layerCount > 0
           ? dj.layerCount
-          : Array.isArray(dj.layers)
-            ? dj.layers.length
-            : 0;
+          : typeof (row as { layer_count?: number }).layer_count === 'number'
+            ? Number((row as { layer_count?: number }).layer_count)
+            : Array.isArray(dj.layers)
+              ? dj.layers.length
+              : 0;
+
+      const apiPreview =
+        (typeof dj.previewDataUrl === 'string' && dj.previewDataUrl ? dj.previewDataUrl : undefined) ||
+        (typeof (row as { preview_thumb?: string }).preview_thumb === 'string'
+          ? (row as { preview_thumb?: string }).preview_thumb
+          : undefined);
+
+      const indexHit = matchPptxPackIndexItem({
+        id: row.id,
+        packKey,
+        nameEn: row.title,
+        nameAr: row.title,
+        title: row.title,
+        previewDataUrl: apiPreview,
+      });
+
+      // Thumbnail = real pack PNG artwork (same images as imported PPTX), never sparse SVG wireframe
+      const nextPreview =
+        resolvePackThumbUrl({
+          id: row.id,
+          packKey: indexHit?.packKey || packKey,
+          nameEn: row.title,
+          nameAr: row.title,
+          title: row.title,
+          previewDataUrl: apiPreview,
+        }) ||
+        indexHit?.bgUrl ||
+        (apiPreview && !apiPreview.includes('/pptx-studio-pack/previews/') ? apiPreview : undefined) ||
+        already?.previewDataUrl;
+
+      const needsThumbRefresh =
+        !already ||
+        !already.previewDataUrl ||
+        already.previewDataUrl.includes('/pptx-studio-pack/previews/');
+
+      if (already && !needsThumbRefresh) continue;
 
       toInsert.push({
         id: row.id,
@@ -173,15 +223,21 @@ export async function hydratePptxPackStubsFromApi(
         category: asCategory(
           (typeof dj.category === 'string' ? dj.category : row.category) || 'social',
         ),
-        nameEn: resolveDesignTitle({ nameEn: row.title, nameAr: row.title, packKey, id: row.id }, false),
-        nameAr: resolveDesignTitle({ nameEn: row.title, nameAr: row.title, packKey, id: row.id }, true),
-        width: row.width || 1080,
-        height: row.height || 1080,
+        nameEn: resolveDesignTitle(
+          { nameEn: row.title, nameAr: row.title, packKey: indexHit?.packKey || packKey, id: row.id },
+          false,
+        ),
+        nameAr: resolveDesignTitle(
+          { nameEn: row.title, nameAr: row.title, packKey: indexHit?.packKey || packKey, id: row.id },
+          true,
+        ),
+        width: row.width || indexHit?.width || already?.width || 1080,
+        height: row.height || indexHit?.height || already?.height || 1080,
         source: row.source === 'pptx' ? 'pptx' : 'master',
         fromMaster: true,
-        layers: [],
-        layerCount,
-        previewDataUrl: typeof dj.previewDataUrl === 'string' && dj.previewDataUrl ? dj.previewDataUrl : undefined,
+        layers: already?.layers || [],
+        layerCount: layerCount || indexHit?.layerCount || already?.layerCount || 0,
+        previewDataUrl: nextPreview,
       });
     }
 
@@ -204,6 +260,60 @@ export async function hydratePptxPackStubsFromApi(
 /**
  * On click: load ONE full design into IndexedDB (store_id isolated).
  */
+function resolvePackKey(storeId: string, template: CanvaMyTemplate): string | undefined {
+  const fromMy = packKeyFromMyTemplateId(storeId, String(template.id || ''));
+  if (fromMy) return fromMy;
+  const hit = matchPptxPackIndexItem(template);
+  if (hit?.packKey) return hit.packKey;
+  return undefined;
+}
+
+async function persistFullPptxTemplate(
+  storeId: string,
+  template: CanvaMyTemplate,
+  layers: ImportedStudioLayer[],
+  packKey: string | undefined,
+  meta: { width?: number; height?: number; previewDataUrl?: string },
+): Promise<CanvaMyTemplate> {
+  const w = meta.width || template.width || 1080;
+  const h = meta.height || template.height || 1080;
+  let preview: string | undefined;
+  try {
+    preview = await renderLayersToCompositeThumb(layers, w, h);
+  } catch {
+    preview = undefined;
+  }
+  if (!preview) {
+    const raw =
+      meta.previewDataUrl ||
+      layers.find((l) => l.imageUrl)?.imageUrl ||
+      template.previewDataUrl;
+    preview = await optimizeHomeThumb(raw);
+  } else {
+    preview = await optimizeHomeThumb(preview);
+  }
+  return saveMyCanvaTemplate({
+    id: template.id,
+    storeId,
+    category: template.category,
+    nameEn: resolveDesignTitle(
+      { nameEn: template.nameEn, nameAr: template.nameAr, id: template.id, packKey },
+      false,
+    ),
+    nameAr: resolveDesignTitle(
+      { nameEn: template.nameEn, nameAr: template.nameAr, id: template.id, packKey },
+      true,
+    ),
+    width: w,
+    height: h,
+    source: template.source === 'pptx' ? 'pptx' : 'master',
+    fromMaster: true,
+    layers: layers.map((l, i) => ({ ...l, id: l.id || `el-${template.id}-${i}` })),
+    layerCount: layers.length,
+    previewDataUrl: preview,
+  });
+}
+
 export async function ensurePptxTemplateLayers(
   storeId: string,
   template: CanvaMyTemplate,
@@ -211,34 +321,60 @@ export async function ensurePptxTemplateLayers(
   if (!storeId || !template?.id) return template;
   if (template.layers && template.layers.length > 0) return template;
 
-  const apiId =
-    String(template.id).startsWith('dsd-pptx-') || String(template.id).startsWith('dsd-')
-      ? template.id
-      : null;
+  await loadPptxPackIndex().catch(() => []);
+  const packKey =
+    resolvePackKey(storeId, template) ||
+    matchPptxPackIndexItem(template)?.packKey;
 
-  if (apiId) {
-    const full = await withTimeout(getStudioDesign(storeId, apiId), 45_000, 'STUDIO_SHOW');
-    const dj = (full?.design_json || {}) as Record<string, unknown>;
+  const apiIds = [
+    String(template.id),
+    packKey ? designRowIdForPack(storeId, packKey) : '',
+  ].filter((id, i, arr) => id && arr.indexOf(id) === i);
+
+  for (const apiId of apiIds) {
+  const full = await withTimeout(getStudioDesign(storeId, apiId), 45_000, 'STUDIO_SHOW').catch(
+    () => null,
+  );
+    if (!full) continue;
+    const dj = (full.design_json || {}) as Record<string, unknown>;
     const layers = Array.isArray(dj.layers) ? (dj.layers as ImportedStudioLayer[]) : [];
     if (layers.length) {
-      const rawPreview =
-        typeof (dj as { previewDataUrl?: string }).previewDataUrl === 'string'
-          ? (dj as { previewDataUrl?: string }).previewDataUrl
-          : layers.find((l) => l.imageUrl)?.imageUrl || template.previewDataUrl;
-      const saved = await saveMyCanvaTemplate({
-        id: template.id,
-        storeId,
-        category: template.category,
-        nameEn: resolveDesignTitle({ nameEn: template.nameEn, nameAr: template.nameAr, id: template.id }, false),
-        nameAr: resolveDesignTitle({ nameEn: template.nameEn, nameAr: template.nameAr, id: template.id }, true),
-        width: full?.width || template.width,
-        height: full?.height || template.height,
-        source: template.source === 'pptx' ? 'pptx' : 'master',
-        fromMaster: true,
-        layers,
-        previewDataUrl: await optimizeHomeThumb(rawPreview),
+      const djPack =
+        typeof dj.packKey === 'string' && dj.packKey ? dj.packKey : packKey;
+      return persistFullPptxTemplate(storeId, template, layers, djPack, {
+        width: full.width,
+        height: full.height,
+        previewDataUrl:
+          typeof (dj as { previewDataUrl?: string }).previewDataUrl === 'string'
+            ? (dj as { previewDataUrl?: string }).previewDataUrl
+            : undefined,
       });
-      return saved;
+    }
+  }
+
+  const indexHit = matchPptxPackIndexItem({ ...template, packKey });
+  const pk = packKey || indexHit?.packKey;
+  if (pk) {
+    const pack = await fetchPptxPackJson(
+      pk,
+      indexHit?.file || (indexHit ? `${pk}.json` : undefined),
+    );
+    const layers = pack?.layers as ImportedStudioLayer[] | undefined;
+    if (pack && layers?.length) {
+      return persistFullPptxTemplate(storeId, template, layers, pk, {
+        width: pack.width,
+        height: pack.height,
+        previewDataUrl: pack.previewDataUrl,
+      });
+    }
+  }
+
+  if (indexHit) {
+    const thumb =
+      (await renderPackIndexCompositeThumb(indexHit)) ||
+      resolvePackThumbUrl({ ...template, packKey: indexHit.packKey });
+    if (thumb && thumb !== template.previewDataUrl) {
+      console.warn('PPTX_PACK_LAYERS_MISSING', template.id, indexHit.packKey);
     }
   }
 

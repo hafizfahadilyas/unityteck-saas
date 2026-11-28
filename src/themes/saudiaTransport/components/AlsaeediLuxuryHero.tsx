@@ -13,6 +13,8 @@ import {
   RotateCcw,
   Flame,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   MessageCircle,
   Truck,
   CreditCard,
@@ -46,12 +48,20 @@ export interface AlsaeediLuxuryHeroProps {
   onOpenFloorMatModal?: () => void;
   onPillClick?: (pillKey: string) => void;
   onToggleLang?: () => void;
+  heroImageUrl?: string;
+  headlineAr?: string;
+  headlineEn?: string;
+  subheadAr?: string;
+  subheadEn?: string;
 }
+
+const HERO_BG_DESKTOP = '/images/bleco_hero_car_luxury_desktop.jpg';
+const HERO_BG_MOBILE = '/images/bleco_hero_car_luxury_mobile.jpg';
 
 const POPULAR_SAUDI_CARS = [
   { makeEn: 'toyota', modelEn: 'Land Cruiser', nameAr: 'لاند كروزر', nameEn: 'Land Cruiser' },
   { makeEn: 'toyota', modelEn: 'Camry', nameAr: 'كامري', nameEn: 'Camry' },
-  { makeEn: 'lexus', modelEn: 'ES 350', nameAr: 'لكزس ES', nameEn: 'Lexus ES' },
+  { makeEn: 'lexus', modelEn: 'ES 350', nameAr: 'لكزس إي إس', nameEn: 'Lexus ES' },
   { makeEn: 'nissan', modelEn: 'Patrol', nameAr: 'باترول', nameEn: 'Patrol' },
   { makeEn: 'chevrolet', modelEn: 'Tahoe', nameAr: 'تاهو', nameEn: 'Tahoe' },
   { makeEn: 'gmc', modelEn: 'Yukon', nameAr: 'يوكن', nameEn: 'Yukon' },
@@ -78,29 +88,31 @@ function FieldShell({
 }) {
   return (
     <div className="relative text-start">
-      <label className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold text-slate-500">
-        <span className="text-[#915f3c]">{icon}</span>
-        <span>{label}</span>
+      <label className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold text-[var(--alsaeedi-muted)]">
+        <span className="text-[var(--alsaeedi-accent)]">{icon}</span>
+        <span className="truncate">{label}</span>
       </label>
       <button
         type="button"
         disabled={disabled}
         onClick={onToggle}
-        className={`w-full h-12 rounded-2xl px-3.5 text-xs font-bold flex items-center justify-between gap-2 transition-all ${
+        className={`w-full h-11 sm:h-12 rounded-xl px-3 text-xs font-bold flex items-center justify-between gap-1.5 border transition-colors cursor-pointer ${
           disabled
-            ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
+            ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
             : open
-              ? 'bg-[#faede4] text-[#915f3c] shadow-xs'
-              : 'bg-[#faf7f4] text-slate-900 hover:bg-white hover:shadow-xs'
+              ? 'bg-[var(--alsaeedi-accent-soft)] border-[var(--alsaeedi-accent)] text-[var(--alsaeedi-accent)]'
+              : 'bg-white border-[var(--alsaeedi-border)] text-[var(--alsaeedi-text)] hover:border-[var(--alsaeedi-accent-border)]'
         }`}
       >
         <span className="truncate text-start flex-1">{display}</span>
         <ChevronDown
-          className={`w-4 h-4 shrink-0 transition-transform ${open ? 'rotate-180 text-[#915f3c]' : 'text-slate-400'}`}
+          className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+            open ? 'rotate-180 text-[var(--alsaeedi-accent)]' : 'text-slate-400'
+          }`}
         />
       </button>
       {open && !disabled && (
-        <div className="absolute top-full start-0 w-full mt-1.5 z-50 bg-white rounded-2xl shadow-[0_18px_40px_-12px_rgba(15,23,42,0.18)] py-1.5 max-h-60 overflow-y-auto animate-fadeIn">
+        <div className="alsaeedi-overlay-panel absolute top-full start-0 min-w-full sm:w-full mt-1.5 z-50 bg-white rounded-xl border border-[var(--alsaeedi-border)] py-1.5 max-h-60 overflow-y-auto animate-fadeIn">
           {children}
         </div>
       )}
@@ -121,12 +133,14 @@ function OptionRow({
     <button
       type="button"
       onClick={onClick}
-      className={`w-full px-3.5 py-2.5 text-start flex items-center justify-between gap-2 text-xs font-semibold cursor-pointer transition-colors ${
-        active ? 'bg-[#faede4] text-[#915f3c]' : 'text-slate-700 hover:bg-[#faf7f4]'
+      className={`w-full px-3 py-2 text-start flex items-center justify-between gap-2 text-xs font-semibold cursor-pointer transition-colors ${
+        active
+          ? 'bg-[var(--alsaeedi-accent-soft)] text-[var(--alsaeedi-accent)] font-bold'
+          : 'text-slate-700 hover:bg-[var(--alsaeedi-surface)]'
       }`}
     >
       <span className="truncate flex items-center gap-2">{children}</span>
-      {active && <Check className="w-3.5 h-3.5 text-[#915f3c] shrink-0" />}
+      {active && <Check className="w-3.5 h-3.5 text-[var(--alsaeedi-accent)] shrink-0" />}
     </button>
   );
 }
@@ -147,8 +161,86 @@ const AlsaeediLuxuryHeroComponent: React.FC<AlsaeediLuxuryHeroProps> = ({
   onReset,
   onQuickVehicleSelect,
   onOpenWhatsApp,
+  onSelectCategory,
   onPillClick,
+  heroImageUrl = '',
+  headlineAr = '',
+  headlineEn = '',
+  subheadAr = '',
+  subheadEn = '',
 }) => {
+  const customHero = String(heroImageUrl || '').trim();
+
+  const slides = [
+    {
+      id: 'seats',
+      badgeAr: 'متجر السعيدي — مكة المكرمة',
+      badgeEn: 'Al-Saeedi Bespoke Studio — Makkah',
+      titleAr: headlineAr || 'حوّل مقصورة سيارتك إلى فخامة الدرجة الأولى',
+      titleEn: headlineEn || 'Upgrade Your Cabin to First-Class Luxury',
+      subAr:
+        subheadAr ||
+        'تلابيس مقاعد جلد ألماني نابا وقماش ياباني بقص ليزري مطابق لمقاس الوكالة مع ضمان سنتين.',
+      subEn:
+        subheadEn ||
+        'German Nappa leather & cooling Japanese fabric tailored by laser to exact OEM contours with a 2-year warranty.',
+      ctaPrimaryAr: 'تصفح تلابيس المقاعد',
+      ctaPrimaryEn: 'Shop Seat Covers',
+      ctaAction: () => onSelectCategory?.('cat-clothing'),
+      desktopImg: customHero || HERO_BG_DESKTOP,
+      mobileImg: customHero || HERO_BG_MOBILE,
+    },
+    {
+      id: 'mats',
+      badgeAr: 'حماية خماسية الطبقات',
+      badgeEn: '5-Layer Interior Protection',
+      titleAr: 'أرضيات دايموند وليزر بعزل كامل للماء والحرارة',
+      titleEn: 'Diamond & Laser Floor Mats Built for KSA Climate',
+      subAr:
+        'تفصيل مخصص لكل موديل سيارة مع كلبسات تثبيت آمنة وتطريز فاخر بـ 12 لون وكالة.',
+      subEn:
+        'Custom-molded waterproof protection with secure anti-slip clips and 12 OEM stitching finishes.',
+      ctaPrimaryAr: 'استكشف الأرضيات الفاخرة',
+      ctaPrimaryEn: 'Explore Floor Mats',
+      ctaAction: () => onSelectCategory?.('cat-floors'),
+      desktopImg: '/images/categories/vip-5d-laser-mats.jpg',
+      mobileImg: '/images/categories/vip-5d-laser-mats.jpg',
+    },
+    {
+      id: 'workshop',
+      badgeAr: 'تركيب مجاني بفرع مكة · شحن للمملكة',
+      badgeEn: 'Free Makkah Install · Express KSA Shipping',
+      titleAr: 'إتقان حرفي بمكة المكرمة وتوصيل سريع لباب منزلك',
+      titleEn: 'Master Craftsmanship in Makkah & Fast Doorstep Delivery',
+      subAr:
+        'احصل على مطابقة فورية لموديل سيارتك مع خيارات الدفع الميسر عبر مدى وتابي وتمارا.',
+      subEn:
+        'Instant fitment verification for 400+ vehicle models with flexible installments.',
+      ctaPrimaryAr: 'ابحث بموديل سيارتك',
+      ctaPrimaryEn: 'Match Your Vehicle',
+      ctaAction: () => {
+        const el = document.getElementById('vehicle-filter-bar');
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      },
+      desktopImg: '/images/categories/vip-luxury-seat-covers.jpg',
+      mobileImg: '/images/categories/vip-luxury-seat-covers.jpg',
+    },
+  ];
+
+  const [slideIdx, setSlideIdx] = useState(0);
+  const [heroPaused, setHeroPaused] = useState(false);
+  const touchStartXRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (heroPaused) return;
+    const t = window.setInterval(() => {
+      setSlideIdx((prev) => (prev + 1) % slides.length);
+    }, 5500);
+    return () => window.clearInterval(t);
+  }, [heroPaused, slides.length]);
+
+  const currentSlide = slides[slideIdx] || slides[0];
+
   const [openDropdown, setOpenDropdown] = useState<FieldKey | null>(null);
   const dropdownRef = useRef<HTMLFormElement>(null);
 
@@ -213,7 +305,7 @@ const AlsaeediLuxuryHeroComponent: React.FC<AlsaeediLuxuryHeroProps> = ({
   const hasFilters =
     formMake !== 'all' || formModel !== 'all' || formYear !== 'all' || formColor !== 'all';
 
-  const handleQuickWhatsAppConsultation = (customNote?: string) => {
+  const handleQuickWhatsAppConsultation = () => {
     let msg = isAr
       ? 'السلام عليكم متجر السعيدي، أرغب باستشارة تفصيل لسيارتي'
       : 'Hello Al-Saeedi, I need a custom fit consultation for my car';
@@ -223,7 +315,6 @@ const AlsaeediLuxuryHeroComponent: React.FC<AlsaeediLuxuryHeroProps> = ({
         msg += isAr ? ` · اللون ${formColor}` : ` · color ${formColor}`;
       }
     }
-    if (customNote) msg += ` — ${customNote}`;
     if (onOpenWhatsApp) onOpenWhatsApp(msg);
     else {
       window.open(
@@ -236,77 +327,181 @@ const AlsaeediLuxuryHeroComponent: React.FC<AlsaeediLuxuryHeroProps> = ({
   const toggle = (key: FieldKey) => setOpenDropdown((prev) => (prev === key ? null : key));
 
   return (
-    <section className="relative text-slate-900 pt-8 sm:pt-12 pb-14 sm:pb-20 px-3 sm:px-6 overflow-visible bg-white">
-      {/* Background Car Image Banner with balanced luxury contrast */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <img
-          src="/images/bleco_hero_car_luxury.jpg"
-          alt="Alsaeedi Luxury Automotive Hero"
-          className="w-full h-full object-cover object-[center_right] sm:object-center"
-        />
-        {/* Soft, crystal-clear readability overlay so the luxury car remains visible while typography is 100% legible */}
-        <div className="absolute inset-0 bg-gradient-to-b from-white/92 via-white/70 to-white/95 sm:from-white/88 sm:via-white/50 sm:to-white pointer-events-none" />
-      </div>
-
-      <div className="relative z-10 mx-auto max-w-7xl space-y-6 text-center sm:space-y-7">
-        {/* Headline — frosted luxury scrim for crystal-clear readability */}
-        <div className="space-y-3.5 alsaeedi-anim-fadeup px-4 py-5 sm:px-8 sm:py-6 rounded-3xl bg-white/85 backdrop-blur-md max-w-3xl mx-auto shadow-sm">
-          <p className="inline-flex items-center gap-1.5 text-[11px] font-black text-[#915f3c] bg-[#faede4] px-3.5 py-1.5 rounded-full shadow-2xs">
-            <Sparkles className="w-3.5 h-3.5 text-[#915f3c]" />
-            <span>{isAr ? 'متجر السعيدي — مكة' : 'Al-Saeedi — Makkah'}</span>
-          </p>
-          <h1 className="text-3xl sm:text-4xl md:text-5xl font-black text-slate-950 leading-[1.2] tracking-tight drop-shadow-2xs">
-            {isAr ? (
-              <>
-                حوّل مقصورة سيارتك إلى{' '}
-                <span className="text-[#915f3c]">فخامة الدرجة الأولى</span>
-              </>
-            ) : (
-              <>
-                Upgrade your cabin to{' '}
-                <span className="text-[#915f3c]">first-class luxury</span>
-              </>
-            )}
-          </h1>
-          <p className="text-slate-700 font-semibold text-sm sm:text-base max-w-lg mx-auto leading-relaxed">
-            {isAr
-              ? 'تفصيل ليزر مطابق لمقاس الوكالة · ضمان سنتين.'
-              : 'OEM laser fit · 2-year warranty.'}
-          </p>
-
-          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-            {[
-              { key: 'oem', icon: <Award className="w-3.5 h-3.5" />, ar: 'مطابقة الوكالة', en: 'OEM fit' },
-              { key: 'warranty', icon: <ShieldCheck className="w-3.5 h-3.5" />, ar: 'ضمان سنتين', en: '2-year warranty' },
-              { key: 'weather', icon: <Sparkles className="w-3.5 h-3.5" />, ar: 'عازل ماء وحرارة', en: 'Water & heat shield' },
-              { key: 'makkah', icon: <MapPin className="w-3.5 h-3.5" />, ar: 'تركيب بمكة', en: 'Makkah install' },
-            ].map((pill) => (
-              <button
-                key={pill.key}
-                type="button"
-                onClick={() => onPillClick?.(pill.key)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white shadow-2xs text-[11px] font-black text-slate-800 hover:text-[#915f3c] hover:bg-[#faede4] transition-all cursor-pointer"
+    <section className="relative bg-[var(--alsaeedi-surface)] border-b border-[var(--alsaeedi-border)] pt-3 sm:pt-6 pb-8 sm:pb-12 px-3 sm:px-6">
+      <div className="mx-auto max-w-7xl space-y-4 sm:space-y-6">
+        {/* 1. SMOOTH LUXURY HERO CAROUSEL BANNER */}
+        <div
+          className="relative overflow-hidden rounded-2xl sm:rounded-3xl border border-[var(--alsaeedi-border)] bg-[#141210] min-h-[340px] sm:min-h-[430px] lg:min-h-[470px] flex items-end sm:items-center"
+          onMouseEnter={() => setHeroPaused(true)}
+          onMouseLeave={() => setHeroPaused(false)}
+          onTouchStart={(e) => {
+            setHeroPaused(true);
+            touchStartXRef.current = e.touches[0]?.clientX ?? null;
+          }}
+          onTouchEnd={(e) => {
+            const startX = touchStartXRef.current;
+            const endX = e.changedTouches[0]?.clientX ?? null;
+            if (startX != null && endX != null) {
+              const diff = endX - startX;
+              if (Math.abs(diff) > 40) {
+                const dir = (diff < 0 ? 1 : -1) * (isAr ? -1 : 1);
+                setSlideIdx((prev) => (prev + dir + slides.length) % slides.length);
+              }
+            }
+            touchStartXRef.current = null;
+            window.setTimeout(() => setHeroPaused(false), 3000);
+          }}
+        >
+          {/* Smooth cross-fading slide backgrounds */}
+          {slides.map((sl, idx) => {
+            const active = idx === slideIdx;
+            return (
+              <div
+                key={sl.id}
+                aria-hidden={!active}
+                className={`absolute inset-0 transition-opacity duration-700 ease-out ${
+                  active ? 'opacity-100 z-0' : 'opacity-0 pointer-events-none -z-10'
+                }`}
               >
-                <span className="text-[#915f3c]">{pill.icon}</span>
-                <span>{isAr ? pill.ar : pill.en}</span>
-              </button>
-            ))}
+                <picture>
+                  <source media="(min-width: 1024px)" srcSet={sl.desktopImg} />
+                  <img
+                    src={sl.mobileImg}
+                    alt=""
+                    className={`h-full w-full object-cover object-center transition-transform duration-[4500ms] ease-out ${
+                      active ? 'scale-[1.03]' : 'scale-100'
+                    }`}
+                    decoding={idx === 0 ? 'sync' : 'async'}
+                    fetchPriority={idx === 0 ? 'high' : 'low'}
+                  />
+                </picture>
+                {/* Refined dark luxury vignette for crystal-clear mobile & desktop readability */}
+                <div
+                  className={`absolute inset-0 ${
+                    isAr
+                      ? 'bg-gradient-to-t sm:bg-gradient-to-l from-black/85 via-black/60 to-black/25'
+                      : 'bg-gradient-to-t sm:bg-gradient-to-r from-black/85 via-black/60 to-black/25'
+                  }`}
+                />
+              </div>
+            );
+          })}
+
+          {/* Hero Content Copy + Smooth Responsive Buttons */}
+          <div className="relative z-10 w-full p-5 sm:p-9 lg:p-12">
+            <div className="max-w-2xl space-y-3 sm:space-y-4 text-start">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 backdrop-blur-md border border-white/20 px-3 py-1 text-[11px] font-bold text-[#faede4]">
+                <Sparkles className="w-3.5 h-3.5 text-[#f3cfa4] shrink-0" />
+                <span>{isAr ? currentSlide.badgeAr : currentSlide.badgeEn}</span>
+              </span>
+
+              <h1 className="text-[1.45rem] leading-[1.32] sm:text-4xl lg:text-[2.65rem] lg:leading-[1.2] font-black text-white tracking-tight">
+                {isAr ? currentSlide.titleAr : currentSlide.titleEn}
+              </h1>
+
+              <p className="text-xs sm:text-sm lg:text-base text-white/85 font-medium leading-relaxed max-w-xl">
+                {isAr ? currentSlide.subAr : currentSlide.subEn}
+              </p>
+
+              {/* Responsive Hero CTA Row */}
+              <div className="pt-1.5 flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={currentSlide.ctaAction}
+                  className="alsaeedi-btn-primary h-11 px-5 sm:px-6 text-xs sm:text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <span>{isAr ? currentSlide.ctaPrimaryAr : currentSlide.ctaPrimaryEn}</span>
+                  {isAr ? <ArrowLeft className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleQuickWhatsAppConsultation}
+                  className="h-11 px-4 sm:px-5 rounded-[0.875rem] bg-white/14 hover:bg-white/22 backdrop-blur-md border border-white/25 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <MessageCircle className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span>{isAr ? 'استشارة تفصيل فورية' : 'Custom Fit Advice'}</span>
+                </button>
+              </div>
+
+              {/* Interactive Trust Feature Pills */}
+              <div className="hidden sm:flex flex-wrap items-center gap-2 pt-2">
+                {[
+                  { key: 'oem', icon: <Award className="w-3.5 h-3.5" />, ar: 'مطابقة الوكالة', en: 'OEM Laser Fit' },
+                  { key: 'warranty', icon: <ShieldCheck className="w-3.5 h-3.5" />, ar: 'ضمان سنتين', en: '2-Year Warranty' },
+                  { key: 'weather', icon: <Sparkles className="w-3.5 h-3.5" />, ar: 'عازل ماء وحرارة', en: 'Heat & Spill Shield' },
+                  { key: 'makkah', icon: <MapPin className="w-3.5 h-3.5" />, ar: 'تركيب بمكة', en: 'Makkah Studio' },
+                ].map((pill) => (
+                  <button
+                    key={pill.key}
+                    type="button"
+                    onClick={() => onPillClick?.(pill.key)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/35 hover:bg-black/55 border border-white/15 text-[11px] font-semibold text-white/90 transition-colors cursor-pointer"
+                  >
+                    <span className="text-[#f3cfa4]">{pill.icon}</span>
+                    <span>{isAr ? pill.ar : pill.en}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Carousel Controls & Smooth Progress Dots */}
+            <div className="mt-5 sm:mt-6 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-1.5">
+                {slides.map((sl, idx) => {
+                  const active = idx === slideIdx;
+                  return (
+                    <button
+                      key={sl.id}
+                      type="button"
+                      onClick={() => setSlideIdx(idx)}
+                      className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+                        active ? 'w-8 bg-[#f3cfa4]' : 'w-2.5 bg-white/40 hover:bg-white/65'
+                      }`}
+                      aria-label={isAr ? `عرض الشريحة ${idx + 1}` : `Go to slide ${idx + 1}`}
+                    />
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setSlideIdx((prev) => (prev - 1 + slides.length) % slides.length)}
+                  className="h-8 w-8 rounded-full bg-black/40 hover:bg-black/65 border border-white/20 text-white inline-flex items-center justify-center transition-colors cursor-pointer"
+                  aria-label={isAr ? 'الشريحة السابقة' : 'Previous slide'}
+                >
+                  {isAr ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSlideIdx((prev) => (prev + 1) % slides.length)}
+                  className="h-8 w-8 rounded-full bg-black/40 hover:bg-black/65 border border-white/20 text-white inline-flex items-center justify-center transition-colors cursor-pointer"
+                  aria-label={isAr ? 'الشريحة التالية' : 'Next slide'}
+                >
+                  {isAr ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* Vehicle finder — wide luxury form */}
-        <div className="alsaeedi-finder-card relative mx-auto w-full max-w-6xl p-4 text-start alsaeedi-anim-scalein sm:p-6 md:p-7 bg-white/95 backdrop-blur-xl shadow-lg rounded-3xl">
-          <div className="flex items-center justify-between gap-3 mb-4">
+        {/* 2. SLEEK ZERO-SHADOW VEHICLE FITMENT BAR */}
+        <div
+          id="vehicle-filter-bar"
+          className="alsaeedi-finder-card w-full p-4 sm:p-6 text-start"
+        >
+          <div className="flex items-center justify-between gap-3 mb-3.5">
             <div className="flex items-center gap-2.5 min-w-0">
-              <span className="w-9 h-9 rounded-2xl bg-[#915f3c] text-white inline-flex items-center justify-center shrink-0 shadow-sm">
+              <span className="w-9 h-9 rounded-xl bg-[var(--alsaeedi-accent-soft)] border border-[var(--alsaeedi-accent-border)] text-[var(--alsaeedi-accent)] inline-flex items-center justify-center shrink-0">
                 <Car className="w-4 h-4" />
               </span>
               <div className="min-w-0">
-                <h2 className="text-sm font-black text-slate-900 tracking-tight">
-                  {isAr ? 'ابحث بماركة سيارتك' : 'Find by your car'}
+                <h2 className="text-xs sm:text-sm font-black text-[var(--alsaeedi-text)] tracking-tight">
+                  {isAr ? 'ابحث بموديل سيارتك للمطابقة الفورية' : 'Instant Vehicle Fitment Finder'}
                 </h2>
-                <p className="text-[11px] text-slate-500 truncate">
-                  {isAr ? 'ماركة · موديل · سنة · لون' : 'Make · model · year · color'}
+                <p className="text-[11px] text-[var(--alsaeedi-muted)] truncate">
+                  {isAr ? 'اختر الماركة والموديل والسنة واللون' : 'Select make, model, year & interior color'}
                 </p>
               </div>
             </div>
@@ -314,10 +509,10 @@ const AlsaeediLuxuryHeroComponent: React.FC<AlsaeediLuxuryHeroProps> = ({
               <button
                 type="button"
                 onClick={onReset}
-                className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 bg-rose-50 px-2.5 py-1.5 rounded-xl hover:bg-rose-100 cursor-pointer shrink-0 shadow-2xs"
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-red-600 bg-red-50 border border-red-200 px-2.5 py-1.5 rounded-xl hover:bg-red-100 cursor-pointer shrink-0"
               >
                 <RotateCcw className="w-3 h-3" />
-                <span>{isAr ? 'مسح' : 'Clear'}</span>
+                <span>{isAr ? 'إعادة ضبط' : 'Reset'}</span>
               </button>
             )}
           </div>
@@ -342,7 +537,7 @@ const AlsaeediLuxuryHeroComponent: React.FC<AlsaeediLuxuryHeroProps> = ({
                   setOpenDropdown(null);
                 }}
               >
-                {isAr ? 'كل الماركات' : 'All makes'}
+                {isAr ? 'جميع الماركات' : 'All makes'}
               </OptionRow>
               {CAR_BRANDS.map((b) => (
                 <OptionRow
@@ -374,7 +569,7 @@ const AlsaeediLuxuryHeroComponent: React.FC<AlsaeediLuxuryHeroProps> = ({
                   setOpenDropdown(null);
                 }}
               >
-                {isAr ? 'كل الموديلات' : 'All models'}
+                {isAr ? 'جميع الموديلات' : 'All models'}
               </OptionRow>
               {availableModels.map((m, idx) => (
                 <OptionRow
@@ -404,7 +599,7 @@ const AlsaeediLuxuryHeroComponent: React.FC<AlsaeediLuxuryHeroProps> = ({
                   setOpenDropdown(null);
                 }}
               >
-                {isAr ? 'كل السنوات' : 'All years'}
+                {isAr ? 'جميع السنوات' : 'All years'}
               </OptionRow>
               {availableYears.map((yr) => (
                 <OptionRow
@@ -429,7 +624,7 @@ const AlsaeediLuxuryHeroComponent: React.FC<AlsaeediLuxuryHeroProps> = ({
                 <span className="inline-flex items-center gap-2 truncate">
                   {formColor !== 'all' && (
                     <span
-                      className="w-3 h-3 rounded-full shrink-0 shadow-xs"
+                      className="w-3 h-3 rounded-full shrink-0 border border-black/15"
                       style={{ backgroundColor: selectedColorObj.hex }}
                     />
                   )}
@@ -444,7 +639,7 @@ const AlsaeediLuxuryHeroComponent: React.FC<AlsaeediLuxuryHeroProps> = ({
                   setOpenDropdown(null);
                 }}
               >
-                {isAr ? 'كل الألوان' : 'All colors'}
+                {isAr ? 'جميع الألوان' : 'All colors'}
               </OptionRow>
               {SEAT_COLORS.map((c) => (
                 <OptionRow
@@ -456,7 +651,7 @@ const AlsaeediLuxuryHeroComponent: React.FC<AlsaeediLuxuryHeroProps> = ({
                   }}
                 >
                   <span
-                    className="w-3.5 h-3.5 rounded-full shrink-0 shadow-xs"
+                    className="w-3.5 h-3.5 rounded-full shrink-0 border border-black/15"
                     style={{ backgroundColor: c.hex }}
                   />
                   {isAr ? c.nameAr : c.nameEn}
@@ -464,25 +659,24 @@ const AlsaeediLuxuryHeroComponent: React.FC<AlsaeediLuxuryHeroProps> = ({
               ))}
             </FieldShell>
 
-            <div className="col-span-2 lg:col-span-1">
-              <label className="mb-1.5 block text-[11px] font-bold text-transparent select-none">.</label>
+            <div className="col-span-2 lg:col-span-1 pt-0.5 lg:pt-0">
               <button
                 type="submit"
-                className="w-full h-12 rounded-2xl bg-[#915f3c] hover:bg-[#7e5233] text-white text-xs font-black flex items-center justify-center gap-2 cursor-pointer shadow-md active:scale-[0.98] transition-all"
+                className="alsaeedi-btn-primary w-full h-11 sm:h-12 text-xs font-black flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
               >
                 <Search className="w-4 h-4 text-white" />
-                <span>{isAr ? 'ابحث' : 'Search'}</span>
+                <span>{isAr ? 'عرض المطابقة' : 'Find Fitment'}</span>
               </button>
             </div>
           </form>
 
-          {/* Popular chips — clean, no badge clutter */}
-          <div className="mt-4 pt-3.5 flex flex-col sm:flex-row sm:items-center gap-2">
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 shrink-0">
-              <Flame className="w-3.5 h-3.5 text-[#915f3c]" />
+          {/* Smooth Quick-Pick Carousel Chips */}
+          <div className="mt-3.5 pt-3 border-t border-[var(--alsaeedi-border)] flex flex-col sm:flex-row sm:items-center gap-2">
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--alsaeedi-muted)] shrink-0">
+              <Flame className="w-3.5 h-3.5 text-[var(--alsaeedi-accent)]" />
               {isAr ? 'الأكثر طلباً:' : 'Popular:'}
             </span>
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar w-full pb-0.5">
+            <div className="alsaeedi-chip-scroll flex items-center gap-1.5 overflow-x-auto w-full pb-0.5">
               {POPULAR_SAUDI_CARS.map((car, idx) => {
                 const isSelected =
                   formMake.toLowerCase() === car.makeEn.toLowerCase() && formModel === car.modelEn;
@@ -497,10 +691,10 @@ const AlsaeediLuxuryHeroComponent: React.FC<AlsaeediLuxuryHeroProps> = ({
                         setFormModel(car.modelEn);
                       }
                     }}
-                    className={`px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer shrink-0 shadow-2xs ${
+                    className={`px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap border transition-colors cursor-pointer shrink-0 ${
                       isSelected
-                        ? 'bg-[#915f3c] text-white'
-                        : 'bg-white text-slate-700 hover:bg-[#faede4] hover:text-[#915f3c]'
+                        ? 'bg-[var(--alsaeedi-accent)] border-[var(--alsaeedi-accent)] text-white'
+                        : 'bg-[var(--alsaeedi-surface)] border-[var(--alsaeedi-border)] text-slate-700 hover:bg-[var(--alsaeedi-accent-soft)] hover:border-[var(--alsaeedi-accent-border)] hover:text-[var(--alsaeedi-accent)]'
                     }`}
                   >
                     {isAr ? car.nameAr : car.nameEn}
@@ -511,17 +705,17 @@ const AlsaeediLuxuryHeroComponent: React.FC<AlsaeediLuxuryHeroProps> = ({
           </div>
 
           {hasVehicleSelected && (
-            <div className="mt-3.5 p-3 rounded-2xl bg-[#faede4] flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fadeIn shadow-2xs">
+            <div className="mt-3 p-3 rounded-xl bg-[var(--alsaeedi-accent-soft)] border border-[var(--alsaeedi-accent-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 animate-fadeIn">
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-8 h-8 rounded-xl bg-[#915f3c] text-white inline-flex items-center justify-center shrink-0">
+                <span className="w-8 h-8 rounded-lg bg-[var(--alsaeedi-accent)] text-white inline-flex items-center justify-center shrink-0">
                   <CheckCircle2 className="w-4 h-4" />
                 </span>
                 <div className="min-w-0 text-start">
-                  <p className="font-black text-slate-900 text-xs truncate">
-                    {isAr ? `مطابق: ${fullSelectedTitle}` : `Matched: ${fullSelectedTitle}`}
+                  <p className="font-black text-[var(--alsaeedi-text)] text-xs truncate">
+                    {isAr ? `تمت المطابقة: ${fullSelectedTitle}` : `Matched: ${fullSelectedTitle}`}
                   </p>
-                  <p className="text-[11px] text-[#915f3c] font-medium truncate">
-                    {isAr ? 'تلابيس وأرضيات متاحة لهذا الموديل' : 'Seat covers & mats available for this model'}
+                  <p className="text-[11px] text-[var(--alsaeedi-accent)] font-semibold truncate">
+                    {isAr ? 'تلابيس وأرضيات ليزر متوفرة لهذا الموديل' : 'Laser-fit seat covers & mats ready for this model'}
                   </p>
                 </div>
               </div>
@@ -529,72 +723,62 @@ const AlsaeediLuxuryHeroComponent: React.FC<AlsaeediLuxuryHeroProps> = ({
                 <button
                   type="button"
                   onClick={() => onSubmit()}
-                  className="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-white text-[#915f3c] text-xs font-black cursor-pointer inline-flex items-center justify-center gap-1 shadow-2xs"
+                  className="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-white border border-[var(--alsaeedi-accent-border)] text-[var(--alsaeedi-accent)] text-xs font-black cursor-pointer inline-flex items-center justify-center gap-1"
                 >
-                  <span>{isAr ? 'عرض المنتجات' : 'View products'}</span>
+                  <span>{isAr ? 'استعراض المنتجات' : 'View Products'}</span>
                   {isAr ? <ArrowLeft className="w-3.5 h-3.5" /> : <ArrowRight className="w-3.5 h-3.5" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleQuickWhatsAppConsultation()}
-                  className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black cursor-pointer inline-flex items-center gap-1 shadow-2xs"
-                >
-                  <MessageCircle className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">{isAr ? 'واتساب' : 'WhatsApp'}</span>
                 </button>
               </div>
             </div>
           )}
         </div>
 
-        {/* Trust strip — light theme readable */}
-        <div className="max-w-4xl mx-auto grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 text-start">
+        {/* 3. CLEAN 4-PILLAR HAIRLINE TRUST BAR */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 text-start">
           {[
             {
               icon: <ShieldCheck className="w-4 h-4" />,
-              titleAr: 'ضمان سنتين',
-              titleEn: '2-year warranty',
-              subAr: 'استبدال سهل',
-              subEn: 'Easy replace',
-              tone: 'bg-[#faede4] text-[#915f3c]',
+              titleAr: 'ضمان ذهبي سنتين',
+              titleEn: '2-Year Warranty',
+              subAr: 'ضد التقشر وتغير اللون',
+              subEn: 'Peel & fade protection',
             },
             {
               icon: <MapPin className="w-4 h-4" />,
-              titleAr: 'تركيب بمكة',
-              titleEn: 'Makkah install',
-              subAr: 'فريق فني',
-              subEn: 'Pro team',
-              tone: 'bg-[#faede4] text-[#915f3c]',
+              titleAr: 'تركيب احترافي بمكة',
+              titleEn: 'Makkah Installation',
+              subAr: 'فرع بطحاء قريش',
+              subEn: 'Batha Quraish studio',
             },
             {
               icon: <Truck className="w-4 h-4" />,
-              titleAr: 'شحن للمملكة',
-              titleEn: 'KSA shipping',
-              subAr: '3–5 أيام',
-              subEn: '3–5 days',
-              tone: 'bg-[#faede4] text-[#915f3c]',
+              titleAr: 'شحن سريع للمملكة',
+              titleEn: 'Kingdom-Wide Delivery',
+              subAr: 'خلال 3 إلى 5 أيام',
+              subEn: 'Express 3–5 day dispatch',
             },
             {
               icon: <CreditCard className="w-4 h-4" />,
-              titleAr: 'دفع مريح',
-              titleEn: 'Easy pay',
-              subAr: 'مدى · تمارا',
-              subEn: 'Mada · Tamara',
-              tone: 'bg-[#faede4] text-[#915f3c]',
+              titleAr: 'تقسيط ميسر بدون فوائد',
+              titleEn: 'Flexible Installments',
+              subAr: 'مدى · تابي · تمارا',
+              subEn: 'Mada · Tabby · Tamara',
             },
           ].map((item, i) => (
             <div
               key={i}
-              className="alsaeedi-card-chip alsaeedi-reveal flex items-center gap-2.5 p-3 bg-white shadow-2xs rounded-2xl"
+              className="alsaeedi-card-chip flex items-center gap-2.5 p-3 bg-white"
             >
-              <div className={`w-8 h-8 rounded-xl inline-flex items-center justify-center shrink-0 ${item.tone}`}>
+              <div className="w-8 h-8 rounded-lg bg-[var(--alsaeedi-accent-soft)] border border-[var(--alsaeedi-accent-border)] text-[var(--alsaeedi-accent)] inline-flex items-center justify-center shrink-0">
                 {item.icon}
               </div>
               <div className="min-w-0">
-                <h3 className="font-bold text-slate-900 text-[11px] sm:text-xs truncate">
+                <h3 className="font-bold text-[var(--alsaeedi-text)] text-[11px] sm:text-xs truncate">
                   {isAr ? item.titleAr : item.titleEn}
                 </h3>
-                <p className="text-[10px] text-slate-500 truncate">{isAr ? item.subAr : item.subEn}</p>
+                <p className="text-[10px] text-[var(--alsaeedi-muted)] truncate">
+                  {isAr ? item.subAr : item.subEn}
+                </p>
               </div>
             </div>
           ))}

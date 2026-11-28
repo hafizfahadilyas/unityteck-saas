@@ -64,7 +64,15 @@ class ProvisionNewStoreTest extends TestCase
         $this->assertArrayHasKey('general', $settings);
         $this->assertArrayHasKey('colors', $settings);
         $this->assertArrayHasKey('builder', $settings);
-        $this->assertNotEmpty($settings['builder']['published_blocks'] ?? []);
+        $blocks = $settings['builder']['published_blocks'] ?? [];
+        $this->assertNotEmpty($blocks);
+        $this->assertCount(23, $blocks, 'New merchants get full Souq home pack (header→footer)');
+        $encoded = json_encode($settings, JSON_UNESCAPED_UNICODE);
+        $this->assertIsString($encoded);
+        $this->assertStringNotContainsString('unsplash.com', $encoded);
+        $this->assertStringNotContainsString('theme-flora-luxe', $encoded);
+        $this->assertStringContainsString('souq-placeholder', $encoded);
+        $this->assertSame('header-souq-common', $blocks[0]['templateStyle'] ?? null);
 
         if (Schema::hasTable('store_theme_entitlements')) {
             $ents = StoreThemeEntitlement::query()->where('store_id', $storeId)->count();
@@ -72,7 +80,7 @@ class ProvisionNewStoreTest extends TestCase
         }
 
         $products = Product::withoutGlobalScope('store')->where('store_id', $storeId)->count();
-        $this->assertSame(4, $products);
+        $this->assertSame(6, $products);
     }
 
     public function test_theme_switch_keeps_products(): void
@@ -91,7 +99,7 @@ class ProvisionNewStoreTest extends TestCase
         app(ProvisionNewStoreService::class)->bootstrap($store, true);
 
         $before = Product::withoutGlobalScope('store')->where('store_id', $store->id)->count();
-        $this->assertSame(4, $before);
+        $this->assertSame(6, $before);
 
         Sanctum::actingAs($this->memberOf($store->id));
 
@@ -122,7 +130,7 @@ class ProvisionNewStoreTest extends TestCase
             ->where('store_id', $store->id)
             ->value('theme_id'));
         $this->assertStringContainsString('mieraf-ksa.com', (string) $store->demo_domain);
-        $this->assertSame(4, Product::withoutGlobalScope('store')->where('store_id', $store->id)->count());
+        $this->assertSame(6, Product::withoutGlobalScope('store')->where('store_id', $store->id)->count());
         $this->assertTrue(
             \App\Models\SeoConfig::withoutGlobalScope('store')->where('store_id', $store->id)->exists()
         );
@@ -134,6 +142,45 @@ class ProvisionNewStoreTest extends TestCase
             1,
             \App\Models\ShippingZone::withoutGlobalScope('store')->where('store_id', $store->id)->count()
         );
+    }
+
+    public function test_flagship_bootstrap_is_noop(): void
+    {
+        foreach (['store-1', 'store-coffee', 'store-bleco'] as $flagshipId) {
+            $store = Store::query()->create([
+                'id' => $flagshipId,
+                'name' => 'Flagship '.$flagshipId,
+                'slug' => $flagshipId,
+                'status' => 'active',
+                'plan' => 'premium',
+                'currency' => 'SAR',
+            ]);
+            $result = app(ProvisionNewStoreService::class)->bootstrap($store, true);
+            $this->assertSame(0, $result['products'] ?? -1);
+            $this->assertSame(0, $result['categories'] ?? -1);
+            $this->assertSame(0, Product::withoutGlobalScope('store')->where('store_id', $flagshipId)->count());
+        }
+    }
+
+    public function test_default_builder_blocks_are_placeholder_only(): void
+    {
+        $blocks = \App\Support\SouqCommonSettingsDefaults::defaultBuilderBlocks(
+            'Smoke Store',
+            'متجر اختبار',
+            '#0f766e',
+        );
+        $this->assertCount(23, $blocks);
+        $json = json_encode($blocks, JSON_UNESCAPED_UNICODE);
+        $this->assertIsString($json);
+        $this->assertStringNotContainsString('unsplash.com', $json);
+        $this->assertStringContainsString('/images/souq-placeholder-hero.svg', $json);
+        $types = array_column($blocks, 'type');
+        $this->assertContains('header', $types);
+        $this->assertContains('footer', $types);
+        $this->assertContains('shop_by_category', $types);
+        $this->assertContains('detailed_products', $types);
+        $this->assertNotContains('flora_hero', $types);
+        $this->assertStringContainsString('/images/souq-placeholder-product.svg', $json);
     }
 
     private function seedPlans(): void

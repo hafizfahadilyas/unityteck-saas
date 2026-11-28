@@ -2213,9 +2213,10 @@ input.cl-formFieldInput {
 .u-hub-card:hover {
   background: color-mix(in srgb, var(--accent) 5%, var(--surface));
   box-shadow: var(--card-shadow-hover);
+  transform: translateY(-2px) scale(1.01);
 }
 .u-hub-card:active {
-  transform: scale(0.99);
+  transform: scale(0.97);
 }
 .u-hub-card.is-active {
   background: color-mix(in srgb, var(--portal-50) 55%, var(--surface));
@@ -2267,7 +2268,7 @@ input.cl-formFieldInput {
   color: var(--muted);
 }
 
-/* Article Commerce Tools — bump tiny labels for readable AR/EN chrome */
+/* Article Commerce Tools — modern Holst cards + readable AR/EN chrome */
 .u-commerce-tools-page {
   color: var(--text);
   font-family: var(--font-ui);
@@ -2312,6 +2313,208 @@ input.cl-formFieldInput {
   color: var(--muted) !important;
 }
 
+/* Tool card shell */
+.u-commerce-tools-page .ct-tool-card {
+  background: var(--glass-fill-strong, var(--surface));
+  border: 1px solid var(--glass-border, var(--border));
+  border-radius: 1.15rem;
+  padding: 1rem 1rem 0.95rem;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 4%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.u-commerce-tools-page .ct-tool-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--text) 6%, transparent);
+}
+.u-commerce-tools-page .ct-tool-num {
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: #fff;
+  background: color-mix(in srgb, var(--accent) 88%, #0f172a);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.u-commerce-tools-page .ct-toggle {
+  width: 2.15rem;
+  height: 1.15rem;
+  background: color-mix(in srgb, var(--muted) 28%, transparent);
+  border-radius: 999px;
+  position: relative;
+  transition: background 0.15s ease;
+}
+.u-commerce-tools-page .ct-toggle::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  inset-inline-start: 2px;
+  width: 0.85rem;
+  height: 0.85rem;
+  background: #fff;
+  border-radius: 999px;
+  transition: transform 0.15s ease;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.2);
+}
+.u-commerce-tools-page .peer:checked ~ .ct-toggle,
+.u-commerce-tools-page input:checked + .ct-toggle {
+  background: var(--accent);
+}
+.u-commerce-tools-page .peer:checked ~ .ct-toggle::after,
+.u-commerce-tools-page input:checked + .ct-toggle::after {
+  transform: translateX(0.95rem);
+}
+[dir='rtl'] .u-commerce-tools-page .peer:checked ~ .ct-toggle::after,
+[dir='rtl'] .u-commerce-tools-page input:checked + .ct-toggle::after {
+  transform: translateX(-0.95rem);
+}
+
+/* Form controls */
+.u-commerce-tools-page input[type='text'],
+.u-commerce-tools-page input[type='number'],
+.u-commerce-tools-page input[type='date'],
+.u-commerce-tools-page input[type='url'],
+.u-commerce-tools-page input[type='email'],
+.u-commerce-tools-page select,
+.u-commerce-tools-page textarea {
+  width: 100%;
+  min-width: 0;
+  border-radius: 0.7rem !important;
+  border: 1px solid var(--border) !important;
+  background: var(--surface) !important;
+  color: var(--text) !important;
+  padding: 0.45rem 0.65rem !important;
+  font-size: 0.75rem !important;
+  font-weight: 600 !important;
+  line-height: 1.35 !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.u-commerce-tools-page input:focus,
+.u-commerce-tools-page select:focus,
+.u-commerce-tools-page textarea:focus {
+  outline: none !important;
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border)) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent) !important;
+}
+.u-commerce-tools-page .ct-tools-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.85rem;
+  width: 100%;
+  min-width: 0;
+}
+@media (min-width: 640px) {
+  .u-commerce-tools-page .ct-tools-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1024px) {
+  .u-commerce-tools-page .ct-tools-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+  }
+}
+@media (min-width: 1280px) {
+  .u-commerce-tools-page .ct-tools-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1536px) {
+  .u-commerce-tools-page .ct-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(340px, 400px);
+    gap: 1.25rem;
+    align-items: start;
+  }
+  .u-commerce-tools-page .ct-tools-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1800px) {
+  .u-commerce-tools-page .ct-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(380px, 440px);
+  }
+  .u-commerce-tools-page .ct-tools-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.u-commerce-tools-page .ct-preview-shell {
+  position: sticky;
+  top: 1rem;
+  width: 100%;
+  min-width: 0;
+}
+.u-commerce-tools-page .ct-preview-frame {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--text) 7%, transparent);
+  overflow: hidden;
+}
+.u-commerce-tools-page .ct-preview-frame.is-mobile {
+  max-width: 375px;
+  margin-inline: auto;
+  border-width: 3px;
+  border-radius: 1.5rem;
+}
+.u-commerce-tools-page .ct-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+.u-commerce-tools-page .ct-header-actions > * {
+  min-width: 0;
+}
+@media (max-width: 639px) {
+  .u-commerce-tools-page .ct-header-actions {
+    width: 100%;
+  }
+  .u-commerce-tools-page .ct-header-actions .ct-article-select,
+  .u-commerce-tools-page .ct-header-actions button {
+    flex: 1 1 100%;
+  }
+}
+.u-commerce-tools-page .ct-link-action {
+  color: var(--accent) !important;
+  font-weight: 700;
+}
+.u-commerce-tools-page .ct-link-action:hover {
+  opacity: 0.85;
+}
+.u-commerce-tools-page input[type='checkbox'] {
+  accent-color: var(--accent);
+}
+.u-commerce-tools-page .text-emerald-600,
+.u-commerce-tools-page .text-emerald-500,
+.u-commerce-tools-page .text-teal-600,
+.u-commerce-tools-page .hover\:text-teal-600:hover {
+  color: var(--accent) !important;
+}
+.u-commerce-tools-page .bg-emerald-600 {
+  background: var(--portal-cta, var(--accent)) !important;
+}
+.u-commerce-tools-page .bg-emerald-600:hover,
+.u-commerce-tools-page .hover\:bg-emerald-700:hover {
+  filter: brightness(0.95);
+}
+@media (max-width: 1023px) {
+  .u-commerce-tools-page .ct-preview-shell {
+    position: relative;
+    top: 0;
+  }
+}
+
 /* Social Media Hub — readable labels on light + dark Holst */
 .u-social-hub-page {
   color: var(--text);
@@ -2336,6 +2539,118 @@ input.cl-formFieldInput {
 .u-social-hub-page .text-\[11px\] {
   font-size: 0.75rem !important;
   line-height: 1.4 !important;
+}
+/* Opaque cards over any wallpaper — never wash text */
+.u-social-hub-page .u-social-platform-card {
+  background: var(--surface) !important;
+  color: var(--text);
+  border: 1px solid var(--border) !important;
+  box-shadow: var(--card-shadow) !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  opacity: 1;
+}
+.u-social-hub-page .u-social-platform-card:hover {
+  box-shadow: var(--card-shadow-hover) !important;
+  transform: translateY(-2px);
+  transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+.u-social-hub-page .u-social-brand-icon svg {
+  display: block;
+  border-radius: 9999px;
+  overflow: hidden;
+}
+.u-social-hub-page .u-social-connect-btn:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border)) !important;
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface)) !important;
+  color: var(--text) !important;
+}
+.u-social-hub-page .u-social-metric-chip {
+  background: color-mix(in srgb, var(--surface) 94%, var(--muted)) !important;
+}
+.u-social-hub-page .u-social-action-pill:hover {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border)) !important;
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface)) !important;
+}
+.u-social-hub-page .u-social-tool-card,
+.u-social-hub-page .u-social-tools-grid .u-hub-card {
+  background: var(--surface) !important;
+  border-color: var(--border) !important;
+  box-shadow: var(--card-shadow) !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  min-height: 11.5rem;
+}
+.u-social-hub-page .u-social-tools-grid .u-hub-card__title {
+  font-size: 0.9375rem;
+  font-weight: 800;
+  color: var(--text) !important;
+}
+.u-social-hub-page .u-social-tools-grid .u-hub-card__desc {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted) !important;
+  -webkit-line-clamp: 3;
+}
+.u-social-hub-page .u-social-platform-grid {
+  align-items: stretch;
+}
+.u-social-connect-modal input::placeholder {
+  color: var(--muted);
+  opacity: 0.85;
+  font-weight: 600;
+}
+.u-social-connect-modal input:focus {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.u-social-hub-page .scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.u-social-hub-page .scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+@media (max-width: 640px) {
+  .u-social-hub-page .u-social-hub-header {
+    gap: 0.75rem;
+  }
+  .u-social-hub-page .u-equal-sections {
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+  }
+  .u-social-hub-page .u-hub-card__desc {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+}
+@media (max-width: 420px) {
+  .u-social-hub-page .u-equal-sections {
+    grid-template-columns: 1fr;
+  }
+}
+.u-social-hub-page .u-social-inner-card,
+.u-social-hub-page .u-social-inner-section .rounded-3xl {
+  contain: layout paint;
+}
+.u-social-hub-page .u-social-inner-kpis {
+  content-visibility: auto;
+}
+.u-social-hub-page img,
+.u-social-hub-page video {
+  max-width: 100%;
+  height: auto;
+}
+.u-social-hub-page .aspect-square img,
+.u-social-hub-page .aspect-square video,
+.u-social-hub-page .aspect-video img,
+.u-social-hub-page .aspect-video video,
+.u-social-hub-page .aspect-\[9\/16\] img,
+.u-social-hub-page .aspect-\[9\/16\] video {
+  height: 100%;
+  object-fit: cover;
 }
 
 /* ─── Admin page shell (Master + Store) ─── */
@@ -3805,6 +4120,196 @@ html:not([data-shell-wallpaper]) [data-theme="dark"] .unity-shell[data-portal="s
 [data-portal="store"] main .u-card.border,
 [data-portal="store"] main .u-panel.border {
   border: 1px solid var(--glass-border) !important;
+}
+
+/* BAQI A3 — Home dashboard: section card borders OFF; soft shadow keeps separation */
+[data-portal="store"] main [data-home-dashboard="1"] .u-card,
+[data-portal="store"] main [data-home-dashboard="1"] .u-panel,
+[data-portal="store"] main [data-home-dashboard="1"] [data-panel="dashboard-orders-table"],
+.unity-shell[data-portal="store"] main [data-home-dashboard="1"] .u-card,
+.unity-shell[data-portal="store"] main [data-home-dashboard="1"] .u-panel {
+  border: none !important;
+  box-shadow: var(--card-shadow);
+}
+
+[data-portal="store"] main [data-home-dashboard="1"] .u-card:hover,
+.unity-shell[data-portal="store"] main [data-home-dashboard="1"] .u-card:hover {
+  box-shadow: var(--card-shadow-hover);
+}
+
+/* Equal-height home section shells */
+[data-portal="store"] main [data-home-dashboard="1"] .u-card {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 280px;
+}
+
+/*
+ * Dashboard motion pack (snappy · squash/stretch · focus · slow-in/out)
+ * Home KPI cards, product rows, view panels — Holst-safe, subtle only.
+ */
+[data-portal="store"] {
+  --motion-fast: 160ms;
+  --motion-med: 220ms;
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-snappy: cubic-bezier(0.34, 1.3, 0.64, 1);
+}
+
+[data-portal="store"] main [data-home-dashboard="1"] .u-card,
+[data-portal="store"] main [data-home-dashboard="1"] .u-panel,
+[data-portal="store"] main [data-home-dashboard="1"] .unity-card {
+  transition:
+    transform var(--motion-med) var(--motion-ease),
+    box-shadow var(--motion-med) var(--motion-ease);
+  will-change: transform;
+}
+
+[data-portal="store"] main [data-home-dashboard="1"] .u-card:hover,
+[data-portal="store"] main [data-home-dashboard="1"] .unity-card:hover {
+  transform: translateY(-2px) scale(1.01);
+  box-shadow: var(--card-shadow-hover);
+}
+
+[data-portal="store"] main [data-home-dashboard="1"] .u-card:active,
+[data-portal="store"] main [data-home-dashboard="1"] .unity-card:active {
+  transform: translateY(0) scale(0.985);
+  transition-duration: var(--motion-fast);
+}
+
+[data-portal="store"] .store-glass-kpi,
+.unity-shell[data-portal="store"] .store-glass-kpi {
+  transition:
+    transform var(--motion-fast) var(--motion-snappy),
+    box-shadow var(--motion-fast) var(--motion-ease),
+    background-color var(--motion-med) var(--motion-ease);
+  transform-origin: center center;
+}
+
+[data-portal="store"] .store-glass-kpi:hover,
+.unity-shell[data-portal="store"] .store-glass-kpi:hover {
+  transform: translateY(-1px) scale(1.02);
+  box-shadow: var(--card-shadow-hover);
+}
+
+[data-portal="store"] .store-glass-kpi:active,
+.unity-shell[data-portal="store"] .store-glass-kpi:active {
+  transform: scale(0.97);
+}
+
+[data-portal="store"] .u-dash-product-row {
+  transition:
+    transform var(--motion-fast) var(--motion-ease),
+    background-color var(--motion-fast) var(--motion-ease);
+}
+
+[data-portal="store"] .u-dash-product-row:hover {
+  transform: translateX(2px);
+}
+
+[data-portal="store"] .u-dash-product-row:active {
+  transform: scale(0.98);
+}
+
+[data-portal="store"] .u-dash-product-row img {
+  transition: transform var(--motion-med) var(--motion-ease);
+}
+
+[data-portal="store"] .u-dash-product-row:hover img {
+  transform: scale(1.08);
+}
+
+@keyframes unity-modal-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.unity-modal-backdrop {
+  animation: unity-fade-in var(--motion-fast, 160ms) var(--motion-ease, ease-out) both;
+}
+
+.unity-modal-panel {
+  animation: unity-modal-rise var(--motion-med, 220ms) var(--motion-ease, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  transform-origin: center center;
+}
+
+/* Products grid cards — squash/stretch + focus */
+[data-portal="store"] .u-product-card {
+  transition:
+    transform var(--motion-med, 220ms) var(--motion-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+    box-shadow var(--motion-med, 220ms) var(--motion-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+    border-color var(--motion-fast, 160ms) ease;
+  will-change: transform;
+}
+[data-portal="store"] .u-product-card:hover {
+  transform: translateY(-3px) scale(1.015);
+  box-shadow: var(--card-shadow-hover);
+}
+[data-portal="store"] .u-product-card:active {
+  transform: translateY(0) scale(0.985);
+  transition-duration: var(--motion-fast, 160ms);
+}
+[data-portal="store"] .u-product-card--focus {
+  transform: translateY(-2px) scale(1.01);
+}
+[data-portal="store"] .u-product-card img,
+[data-portal="store"] .u-product-card [data-product-thumb] {
+  transition: transform var(--motion-med, 220ms) var(--motion-ease, cubic-bezier(0.22, 1, 0.36, 1));
+}
+[data-portal="store"] .u-product-card:hover img {
+  transform: scale(1.05);
+}
+
+/* Themes Customize — panel rows (staging / focus / snappy) */
+[data-portal="store"] .u-theme-panel-row {
+  transition:
+    transform var(--motion-fast, 160ms) var(--motion-snappy, cubic-bezier(0.34, 1.3, 0.64, 1)),
+    background-color var(--motion-fast, 160ms) ease,
+    border-color var(--motion-fast, 160ms) ease,
+    box-shadow var(--motion-fast, 160ms) ease;
+}
+[data-portal="store"] .u-theme-panel-row:hover:not(.u-theme-panel-row--drag) {
+  transform: translateX(3px);
+}
+[data-portal="store"] .u-theme-panel-row--focus {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent);
+  transform: translateX(2px) scale(1.01);
+}
+[data-portal="store"] .u-theme-panel-row--drag {
+  transition-duration: 80ms;
+}
+
+/* Themes / Marketing hub cards — soft follow-through settle */
+[data-portal="store"] .u-hub-card {
+  transition:
+    background 0.15s ease,
+    box-shadow 0.15s var(--motion-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+    border-color 0.15s ease,
+    transform 0.18s var(--motion-snappy, cubic-bezier(0.34, 1.3, 0.64, 1));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-portal="store"] main [data-home-dashboard="1"] .u-card,
+  [data-portal="store"] main [data-home-dashboard="1"] .u-panel,
+  [data-portal="store"] main [data-home-dashboard="1"] .unity-card,
+  [data-portal="store"] .store-glass-kpi,
+  [data-portal="store"] .u-dash-product-row,
+  [data-portal="store"] .u-dash-product-row img,
+  [data-portal="store"] .u-product-card,
+  [data-portal="store"] .u-product-card img,
+  [data-portal="store"] .u-theme-panel-row,
+  [data-portal="store"] .u-hub-card,
+  .unity-modal-backdrop,
+  .unity-modal-panel {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
 }
 
 /* ── DATA TABLES: full readable grid + contrast (Orders / Products / Customers) ── */

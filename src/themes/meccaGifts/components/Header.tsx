@@ -102,7 +102,8 @@ export const Header: React.FC<HeaderProps> = ({
     builderDevice,
     logout,
   } = useApp();
-  const { activeStore } = useTenant();
+  const { activeStore, storeActiveTheme } = useTenant();
+  const activeThemeId = (activeStore?.id && storeActiveTheme?.[activeStore.id]) || undefined;
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
   const openAccountSection = (section: StorefrontAccountSection) => {
@@ -128,9 +129,9 @@ export const Header: React.FC<HeaderProps> = ({
     activeStore?.slug?.includes('transport') ||
     (activeStore?.category && (activeStore.category.includes('سيارات') || activeStore.category.includes('تنجيد')));
 
-  const isSouq = !isCoffee && !isCar && isSouqCommonTenant(activeStore);
+  const isSouq = !isCoffee && !isCar && isSouqCommonTenant(activeStore, activeThemeId);
 
-  const fallbackSettings = getDefaultHeaderSettings(activeStore);
+  const fallbackSettings = getDefaultHeaderSettings(activeStore, activeThemeId);
   const isMobileHeader = builderDevice === 'mobile' || builderDevice === 'tablet';
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -149,10 +150,36 @@ export const Header: React.FC<HeaderProps> = ({
   const cur = customSettings || fallbackSettings;
   const ann = cur.announcement || fallbackSettings.announcement;
   const logo = cur.logo || fallbackSettings.logo;
-  const nav = cur.navigation || fallbackSettings.navigation;
-  const act = cur.actions || fallbackSettings.actions;
+  let nav = cur.navigation || fallbackSettings.navigation;
+  let act = cur.actions || fallbackSettings.actions;
   const lang = cur.language || fallbackSettings.language;
   const gen = cur.general || fallbackSettings.general;
+
+  // Souq: never keep flora emerald/gold leftovers from shared header JSON
+  if (isSouq) {
+    const flora = /#102a1c|#0e4e3e|#d4af37|#e6ca98/i;
+    const accent = 'var(--souq-primary, #0d9488)';
+    if (flora.test(String(nav.allCollectionsBg || ''))) {
+      nav = { ...nav, allCollectionsBg: '#0d9488', allCollectionsTextColor: '#ffffff' };
+    }
+    if (flora.test(String(nav.hoverColor || '')) || flora.test(String(nav.activeColor || ''))) {
+      nav = { ...nav, hoverColor: '#0d9488', activeColor: '#0d9488' };
+    }
+    if (flora.test(String(act.cart?.iconColor || '')) || flora.test(String(act.cart?.badgeBg || ''))) {
+      act = {
+        ...act,
+        cart: {
+          ...act.cart,
+          iconColor: '#0f172a',
+          badgeBg: '#0d9488',
+          priceColor: '#0d9488',
+          pillBg: 'rgba(13,148,136,0.06)',
+          hoverBg: 'rgba(13,148,136,0.12)',
+        },
+      };
+    }
+    void accent;
+  }
 
   // Dynamic store-isolated display values (prevents Hadaya Makkah flowers leaking into Coffee / Car / Other stores)
   const isNotHadayaStore = isCoffee || isCar || (activeStore?.id && activeStore.id !== 'store-1');
@@ -402,6 +429,7 @@ export const Header: React.FC<HeaderProps> = ({
               className="text-[11px] sm:text-xs py-2.5 px-3 border-b overflow-hidden select-none shadow-inner"
             >
               <div
+                dir="ltr"
                 className={`animate-marquee flex items-center gap-10 whitespace-nowrap ${
                   ann.pauseOnHover ? 'hover:[animation-play-state:paused]' : ''
                 }`}
@@ -412,8 +440,8 @@ export const Header: React.FC<HeaderProps> = ({
                 {[...activeMessages, ...activeMessages, ...activeMessages].map((item, idx) => {
                   const Icon = getHeaderIcon(item.icon);
                   return (
-                    <div key={`${item.id}-${idx}`} className="flex items-center gap-2 shrink-0">
-                      <Icon className="w-3.5 h-3.5" style={{ color: ann.iconColor }} />
+                    <div key={`${item.id}-${idx}`} dir={isAr ? 'rtl' : 'ltr'} className="flex items-center gap-2 shrink-0">
+                      <Icon className="w-3.5 h-3.5 shrink-0" style={{ color: ann.iconColor }} />
                       <span className="font-semibold tracking-wide drop-shadow-xs" style={{ color: ann.textColor }}>
                         {isAr ? item.textAr : item.textEn}
                       </span>
@@ -435,26 +463,26 @@ export const Header: React.FC<HeaderProps> = ({
           className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8"
         >
           
-          {/* MOBILE VIEW (< lg or isMobileHeader): Perfectly Spaced 3 Zones */}
-          <div className={`${isMobileHeader ? 'flex' : 'flex lg:hidden'} items-center justify-between gap-2 w-full`}>
+          {/* MOBILE VIEW (< lg or isMobileHeader): Clean 3-Zone Mobile Header */}
+          <div className={`${isMobileHeader ? 'flex' : 'flex lg:hidden'} items-center justify-between gap-2 w-full min-h-[44px]`}>
             
-            {/* Mobile Left: Menu Toggle + Search */}
+            {/* Mobile Start: Menu Toggle (+ Search on non-Souq themes only) */}
             <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
-                className="p-2 text-[#102a1c] hover:bg-[#ede9df] active:bg-[#e2dcd0] rounded-xl transition-all duration-200 cursor-pointer active:scale-95 border border-[#e8e4dc]/80 shadow-2xs"
+                className="w-10 h-10 flex items-center justify-center text-[#102a1c] hover:bg-[#ede9df] active:bg-[#e2dcd0] rounded-xl transition-all duration-200 cursor-pointer active:scale-95 border border-[#e5e7eb] shadow-2xs touch-manipulation"
                 aria-label={isAr ? 'فتح قائمة الجوال' : 'Open mobile menu'}
               >
-                <Menu className="w-6 h-6 stroke-[2.2]" />
+                <Menu className="w-5 h-5 stroke-[2.2]" />
               </button>
 
-              {act.search?.enabled && (
+              {!isSouq && act.search?.enabled && (
                 <button
                   type="button"
                   onClick={() => setSearchOpen(true)}
                   style={{ color: act.search.iconColor }}
-                  className="p-2 hover:bg-[#ede9df] rounded-full transition-colors cursor-pointer"
+                  className="p-2 hover:bg-[#ede9df] rounded-full transition-colors cursor-pointer touch-manipulation"
                   aria-label={isAr ? 'بحث' : 'Search'}
                 >
                   <Search className="w-5 h-5 stroke-[1.8]" />
@@ -462,7 +490,7 @@ export const Header: React.FC<HeaderProps> = ({
               )}
             </div>
 
-            {/* Mobile Center: Centered Logo & Title */}
+            {/* Mobile Center: Compact Single-Line Logo & Store Name (never wraps/overlaps) */}
             <div
               onClick={(e) => {
                 if (isBuilderMode) {
@@ -474,45 +502,47 @@ export const Header: React.FC<HeaderProps> = ({
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }
               }}
-              className="flex items-center gap-2 cursor-pointer select-none mx-auto text-center"
+              className="flex items-center justify-center gap-2 cursor-pointer select-none min-w-0 flex-1 px-1"
             >
               {logo.mode !== 'text_only' && displayLogoUrl && (
                 <img
                   src={displayLogoUrl}
                   alt={isAr ? displayTitleAr : displayTitleEn}
-                  className="h-8 w-auto object-contain"
+                  className="h-8 w-8 rounded-lg object-contain shrink-0"
                   referrerPolicy="no-referrer"
                 />
               )}
               {logo.mode !== 'image_only' && (
-                <div className="flex flex-col text-start rtl:text-right ltr:text-left">
+                <div className="flex flex-col min-w-0 text-start rtl:text-right ltr:text-left">
                   <span
                     style={{
                       color: logo.titleColor,
-                      fontFamily: logo.fontFamily,
+                      fontFamily: isSouq ? 'var(--souq-font, Tajawal, sans-serif)' : logo.fontFamily,
                     }}
-                    className="text-base sm:text-lg font-extrabold tracking-tight leading-none"
+                    className="text-sm sm:text-base font-extrabold tracking-tight leading-tight truncate max-w-[140px] sm:max-w-[220px]"
                   >
                     {isAr ? displayTitleAr : displayTitleEn}
                   </span>
-                  <span
-                    style={{ color: logo.subtitleColor }}
-                    className="text-[8px] uppercase tracking-widest font-sans font-medium mt-0.5"
-                  >
-                    {isAr ? displaySubtitleAr : displaySubtitleEn}
-                  </span>
+                  {!isSouq && (
+                    <span
+                      style={{ color: logo.subtitleColor }}
+                      className="text-[8px] uppercase tracking-widest font-sans font-medium mt-0.5 truncate max-w-[140px]"
+                    >
+                      {isAr ? displaySubtitleAr : displaySubtitleEn}
+                    </span>
+                  )}
                 </div>
               )}
             </div>
 
-            {/* Mobile Right: Cart + Compact Language Button */}
-            <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-              {/* User Icon on Mobile */}
-              {act.account?.enabled && (
+            {/* Mobile End: Cart + Adjusted AR/EN Toggle (Account hidden on Souq mobile bar) */}
+            <div className="flex items-center gap-1.5 shrink-0">
+              {!isSouq && act.account?.enabled && (
                 <button
+                  type="button"
                   onClick={() => setIsAuthModalOpen(true)}
                   style={{ color: act.account.iconColor }}
-                  className="p-1.5 cursor-pointer"
+                  className="p-1.5 cursor-pointer touch-manipulation"
                   aria-label={isAr ? 'الحساب' : 'Account'}
                 >
                   {user.isLoggedIn ? (
@@ -525,22 +555,23 @@ export const Header: React.FC<HeaderProps> = ({
                 </button>
               )}
 
-              {/* Shopping Bag */}
+              {/* Shopping Cart */}
               {act.cart?.enabled && (
                 <button
+                  type="button"
                   onClick={() => setIsCartOpen(true)}
                   style={{ color: act.cart.iconColor }}
-                  className="p-2 relative hover:bg-[#ede9df] rounded-full transition-colors cursor-pointer"
+                  className="w-10 h-10 flex items-center justify-center relative hover:bg-slate-100 rounded-xl border border-[#e5e7eb] transition-colors cursor-pointer active:scale-95 touch-manipulation"
                   aria-label={isAr ? 'سلة التسوق' : 'Cart'}
                 >
-                  <CartIconComp className="w-5 h-5 stroke-[1.8]" />
+                  <CartIconComp className="w-5 h-5 stroke-[1.9]" />
                   {cartCount > 0 && (
                     <span
                       style={{
                         backgroundColor: act.cart.badgeBg,
                         color: act.cart.badgeText,
                       }}
-                      className="absolute top-1 right-1 w-4 h-4 text-[10px] font-bold rounded-full flex items-center justify-center shadow-xs"
+                      className="absolute -top-1 -end-1 min-w-[18px] h-[18px] px-1 text-[10px] font-bold rounded-full flex items-center justify-center shadow-xs"
                     >
                       {cartCount}
                     </span>
@@ -548,19 +579,20 @@ export const Header: React.FC<HeaderProps> = ({
                 </button>
               )}
 
-              {/* Compact Mobile Language Button */}
+              {/* Compact Adjusted AR/EN Language Toggle */}
               {lang.enabled && (
                 <button
+                  type="button"
                   onClick={toggleLanguage}
                   style={{
                     backgroundColor: lang.bgColor,
                     borderColor: lang.borderColor,
                     color: lang.activeColor,
                   }}
-                  className="px-2.5 py-1 rounded-full text-xs font-bold border transition-all shadow-2xs cursor-pointer"
+                  className="h-9 px-2.5 rounded-xl text-[11px] font-extrabold border transition-all shadow-2xs cursor-pointer whitespace-nowrap active:scale-95 touch-manipulation"
                   aria-label={isAr ? 'تبديل اللغة' : 'Toggle language'}
                 >
-                  {isAr ? 'إنجليزي' : 'عربي'}
+                  {isAr ? 'EN' : 'عربي'}
                 </button>
               )}
             </div>

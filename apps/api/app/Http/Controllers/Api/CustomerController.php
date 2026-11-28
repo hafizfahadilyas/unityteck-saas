@@ -35,6 +35,25 @@ class CustomerController extends Controller
             });
         }
 
+        $all = $request->boolean('all');
+        $perPage = (int) $request->query('per_page', 0);
+        if (!$all && $perPage > 0) {
+            $perPage = min(200, max(1, $perPage));
+            $page = max(1, (int) $request->query('page', 1));
+            $paginator = $query->paginate($perPage, ['*'], 'page', $page);
+
+            return response()->json([
+                'data' => $paginator->items(),
+                'store_id' => $storeId,
+                'meta' => [
+                    'total' => $paginator->total(),
+                    'page' => $paginator->currentPage(),
+                    'per_page' => $paginator->perPage(),
+                    'last_page' => $paginator->lastPage(),
+                ],
+            ]);
+        }
+
         return response()->json([
             'data' => $query->get(),
             'store_id' => $storeId,

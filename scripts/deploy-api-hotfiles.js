@@ -18,8 +18,12 @@ const targetArg = (process.argv.find((a) => a.startsWith('--target=')) || '--tar
 
 const files = [
   'index.php',
+  // Hostinger .htaccess routes /api/* → router.php (must stay on both hosts)
+  'router.php',
+  'inventory_ops.php',
   'commerce.php',
   'live_extensions.php',
+  'live_extensions_r2.php',
   'product_groups.php',
   'google_oauth.php',
   'canva_connect.php',
@@ -27,12 +31,17 @@ const files = [
   'master_phase1_ops.php',
   'master_phase2to5_ops.php',
   'master_phase6to9_ops.php',
+  'master_control_center_ops.php',
   'master_platform_blog.php',
   'help_chatbot.php',
   'openai_management.php',
   'integration_health.php',
   'souq_marketplace.php',
   'store_ai_agent_ops.php',
+  'store_growth_advisor_ops.php',
+  'blog_store_settings.php',
+  'spa_chunk.php',
+  'opcache-bust.php',
 ];
 // Only upload .env when explicitly requested — overwriting Hostinger DB host
 // (localhost vs srvXXX) silently drops MySQL → SQLite and looks like data loss.

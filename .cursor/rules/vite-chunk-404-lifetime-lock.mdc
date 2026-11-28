@@ -1,0 +1,21 @@
+# Vite hashed chunk 404 · Lifetime lock (ALL stores)
+
+**Symptom banned forever:** `vendor-lucide-*.js` / `DynamicThemeRenderer-*.js` / `themeSettingsStore-*.js` (or any Vite lazy/`vendor-*` chunk) **404** after deploy → red console + frozen SPA.
+
+## Absolute
+
+1. Missing `/assets/{name}-{hash}.js` **must not** hard-404 when a newer same-prefix file exists.
+2. Resolver: `public/assets/vite-chunk-resolve.php` + `.htaccess` **ALWAYS** rewrite for Vite hashed JS (not only `!-f` — hCDN skips missing-file rewrites).
+3. `spa-bundle.php` + resolver **must** rewrite nested `./Chunk-hash.js` / `assets/Chunk-hash.js` → `vite-chunk-resolve.php?f=` so poisoned static URLs are never requested.
+4. Deploy **must** force-upload `vendor-lucide-*`, `vite-chunk-resolve.php`, `spa-bundle.php`, `stale-bundle-fallback.js`, `.htaccess` (see `deploy-delta.js` / `deploy-az-hot.mjs`).
+5. Snapshot lock still applies (`deploy-dist-snapshot-lock.mdc`) — never upload from live `dist/` mid-wipe.
+
+## Ban
+
+- Removing the missing-JS → `vite-chunk-resolve.php` rewrite / spa-bundle import rewrite
+- Claiming deploy done while live `vendor-lucide-*` / theme lazy chunks referenced by index return 404
+- Hot uploads that ship `index.html` without the lucide chunk it references
+
+## Docs
+
+`docs/CHANGELOG-vite-chunk-404-lifetime-2026-11-28.md`

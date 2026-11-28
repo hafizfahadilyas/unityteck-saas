@@ -89,7 +89,8 @@ export const SOUQ_COMMON_SETTINGS_DEFAULTS = {
   },
   branding: {
     fontFamily: 'Tajawal',
-    primaryColor: '#0f766e',
+    /** Souq retail identity — NOT flora #102a1c / gold #d4af37 */
+    primaryColor: '#0d9488',
   },
   colors: {
     enableModeSwitch: true,
@@ -123,6 +124,35 @@ export const SOUQ_COMMON_SETTINGS_DEFAULTS = {
     mergeHeaderHero: false,
     darkTransparentOverlay: false,
     alternativeLogoUrl: '',
+    fixAltLogoOnSlider: false,
+  },
+  modules: {
+    homepageAnimations: true,
+    customCss: '',
+    enableCustomCss: false,
+    productSlider: {
+      source: 'latest' as
+        | 'category'
+        | 'best_sellers'
+        | 'latest'
+        | 'selected'
+        | 'random'
+        | 'highest_rated'
+        | 'tagged',
+      count: 6,
+      autoPlay: true,
+      showArrows: true,
+      showDots: true,
+      infinite: true,
+    },
+    mobileStickyAtc: {
+      enabled: false,
+      showButton: true,
+      showQty: true,
+      showPrice: true,
+      showImage: false,
+      showName: false,
+    },
   },
 } as const;
 

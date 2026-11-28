@@ -390,17 +390,17 @@ export const AlsaeediServicesBooking: React.FC<Props> = ({ isAr, storeId }) => {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="text-[11px] font-bold text-slate-700 space-y-1">
-            <span>{isAr ? 'الاسم *' : 'Name *'}</span>
+            <span>{isAr ? 'الاسم' : 'Name'} <span className="text-red-600 font-black">*</span></span>
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
               autoComplete="name"
-              className="w-full h-11 rounded-xl px-3 text-sm font-semibold text-slate-900 bg-[#faf7f4] focus:outline-none focus:ring-2 focus:ring-[#915f3c]/40 shadow-2xs"
+              className="alsaeedi-input !h-11"
               required
             />
           </label>
           <label className="text-[11px] font-bold text-slate-700 space-y-1">
-            <span>{isAr ? 'الجوال *' : 'Mobile *'}</span>
+            <span>{isAr ? 'الجوال' : 'Mobile'} <span className="text-red-600 font-black">*</span></span>
             <input
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
@@ -408,7 +408,7 @@ export const AlsaeediServicesBooking: React.FC<Props> = ({ isAr, storeId }) => {
               inputMode="tel"
               placeholder="05xxxxxxxx"
               autoComplete="tel"
-              className="w-full h-11 rounded-xl px-3 text-sm font-semibold text-slate-900 bg-[#faf7f4] focus:outline-none focus:ring-2 focus:ring-[#915f3c]/40 shadow-2xs"
+              className="alsaeedi-input !h-11"
               required
             />
           </label>
@@ -420,7 +420,7 @@ export const AlsaeediServicesBooking: React.FC<Props> = ({ isAr, storeId }) => {
               onChange={(e) => setEmail(e.target.value)}
               dir="ltr"
               autoComplete="email"
-              className="w-full h-11 rounded-xl px-3 text-sm font-semibold text-slate-900 bg-[#faf7f4] focus:outline-none focus:ring-2 focus:ring-[#915f3c]/40 shadow-2xs"
+              className="alsaeedi-input !h-11"
             />
           </label>
         </div>
@@ -438,7 +438,7 @@ export const AlsaeediServicesBooking: React.FC<Props> = ({ isAr, storeId }) => {
                 setModel('');
                 setYear('');
               }}
-              className="w-full h-11 rounded-xl px-3 text-sm font-semibold bg-[#faf7f4] shadow-2xs"
+              className="alsaeedi-input !h-11 !py-0"
             >
               {CAR_BRANDS.map((b) => (
                 <option key={b.id} value={b.id}>
@@ -448,14 +448,14 @@ export const AlsaeediServicesBooking: React.FC<Props> = ({ isAr, storeId }) => {
             </select>
           </label>
           <label className="text-[11px] font-bold text-slate-700 space-y-1">
-            <span>{isAr ? 'الموديل *' : 'Model *'}</span>
+            <span>{isAr ? 'الموديل' : 'Model'} <span className="text-red-600 font-black">*</span></span>
             <select
               value={model}
               onChange={(e) => {
                 setModel(e.target.value);
                 setYear('');
               }}
-              className="w-full h-11 rounded-xl px-3 text-sm font-semibold bg-[#faf7f4] shadow-2xs"
+              className="alsaeedi-input !h-11 !py-0"
               required
             >
               <option value="">{isAr ? 'اختر الموديل' : 'Select model'}</option>

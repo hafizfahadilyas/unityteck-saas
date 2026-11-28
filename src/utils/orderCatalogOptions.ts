@@ -30,7 +30,7 @@ export const ORDER_STATUS_FILTER_ALL: LabeledOption = {
   labelAr: 'الكل',
 };
 
-/** مصدر / قناة الطلب — Order Source / Channel */
+/** مصدر / قناة الطلب — Order Source / Channel (complete BAQI list; include X + Telegram) */
 export const ORDER_SOURCE_CATALOG: LabeledOption[] = [
   { value: 'Direct', labelEn: 'Direct / Store', labelAr: 'مباشر / متجر' },
   { value: 'Website', labelEn: 'Website', labelAr: 'الموقع الإلكتروني' },
@@ -45,8 +45,26 @@ export const ORDER_SOURCE_CATALOG: LabeledOption[] = [
   { value: 'YouTube', labelEn: 'YouTube', labelAr: 'يوتيوب' },
   { value: 'Organic Search', labelEn: 'Organic Search', labelAr: 'بحث مجاني' },
   { value: 'Referral', labelEn: 'Referral', labelAr: 'إحالة' },
+  { value: 'AI Assistant', labelEn: 'AI Assistant', labelAr: 'مساعد الذكاء الاصطناعي' },
   { value: 'Other', labelEn: 'Other', labelAr: 'أخرى' },
 ];
+
+/** حالة الدفع — Payment Status (filter + edit; All = filter-only) */
+export const PAYMENT_STATUS_CATALOG: LabeledOption[] = [
+  { value: 'Paid', labelEn: 'Paid', labelAr: 'مدفوع' },
+  { value: 'Pending Payment', labelEn: 'Pending Payment', labelAr: 'بانتظار الدفع' },
+  { value: 'Payment Failed', labelEn: 'Payment Failed', labelAr: 'فشلت عملية الدفع' },
+  { value: 'Refunded', labelEn: 'Refunded', labelAr: 'مسترد' },
+  { value: 'Partially Paid', labelEn: 'Partially Paid', labelAr: 'مدفوع جزئياً' },
+  { value: 'Partially Refunded', labelEn: 'Partially Refunded', labelAr: 'مسترجع جزئياً' },
+  { value: 'Unpaid', labelEn: 'Unpaid', labelAr: 'غير مدفوع' },
+];
+
+export const PAYMENT_STATUS_FILTER_ALL: LabeledOption = {
+  value: 'all',
+  labelEn: 'All Payment Statuses',
+  labelAr: 'جميع حالات الدفع',
+};
 
 /** شركة الشحن — Shipping Company */
 export const SHIPPING_COMPANY_CATALOG: LabeledOption[] = [

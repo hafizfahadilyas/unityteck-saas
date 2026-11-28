@@ -55,6 +55,7 @@ Full stack: `docs/02-tech-stack-no-vps.md`
 | Lock | Rule file / doc |
 |------|-----------------|
 | Do not rebuild Master/Store/Storefront UI | `master-project-goal.mdc` · `docs/00` |
+| Working FINAL = do not touch / rewrite | `do-not-break-working-final.mdc` |
 | AR chrome = Arabic only · EN = English only | `no-language-mix.mdc` |
 | No deploy without explicit ask | `no-deploy-without-ask.mdc` |
 | Delta deploy only (after ask) | `ultra-fast-delta-deploy.mdc` |

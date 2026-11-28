@@ -8,7 +8,7 @@ dotenv.config();
 const ftpConfig = {
   host: process.env.FTP_CENTRAL_HOST || process.env.FTP_HOST || '195.35.43.149',
   user: process.env.FTP_CENTRAL_USER || process.env.FTP_USER || 'u393490678',
-  password: process.env.FTP_CENTRAL_PASSWORD || process.env.FTP_PASSWORD || 'E-Commerce2026@Hostinger',
+  password: process.env.FTP_CENTRAL_PASSWORD || process.env.FTP_PASSWORD || '',
   port: parseInt(process.env.FTP_CENTRAL_PORT || process.env.FTP_PORT || '21', 10),
   secure: false,
 };

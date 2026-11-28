@@ -49,6 +49,7 @@ import { getDefaultStoreTheme } from './auth/defaultTheme';
 import { isStoreTabComingSoon } from './config/storeTabVisibility';
 import { adminHomeHref, isAdminChromePath, isStorefrontPath } from './utils/spaNavigationGuard';
 import { useAdminInnerLayer } from './hooks/useAdminInnerLayer';
+import { KeepAlivePane, useTabKeepAlive } from './hooks/useTabKeepAlive';
 import { SkeletonProvider, SkeletonPage } from './components/common/skeleton';
 // HolstChromeBar retired — unified MasterTopBar / StoreTopBar (docs/21)
 
@@ -219,6 +220,9 @@ const StoreSEO = lazyWithRetry(() =>
 const StoreProducts = lazyWithRetry(() =>
   import('./components/store/StoreProducts').then((m) => ({ default: m.StoreProducts })),
 );
+const StoreInventory = lazyWithRetry(() =>
+  import('./components/store/StoreInventory').then((m) => ({ default: m.StoreInventory })),
+);
 const StoreMediaLibrary = lazyWithRetry(() =>
   import('./components/store/StoreMediaLibrary').then((m) => ({ default: m.StoreMediaLibrary })),
 );
@@ -228,6 +232,7 @@ const StoreCanvaStudio = lazyWithRetry(() =>
 const StoreGrowthAdvisor = lazyWithRetry(() =>
   import('./components/store/StoreGrowthAdvisor').then((m) => ({ default: m.StoreGrowthAdvisor })),
 );
+// Lazy + spa chunk resolve (vite-chunk-resolve / spa-bundle) — keep main dashboard bundle lean.
 const StoreAiToolsHub = lazyWithRetry(() =>
   import('./components/store/StoreAiToolsHub').then((m) => ({ default: m.StoreAiToolsHub })),
 );
@@ -462,6 +467,8 @@ function AdminContent() {
     stores,
     storeActiveTheme,
     resolvedDomain,
+    ensureStoreRestData,
+    revalidateResource,
   } = useTenant();
   const { t, theme, dir, locale } = usePrefs();
   const { toast, confirm } = useToast();
@@ -725,13 +732,32 @@ function AdminContent() {
   const [session, setSession] = useState<AuthSession | null>(() => readAuthSession());
   const { canTab, firstAllowedTab } = usePermissions();
 
-  // Keep React session in sync with localStorage until explicit logout
+  // Keep React session in sync with localStorage until explicit logout.
+  // Never drop a live session on flaky storage reads — only clear when
+  // unityteck_explicit_logout=1 (Sign out) or a newer valid session lands.
   useEffect(() => {
     const sync = () => {
       const next = readAuthSession();
       setSession((prev) => {
         if (!prev && !next) return null;
         if (prev && next && JSON.stringify(prev) === JSON.stringify(next)) {
+          return prev;
+        }
+        if (prev && !next) {
+          try {
+            if (localStorage.getItem('unityteck_explicit_logout') === '1') {
+              return null;
+            }
+          } catch {
+            /* ignore */
+          }
+          // Lifetime: keep previous React session; try backup restore next tick.
+          try {
+            const recovered = readAuthSession();
+            if (recovered?.token) return recovered;
+          } catch {
+            /* ignore */
+          }
           return prev;
         }
         return next;
@@ -758,7 +784,7 @@ function AdminContent() {
   const [storeTab, setStoreTabState] = useState(() => {
     try {
       const normalize = (tab: string) => {
-        if (tab === 'inventory' || tab === 'storefront') return 'dashboard';
+        if (tab === 'storefront') return 'dashboard';
         // Coming-soon tabs stay selectable — content shows StoreTabComingSoon
         return tab;
       };
@@ -771,6 +797,52 @@ function AdminContent() {
       return 'dashboard';
     }
   });
+
+  // Visit once → keep mounted (hidden). Revisit = no Suspense / full loading flash.
+  const masterTabKeepId = (() => {
+    if (
+      masterTab === 'gemini-settings' ||
+      masterTab === 'ai-providers' ||
+      masterTab === 'ai-studio' ||
+      masterTab === 'ai-usage' ||
+      masterTab === 'merchant-ai-limits' ||
+      masterTab === 'ai-history' ||
+      masterTab === 'ai-management'
+    ) {
+      return 'ai-management';
+    }
+    if (masterTab === 'payments-reconcile') return 'payments';
+    if (masterTab === 'restore') return 'backup';
+    if (
+      masterTab === 'seo' ||
+      masterTab.startsWith('seo-') ||
+      [
+        'merchant-seo',
+        'product-seo',
+        'aeo-management',
+        'geo-management',
+        'technical-seo',
+        'speed-optimization',
+        'backlink-management',
+        'keyword-research',
+        'competitor-analysis',
+        'schema-management',
+        'sitemap-indexing',
+      ].includes(masterTab)
+    ) {
+      return 'seo';
+    }
+    return masterTab;
+  })();
+  const masterKeptTabs = useTabKeepAlive(masterTabKeepId, 10);
+  const storeTabKeepId =
+    storeTab === 'canva-studio' ||
+    storeTab === 'canva-banner' ||
+    storeTab === 'canva-logo' ||
+    storeTab === 'canva-product-card'
+      ? 'canva'
+      : storeTab;
+  const storeKeptTabs = useTabKeepAlive(storeTabKeepId, 12);
 
   const setMasterTab = React.useCallback((tab: string) => {
     setMasterTabState(tab);
@@ -807,13 +879,16 @@ function AdminContent() {
         'social',
         'seo',
         'products',
+        'inventory',
         'media',
         'canva',
         'canva-studio',
         'canva-banner',
         'canva-logo',
         'canva-product-card',
+        'growth-advisor',
         'ai-media',
+        'ai-studio',
         'categories',
         'brands',
         'orders',
@@ -839,6 +914,7 @@ function AdminContent() {
         'commerce-tools',
         'appstore',
         'mobile-app',
+        'marketplace',
         'payments',
         'settings',
       ]),
@@ -846,10 +922,29 @@ function AdminContent() {
   );
 
   const setStoreTab = React.useCallback((tab: string) => {
-    let targetTab = tab === 'inventory' || tab === 'storefront' || tab === 'builder' ? 'dashboard' : tab;
+    let targetTab = tab === 'storefront' || tab === 'builder' ? 'dashboard' : tab;
     // Coming-soon tabs remain navigable (sidebar shows Soon; page is Coming Soon panel)
     if (!STORE_KNOWN_TABS.has(targetTab)) targetTab = 'dashboard';
     setStoreTabState(targetTab);
+    // Rest-tier commerce (shipping/pay/coupons/seo/…) — load on demand, never on dashboard boot.
+    const restTabs = new Set([
+      'shipping',
+      'payments',
+      'coupons',
+      'seo',
+      'settings',
+      'hosting',
+      'abandoned-carts',
+      'loyalty',
+      'gift-cards',
+    ]);
+    const sid = activeStoreId || activeStore?.id;
+    if (sid && restTabs.has(targetTab)) {
+      void ensureStoreRestData(sid);
+    }
+    if (sid && targetTab === 'customers') {
+      void revalidateResource(sid, 'customers');
+    }
     try {
       localStorage.setItem('unityteck_store_tab', targetTab);
       if (typeof window !== 'undefined') {
@@ -862,7 +957,7 @@ function AdminContent() {
         window.history.replaceState(state, '', href);
       }
     } catch {}
-  }, [STORE_KNOWN_TABS]);
+  }, [STORE_KNOWN_TABS, activeStoreId, activeStore?.id, ensureStoreRestData, revalidateResource]);
 
   useEffect(() => {
     const onOpenStoreTab = (e: Event) => {
@@ -885,12 +980,12 @@ function AdminContent() {
   }, [isVisualBuilderOpen, setStoreTab]);
 
   useEffect(() => {
-    if (storeTab === 'inventory' || storeTab === 'storefront') {
+    if (storeTab === 'storefront') {
       setStoreTab('dashboard');
     }
   }, [storeTab, setStoreTab]);
 
-  // Warm Store Settings chunk so tab open is not a blank spinner
+  // Warm Settings only after dashboard is quiet — do not compete with core boot APIs.
   useEffect(() => {
     if (mode !== 'store') return;
     const warm = () => {
@@ -899,15 +994,34 @@ function AdminContent() {
     const ric = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number })
       .requestIdleCallback;
     if (typeof ric === 'function') {
-      const id = ric(warm, { timeout: 2500 });
+      const id = ric(warm, { timeout: 8000 });
       return () => {
         const cancel = (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
         cancel?.(id);
       };
     }
-    const t = window.setTimeout(warm, 900);
+    const t = window.setTimeout(warm, 4500);
     return () => window.clearTimeout(t);
   }, [mode]);
+
+  // Defer help chatbot so first paint + KPIs win the network.
+  const [showHelpChat, setShowHelpChat] = useState(false);
+  useEffect(() => {
+    if (mode !== 'store' || session?.portal !== 'store' || !activeStore?.id) {
+      setShowHelpChat(false);
+      return;
+    }
+    const ric = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number })
+      .requestIdleCallback;
+    if (typeof ric === 'function') {
+      const id = ric(() => setShowHelpChat(true), { timeout: 5000 });
+      return () => {
+        (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback?.(id);
+      };
+    }
+    const t = window.setTimeout(() => setShowHelpChat(true), 3500);
+    return () => window.clearTimeout(t);
+  }, [mode, session?.portal, activeStore?.id]);
 
   const [isCreateStoreOpen, setIsCreateStoreOpen] = useState(false);
   const [storeSearch, setStoreSearch] = useState('');
@@ -1074,7 +1188,6 @@ function AdminContent() {
           }
           const next =
             tabParam &&
-            tabParam !== 'inventory' &&
             tabParam !== 'storefront' &&
             STORE_KNOWN_TABS.has(tabParam)
               ? tabParam
@@ -1355,7 +1468,7 @@ function AdminContent() {
         if (activeStore?.id !== targetStoreId) {
           switchToStore(targetStoreId);
         }
-        if (tabParam && tabParam !== 'storefront' && tabParam !== 'inventory' && storeTab !== tabParam) {
+        if (tabParam && tabParam !== 'storefront' && storeTab !== tabParam) {
           setStoreTab(tabParam);
         }
         return;
@@ -1368,7 +1481,7 @@ function AdminContent() {
       if (activeStore?.id !== targetStoreId) {
         switchToStore(targetStoreId);
       }
-      if (tabParam && tabParam !== 'storefront' && tabParam !== 'inventory' && storeTab !== tabParam) {
+      if (tabParam && tabParam !== 'storefront' && storeTab !== tabParam) {
         setStoreTab(tabParam);
       }
     }
@@ -1511,7 +1624,15 @@ function AdminContent() {
     if (session.portal === 'store') {
       const sid = session.storeId || '';
       const slug =
-        sid === 'store-coffee' ? 'coffee' : sid === 'store-bleco' ? 'car' : sid === 'store-1' ? 'flowers' : '';
+        sid === 'store-coffee'
+          ? 'coffee'
+          : sid === 'store-bleco'
+            ? 'car'
+            : sid === 'store-1'
+              ? 'flowers'
+              : sid === 'store-souq-default'
+                ? 'souq-default'
+                : '';
       navigate(slug ? `/admin?store=${slug}` : '/admin', { replace: true });
     }
   }, [session, path, isFullscreenParam, isTabStorefrontParam, isPublicStorefront, navigate]);
@@ -1690,7 +1811,9 @@ function AdminContent() {
             ? 'car'
             : sid === 'store-1'
               ? 'flowers'
-              : '';
+              : sid === 'store-souq-default'
+                ? 'souq-default'
+                : '';
       // Always stay on /admin — never "/" storefront after merchant OTP.
       navigate(
         slug ? `/admin?store=${slug}&tab=dashboard` : '/admin?tab=dashboard',
@@ -1773,7 +1896,9 @@ function AdminContent() {
           ? 'car'
           : session?.storeId === 'store-1'
             ? 'flowers'
-            : '';
+            : session?.storeId === 'store-souq-default'
+              ? 'souq-default'
+              : '';
 
     // Instant UI logout — never wait on API/Clerk before clearing the shell.
     setSession(null);
@@ -1927,7 +2052,9 @@ function AdminContent() {
       if (sid === 'store-1') return 'flowers';
       if (sid === 'store-coffee') return 'coffee';
       if (sid === 'store-bleco') return 'car';
+      if (sid === 'store-souq-default') return 'souq-default';
       const host = window.location.hostname.toLowerCase().replace(/^www\./, '');
+      if (host.includes('souq-default')) return 'souq-default';
       if (host.includes('giftshop') || host.includes('makkah') || host.includes('flowers')) return 'flowers';
       if (host.includes('mieraf') || host.includes('hibrew') || host.includes('coffee')) return 'coffee';
       if (host.includes('bleco') || host.includes('tanjeed') || host.includes('alsaeedi')) return 'car';
@@ -2037,77 +2164,119 @@ function AdminContent() {
               />
               <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden pb-5 touch-pan-y overscroll-y-contain">
                 <Suspense fallback={<TabFallback />}>
-                  {masterTab === 'dashboard' && (
+                  <KeepAlivePane tabId="dashboard" activeTab={masterTab} kept={masterKeptTabs}>
                     <MasterDashboard
                       onOpenCreateStore={() => setIsCreateStoreOpen(true)}
                       onNavigateTab={setMasterTab}
                     />
-                  )}
-                  {masterTab === 'accounts' && (
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="accounts" activeTab={masterTab} kept={masterKeptTabs}>
                     <MasterAccountManagement onOpenOnboarding={() => setMasterTab('onboarding')} />
-                  )}
-                  {masterTab === 'stores' && (
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="stores" activeTab={masterTab} kept={masterKeptTabs}>
                     <MasterStores onOpenCreateStore={() => setIsCreateStoreOpen(true)} />
-                  )}
-                  {masterTab === 'plans' && <MasterPlansSubscriptions />}
-                  {masterTab === 'services-points' && <MasterServicesPoints />}
-                  {masterTab === 'integrations' && <MasterIntegrationsHub />}
-                  {masterTab === 'openai-ai' && <MasterOpenAiManagement />}
-                  {(masterTab === 'ai-management' || masterTab === 'gemini-settings') && (
-                    <MasterGeminiSettings initialTab="general" />
-                  )}
-                  {masterTab === 'ai-providers' && <MasterGeminiSettings initialTab="general" />}
-                  {masterTab === 'ai-studio' && <MasterGeminiSettings initialTab="image_settings" />}
-                  {masterTab === 'ai-usage' && <MasterGeminiSettings initialTab="pricing" />}
-                  {masterTab === 'merchant-ai-limits' && (
-                    <MasterGeminiSettings initialTab="merchant_limits" />
-                  )}
-                  {masterTab === 'ai-history' && <MasterGeminiSettings initialTab="logs" />}
-                  {masterTab === 'reports' && <MasterReportsOps />}
-                  {masterTab === 'support' && <MasterSupportCenter />}
-                  {masterTab === 'blog' && <MasterPlatformBlog />}
-                  {masterTab === 'security' && <MasterSecurityCenter />}
-                  {masterTab === 'notifications' && (
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="plans" activeTab={masterTab} kept={masterKeptTabs}>
+                    <MasterPlansSubscriptions />
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="services-points" activeTab={masterTab} kept={masterKeptTabs}>
+                    <MasterServicesPoints />
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="integrations" activeTab={masterTab} kept={masterKeptTabs}>
+                    <MasterIntegrationsHub />
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="openai-ai" activeTab={masterTab} kept={masterKeptTabs}>
+                    <MasterOpenAiManagement />
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="ai-management" activeTab={masterTabKeepId} kept={masterKeptTabs}>
+                    <MasterGeminiSettings
+                      key={masterTabKeepId === 'ai-management' ? masterTab : 'ai-management'}
+                      initialTab={
+                        masterTab === 'ai-studio'
+                          ? 'image_settings'
+                          : masterTab === 'ai-usage'
+                            ? 'pricing'
+                            : masterTab === 'merchant-ai-limits'
+                              ? 'merchant_limits'
+                              : masterTab === 'ai-history'
+                                ? 'logs'
+                                : 'general'
+                      }
+                    />
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="reports" activeTab={masterTab} kept={masterKeptTabs}>
+                    <MasterReportsOps />
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="support" activeTab={masterTab} kept={masterKeptTabs}>
+                    <MasterSupportCenter />
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="blog" activeTab={masterTab} kept={masterKeptTabs}>
+                    <MasterPlatformBlog />
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="security" activeTab={masterTab} kept={masterKeptTabs}>
+                    <MasterSecurityCenter />
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="notifications" activeTab={masterTab} kept={masterKeptTabs}>
                     <MasterNotificationsHub onNavigateTab={setMasterTab} />
-                  )}
-                  {(masterTab === 'payments' || masterTab === 'payments-reconcile') && (
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="payments" activeTab={masterTabKeepId} kept={masterKeptTabs}>
                     <MasterCapabilityDeferred capabilityId="payments-reconcile" />
-                  )}
-                  {masterTab === 'ops' && <MasterOpsMonitor />}
-                  {masterTab === 'messaging' && <MasterMessagingHub />}
-                  {masterTab === 'governance' && <MasterGovernanceHub />}
-                  {masterTab === 'control-center' && <MasterControlCenter />}
-                  {masterTab === 'onboarding' && <MasterOnboarding />}
-                  {masterTab === 'domains' && <MasterDomains />}
-                  {masterTab === 'updates' && <MasterUpdates />}
-                  {masterTab === 'themes' && <MasterThemes />}
-                  {masterTab === 'canva' && <MasterCanvaStudio onNavigateTab={setMasterTab} />}
-                  {masterTab === 'canva-real' && (
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="ops" activeTab={masterTab} kept={masterKeptTabs}>
+                    <MasterOpsMonitor />
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="messaging" activeTab={masterTab} kept={masterKeptTabs}>
+                    <MasterMessagingHub />
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="governance" activeTab={masterTab} kept={masterKeptTabs}>
+                    <MasterGovernanceHub />
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="control-center" activeTab={masterTab} kept={masterKeptTabs}>
+                    <MasterControlCenter />
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="onboarding" activeTab={masterTab} kept={masterKeptTabs}>
+                    <MasterOnboarding />
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="domains" activeTab={masterTab} kept={masterKeptTabs}>
+                    <MasterDomains />
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="updates" activeTab={masterTab} kept={masterKeptTabs}>
+                    <MasterUpdates />
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="themes" activeTab={masterTab} kept={masterKeptTabs}>
+                    <MasterThemes />
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="canva" activeTab={masterTab} kept={masterKeptTabs}>
+                    <MasterCanvaStudio onNavigateTab={setMasterTab} />
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="canva-real" activeTab={masterTab} kept={masterKeptTabs}>
                     <MasterRealCanvaConnect onNavigateTab={setMasterTab} />
-                  )}
-                  {masterTab === 'marketplace' && <MasterMarketplace />}
-                  {(masterTab === 'seo' ||
-                    masterTab.startsWith('seo-') ||
-                    [
-                      'merchant-seo',
-                      'product-seo',
-                      'aeo-management',
-                      'geo-management',
-                      'technical-seo',
-                      'speed-optimization',
-                      'backlink-management',
-                      'keyword-research',
-                      'competitor-analysis',
-                      'schema-management',
-                      'sitemap-indexing',
-                    ].includes(masterTab)) && (
-                    <MasterSEO initialTab={masterTab} onNavigateTab={setMasterTab} />
-                  )}
-                  {masterTab === 'database' && <MasterDatabase />}
-                  {(masterTab === 'backup' || masterTab === 'restore') && <StoreBackupRestoreCenter />}
-                  {masterTab === 'orders' && <MasterOrders />}
-                  {masterTab === 'products' && <MasterProducts />}
-                  {masterTab === 'settings' && <MasterSettings onNavigateTab={setMasterTab} />}
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="marketplace" activeTab={masterTab} kept={masterKeptTabs}>
+                    <MasterMarketplace />
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="seo" activeTab={masterTabKeepId} kept={masterKeptTabs}>
+                    <MasterSEO
+                      key={masterTabKeepId === 'seo' ? masterTab : 'seo'}
+                      initialTab={masterTab}
+                      onNavigateTab={setMasterTab}
+                    />
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="database" activeTab={masterTab} kept={masterKeptTabs}>
+                    <MasterDatabase />
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="backup" activeTab={masterTabKeepId} kept={masterKeptTabs}>
+                    <StoreBackupRestoreCenter />
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="orders" activeTab={masterTab} kept={masterKeptTabs}>
+                    <MasterOrders />
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="products" activeTab={masterTab} kept={masterKeptTabs}>
+                    <MasterProducts />
+                  </KeepAlivePane>
+                  <KeepAlivePane tabId="settings" activeTab={masterTab} kept={masterKeptTabs}>
+                    <MasterSettings onNavigateTab={setMasterTab} />
+                  </KeepAlivePane>
                   {![
                     'dashboard',
                     'accounts',
@@ -2116,6 +2285,13 @@ function AdminContent() {
                     'services-points',
                     'integrations',
                     'openai-ai',
+                    'ai-management',
+                    'gemini-settings',
+                    'ai-providers',
+                    'ai-studio',
+                    'ai-usage',
+                    'merchant-ai-limits',
+                    'ai-history',
                     'reports',
                     'support',
                     'blog',
@@ -2231,143 +2407,183 @@ function AdminContent() {
                     <StoreTabComingSoon tabId={storeTab} onNavigateTab={setStoreTab} />
                   ) : (
                     <>
-                      {storeTab === 'dashboard' && (
-                    <StoreDashboard
-                      onNavigateTab={setStoreTab}
-                      onCustomizeTheme={handleOpenCustomizeTheme}
-                      onOpenThemeCustomizer={handleOpenThemeCustomizer}
-                    />
-                  )}
-                  {storeTab === 'notifications' && (
-                    <NotificationCenterPage onNavigateTab={setStoreTab} />
-                  )}
-                  {storeTab === 'customers' && <StoreCustomers onNavigateTab={setStoreTab} />}
-                  {storeTab === 'marketing' && (
-                    <StoreMarketingHub onNavigateTab={setStoreTab} />
-                  )}
-                  {storeTab === 'analytics' && (
-                    <StoreAnalytics onNavigateTab={setStoreTab} />
-                  )}
-                  {storeTab === 'reports' && <StoreReports />}
-                  {storeTab === 'whatsapp' && (
-                    <StoreWhatsAppManager onNavigateTab={setStoreTab} />
-                  )}
-                  {storeTab === 'social' && <StoreSocialPublisher onNavigateTab={setStoreTab} />}
-                  {storeTab === 'seo' && <StoreSEO onNavigateTab={setStoreTab} />}
-                  {storeTab === 'products' && <StoreProducts onNavigateTab={setStoreTab} />}
-                  {storeTab === 'media' && <StoreMediaLibrary />}
-                  {/* Design Tools → open Full Design Studio directly (no 4-card hub) */}
-                  {(storeTab === 'canva' ||
-                    storeTab === 'canva-studio' ||
-                    storeTab === 'canva-banner' ||
-                    storeTab === 'canva-logo' ||
-                    storeTab === 'canva-product-card') && (
-                    <StoreCanvaStudio onNavigateTab={setStoreTab} />
-                  )}
-                  {storeTab === 'growth-advisor' && (
-                    <StoreGrowthAdvisor onNavigateTab={setStoreTab} />
-                  )}
-                  {storeTab === 'ai-media' && <StoreAiToolsHub onNavigateTab={setStoreTab} />}
-                  {storeTab === 'ai-studio' && <StoreAiStudio />}
-                  {storeTab === 'categories' && <StoreCategories />}
-                  {storeTab === 'brands' && <StoreBrandsView onBackToProducts={() => setStoreTab('products')} />}
-                  {storeTab === 'orders' && <StoreOrders />}
-                  {storeTab === 'appointments' && <StoreAppointments />}
-                  {storeTab === 'invoices' && <StoreInvoices onNavigateTab={(tab) => setStoreTab(tab)} />}
-                  {storeTab === 'shipping' && <StoreShipping />}
-                  {storeTab === 'payments' && <StorePayments />}
-                  {storeTab === 'hosting' && <StoreHostingDomain />}
-                  {storeTab === 'marketplace' && <StoreMarketplacePlans />}
-                  {storeTab === 'coupons' && <StoreCoupons onNavigateTab={setStoreTab} />}
-                  {storeTab === 'abandoned-carts' && (
-                    <StoreAbandonedCarts onNavigateTab={setStoreTab} />
-                  )}
-                  {storeTab === 'promotions' && (
-                    <StorePromotionalOffers onNavigateTab={setStoreTab} />
-                  )}
-                  {storeTab === 'campaigns' && (
-                    <StoreMarketingHub initialView="campaigns" onNavigateTab={setStoreTab} />
-                  )}
-                  {storeTab === 'cart-offers' && (
-                    <StoreCartOffers onNavigateTab={setStoreTab} />
-                  )}
-                  {storeTab === 'bank-offers' && (
-                    <StoreBankOffers onNavigateTab={setStoreTab} />
-                  )}
-                  {storeTab === 'cashback' && (
-                    <StoreCashback onNavigateTab={setStoreTab} />
-                  )}
-                  {storeTab === 'gifting' && (
-                    <StoreGiftingSystem onNavigateTab={setStoreTab} />
-                  )}
-                  {storeTab === 'loyalty' && (
-                    <StoreLoyaltyProgram onNavigateTab={setStoreTab} />
-                  )}
-                  {storeTab === 'repurchase-reminders' && (
-                    <StoreRepurchaseReminders onNavigateTab={setStoreTab} />
-                  )}
-                  {storeTab === 'affiliate' && (
-                    <StoreAffiliateMarketing onNavigateTab={setStoreTab} />
-                  )}
-                  {storeTab === 'direct-orders' && (
-                    <StoreDirectOrders onNavigateTab={setStoreTab} />
-                  )}
-                  {storeTab === 'themes' && (
-                    <StoreThemes
-                      onOpenStorefront={() => {
-                        const storeSlug =
-                          activeStore?.slug ||
-                          (activeStore?.id === 'store-coffee'
-                            ? 'coffee'
-                            : activeStore?.id === 'store-bleco'
-                              ? 'bleco'
-                              : 'flowers');
-                        // Never same-tab navigate — that unmounts /admin into public storefront
-                        window.open(
-                          buildStorefrontHomeUrl({ storeSlug }),
-                          '_blank',
-                          'noopener,noreferrer',
-                        );
-                      }}
-                      onCustomizeTheme={(tid, page) => handleOpenCustomizeTheme(tid, page)}
-                      onOpenThemeCustomizer={handleOpenThemeCustomizer}
-                    />
-                  )}
-                  {storeTab === 'pages' && <StorePages />}
-                  {storeTab === 'blog' && (
-                    <StoreBlogManagement
-                      onNavigateTab={setStoreTab}
-                      onOpenCommerceTools={(articleId) => {
-                        setSelectedCommerceArticleId(articleId);
-                        setStoreTab('commerce-tools');
-                      }}
-                    />
-                  )}
-                  {storeTab === 'commerce-tools' && !isStoreTabComingSoon('commerce-tools') && (
-                    <StoreArticleCommerceTools
-                      initialArticleId={selectedCommerceArticleId}
-                      onNavigateTab={setStoreTab}
-                    />
-                  )}
-                  {storeTab === 'appstore' && (
-                    <StoreAppStore
-                      onOpenStorefront={() => {
-                        const storeSlug =
-                          activeStore?.slug ||
-                          (activeStore?.id === 'store-coffee'
-                            ? 'coffee'
-                            : activeStore?.id === 'store-bleco'
-                              ? 'bleco'
-                              : 'flowers');
-                        window.open(
-                          buildStorefrontHomeUrl({ storeSlug }),
-                          '_blank',
-                          'noopener,noreferrer',
-                        );
-                      }}
-                    />
-                  )}
-                  {storeTab === 'settings' && <StoreSettings />}
+                      <KeepAlivePane tabId="dashboard" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreDashboard
+                          onNavigateTab={setStoreTab}
+                          onCustomizeTheme={handleOpenCustomizeTheme}
+                          onOpenThemeCustomizer={handleOpenThemeCustomizer}
+                        />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="notifications" activeTab={storeTab} kept={storeKeptTabs}>
+                        <NotificationCenterPage onNavigateTab={setStoreTab} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="customers" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreCustomers onNavigateTab={setStoreTab} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="marketing" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreMarketingHub onNavigateTab={setStoreTab} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="analytics" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreAnalytics onNavigateTab={setStoreTab} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="reports" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreReports />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="whatsapp" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreWhatsAppManager onNavigateTab={setStoreTab} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="social" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreSocialPublisher onNavigateTab={setStoreTab} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="seo" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreSEO onNavigateTab={setStoreTab} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="products" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreProducts onNavigateTab={setStoreTab} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="inventory" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreInventory />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="media" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreMediaLibrary />
+                      </KeepAlivePane>
+                      {/* Design Tools → Full Design Studio (shared keep-alive under canva) */}
+                      <KeepAlivePane tabId="canva" activeTab={storeTabKeepId} kept={storeKeptTabs}>
+                        <StoreCanvaStudio onNavigateTab={setStoreTab} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="growth-advisor" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreGrowthAdvisor onNavigateTab={setStoreTab} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="ai-media" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreAiToolsHub onNavigateTab={setStoreTab} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="ai-studio" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreAiStudio />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="categories" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreCategories />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="brands" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreBrandsView onBackToProducts={() => setStoreTab('products')} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="orders" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreOrders />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="appointments" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreAppointments />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="invoices" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreInvoices onNavigateTab={(tab) => setStoreTab(tab)} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="shipping" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreShipping />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="payments" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StorePayments />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="hosting" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreHostingDomain />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="marketplace" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreMarketplacePlans />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="coupons" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreCoupons onNavigateTab={setStoreTab} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="abandoned-carts" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreAbandonedCarts onNavigateTab={setStoreTab} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="promotions" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StorePromotionalOffers onNavigateTab={setStoreTab} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="campaigns" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreMarketingHub initialView="campaigns" onNavigateTab={setStoreTab} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="cart-offers" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreCartOffers onNavigateTab={setStoreTab} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="bank-offers" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreBankOffers onNavigateTab={setStoreTab} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="cashback" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreCashback onNavigateTab={setStoreTab} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="gifting" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreGiftingSystem onNavigateTab={setStoreTab} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="loyalty" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreLoyaltyProgram onNavigateTab={setStoreTab} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="repurchase-reminders" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreRepurchaseReminders onNavigateTab={setStoreTab} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="affiliate" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreAffiliateMarketing onNavigateTab={setStoreTab} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="direct-orders" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreDirectOrders onNavigateTab={setStoreTab} />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="themes" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreThemes
+                          onOpenStorefront={() => {
+                            const storeSlug =
+                              activeStore?.slug ||
+                              (activeStore?.id === 'store-coffee'
+                                ? 'coffee'
+                                : activeStore?.id === 'store-bleco'
+                                  ? 'bleco'
+                                  : 'flowers');
+                            window.open(
+                              buildStorefrontHomeUrl({ storeSlug }),
+                              '_blank',
+                              'noopener,noreferrer',
+                            );
+                          }}
+                          onCustomizeTheme={(tid, page) => handleOpenCustomizeTheme(tid, page)}
+                          onOpenThemeCustomizer={handleOpenThemeCustomizer}
+                        />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="pages" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StorePages />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="blog" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreBlogManagement
+                          onNavigateTab={setStoreTab}
+                          onOpenCommerceTools={(articleId) => {
+                            setSelectedCommerceArticleId(articleId);
+                            setStoreTab('commerce-tools');
+                          }}
+                        />
+                      </KeepAlivePane>
+                      {!isStoreTabComingSoon('commerce-tools') ? (
+                        <KeepAlivePane tabId="commerce-tools" activeTab={storeTab} kept={storeKeptTabs}>
+                          <StoreArticleCommerceTools
+                            initialArticleId={selectedCommerceArticleId}
+                            onNavigateTab={setStoreTab}
+                          />
+                        </KeepAlivePane>
+                      ) : null}
+                      <KeepAlivePane tabId="appstore" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreAppStore
+                          onOpenStorefront={() => {
+                            const storeSlug =
+                              activeStore?.slug ||
+                              (activeStore?.id === 'store-coffee'
+                                ? 'coffee'
+                                : activeStore?.id === 'store-bleco'
+                                  ? 'bleco'
+                                  : 'flowers');
+                            window.open(
+                              buildStorefrontHomeUrl({ storeSlug }),
+                              '_blank',
+                              'noopener,noreferrer',
+                            );
+                          }}
+                        />
+                      </KeepAlivePane>
+                      <KeepAlivePane tabId="settings" activeTab={storeTab} kept={storeKeptTabs}>
+                        <StoreSettings />
+                      </KeepAlivePane>
                     </>
                   )}
                 </Suspense>
@@ -2380,8 +2596,8 @@ function AdminContent() {
 
       <ArchitectureBanner />
 
-      {/* Per-store AI + human help chatbot (merchant → Master handoff) */}
-      {mode === 'store' && session?.portal === 'store' && activeStore?.id ? (
+      {/* Per-store AI + human help chatbot — deferred so dashboard boot stays snappy */}
+      {showHelpChat && mode === 'store' && session?.portal === 'store' && activeStore?.id ? (
         <Suspense fallback={null}>
           <StoreHelpChatbot />
         </Suspense>

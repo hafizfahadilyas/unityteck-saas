@@ -2,6 +2,7 @@ import React from 'react';
 import { useApp } from '../context/AppContext';
 import { useTenant } from '../../../context/TenantContext';
 import { isSouqCommonTenant } from '../../souqCommon/isSouqCommonTenant';
+import { SOUQ_PLACEHOLDER_MEDIA } from '../../souqCommon/souqMediaPlaceholders';
 import { PINK_PEONIES_IMAGE, LUXURY_GIFT_SET_IMAGE } from '../data/mockData';
 
 export const CuratedShowcase: React.FC = () => {
@@ -45,39 +46,40 @@ export const CuratedShowcase: React.FC = () => {
     }
   ];
 
+  // Souq common: placeholders only until merchant uploads (zero stock/Unsplash)
   const retailItems = [
     {
-      id: 'timepieces',
-      title: 'Timepieces',
-      arabicTitle: 'ساعات وإكسسوارات عصرية',
-      category: 'ساعات وإكسسوارات',
-      image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&auto=format&fit=crop&q=80',
-      tag: isAr ? 'ساعات' : 'Watches'
+      id: 'featured',
+      title: 'Featured',
+      arabicTitle: 'منتجات مميزة',
+      category: '',
+      image: SOUQ_PLACEHOLDER_MEDIA,
+      tag: isAr ? 'مميز' : 'Featured',
     },
     {
-      id: 'audio',
-      title: 'Smart Audio',
-      arabicTitle: 'سماعات وإلكترونيات ذكية',
-      category: 'إلكترونيات وأجهزة',
-      image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800&auto=format&fit=crop&q=80',
-      tag: isAr ? 'صوتيات' : 'Audio'
+      id: 'new',
+      title: 'New Arrivals',
+      arabicTitle: 'وصل حديثاً',
+      category: '',
+      image: SOUQ_PLACEHOLDER_MEDIA,
+      tag: isAr ? 'جديد' : 'New',
     },
     {
-      id: 'eyewear',
-      title: 'Eyewear',
-      arabicTitle: 'نظارات شمسية فاخرة',
-      category: 'ساعات وإكسسوارات',
-      image: 'https://images.unsplash.com/photo-1572635196237-14b3f281503f?w=800&auto=format&fit=crop&q=80',
-      tag: isAr ? 'نظارات' : 'Eyewear'
+      id: 'offers',
+      title: 'Offers',
+      arabicTitle: 'عروض',
+      category: '',
+      image: SOUQ_PLACEHOLDER_MEDIA,
+      tag: isAr ? 'عروض' : 'Offers',
     },
     {
-      id: 'giftsets',
-      title: 'Gift Sets',
-      arabicTitle: 'مجموعات وبوكسات إهداء',
-      category: 'هدايا ومجموعات راقية',
-      image: 'https://images.unsplash.com/photo-1549465220-1a8b9238cd48?w=800&auto=format&fit=crop&q=80',
-      tag: isAr ? 'أطقم هدايا' : 'Gift Sets'
-    }
+      id: 'bestsellers',
+      title: 'Best Sellers',
+      arabicTitle: 'الأكثر مبيعاً',
+      category: '',
+      image: SOUQ_PLACEHOLDER_MEDIA,
+      tag: isAr ? 'الأكثر مبيعاً' : 'Best Sellers',
+    },
   ];
 
   const items = isSouq ? retailItems : floraItems;
@@ -122,12 +124,20 @@ export const CuratedShowcase: React.FC = () => {
             </div>
 
             {/* Title & Subtitle */}
-            <h3 className="text-base sm:text-lg font-bold text-[#102a1c] font-serif group-hover:text-[#8b263e] transition-colors">
-              {item.title}
-            </h3>
-            <p className="text-xs sm:text-sm text-[#7a7164] mt-0.5 font-medium">
-              {item.arabicTitle}
-            </p>
+            {isSouq ? (
+              <h3 className="text-sm sm:text-base font-bold text-[var(--souq-text,#111827)] group-hover:text-[var(--souq-primary,#0d9488)] transition-colors">
+                {isAr ? item.arabicTitle : item.title}
+              </h3>
+            ) : (
+              <>
+                <h3 className="text-base sm:text-lg font-bold text-[#102a1c] font-serif group-hover:text-[#8b263e] transition-colors">
+                  {item.title}
+                </h3>
+                <p className="text-xs sm:text-sm text-[#7a7164] mt-0.5 font-medium">
+                  {item.arabicTitle}
+                </p>
+              </>
+            )}
           </div>
         ))}
       </div>

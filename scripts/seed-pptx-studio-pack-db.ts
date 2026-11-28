@@ -89,24 +89,33 @@ async function main() {
   if (!host || !user || !database) throw new Error('DB credentials missing');
 
   const mysql = require('mysql2/promise') as typeof import('mysql2/promise');
-  const conn = await mysql.createConnection({
-    host,
-    user,
-    password,
-    database,
-    port,
-    charset: 'utf8mb4',
-    // large layer JSON with embedded images
-    maxAllowedPacket: 64 * 1024 * 1024,
-  });
+
+  type Conn = Awaited<ReturnType<typeof mysql.createConnection>>;
+  const connect = async (): Promise<Conn> => {
+    const c = await mysql.createConnection({
+      host,
+      user,
+      password,
+      database,
+      port,
+      charset: 'utf8mb4',
+      enableKeepAlive: true,
+      keepAliveInitialDelay: 10_000,
+    });
+    try {
+      await c.query('SET SESSION max_allowed_packet=67108864');
+      await c.query('SET SESSION wait_timeout=28800');
+      await c.query('SET SESSION net_write_timeout=600');
+      await c.query('SET SESSION net_read_timeout=600');
+    } catch {
+      /* hosting may lock */
+    }
+    return c;
+  };
+
+  let conn = await connect();
 
   try {
-    try {
-      await conn.query('SET SESSION max_allowed_packet=67108864');
-    } catch {
-      /* hosting may lock this */
-    }
-
     let stores = [...FALLBACK_STORES];
     try {
       const [rows] = await conn.query(
@@ -119,7 +128,6 @@ async function main() {
     }
     console.log(`Seeding ${index.items.length} packs × ${stores.length} stores`);
 
-    // Clear prior colliding truncated ids from first seed attempt
     try {
       const [del] = await conn.query(`DELETE FROM store_studio_designs WHERE id LIKE 'dsd-pptx-%'`);
       console.log('Cleared old dsd-pptx rows', (del as { affectedRows?: number })?.affectedRows ?? del);
@@ -132,7 +140,22 @@ async function main() {
     let fail = 0;
     const seenIds = new Set<string>();
 
+    const ensureConn = async () => {
+      try {
+        await conn.ping();
+      } catch {
+        try {
+          await conn.end();
+        } catch {
+          /* ignore */
+        }
+        console.warn('DB reconnect…');
+        conn = await connect();
+      }
+    };
+
     for (const storeId of stores) {
+      await ensureConn();
       for (const item of index.items) {
         const full = path.join(PACK_DIR, item.file);
         if (!fs.existsSync(full)) {
@@ -156,40 +179,58 @@ async function main() {
         }
         const payload = JSON.stringify(designJson);
         const kb = Math.round(Buffer.byteLength(payload) / 1024);
-        try {
-          await conn.execute(
-            `INSERT INTO store_studio_designs
-              (id, store_id, editor_type, category, title, width, height, design_json, preview_media_id, source, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NOW(), NOW())
-             ON DUPLICATE KEY UPDATE
-               title=VALUES(title),
-               width=VALUES(width),
-               height=VALUES(height),
-               design_json=VALUES(design_json),
-               category=VALUES(category),
-               editor_type=VALUES(editor_type),
-               source=VALUES(source),
-               updated_at=NOW()`,
-            [
-              id,
-              storeId,
-              editorTypeFromCategory(String(pack.category || 'social')),
-              String(pack.category || 'social').slice(0, 32),
-              String(pack.name || pack.nameEn || pack.packKey || 'Template').slice(0, 255),
-              Number(pack.width) || 1080,
-              Number(pack.height) || 1080,
-              payload,
-              'master',
-            ],
-          );
-          ok += 1;
-          result.push({ storeId, id, ok: true, kb });
-          console.log(`OK  ${storeId} · ${item.packKey} · ${kb}KB`);
-        } catch (err) {
-          fail += 1;
-          const msg = err instanceof Error ? err.message : String(err);
-          result.push({ storeId, id, ok: false, error: msg, kb });
-          console.error(`FAIL ${storeId} · ${item.packKey}: ${msg}`);
+
+        let attempt = 0;
+        while (attempt < 3) {
+          attempt += 1;
+          try {
+            await ensureConn();
+            await conn.execute(
+              `INSERT INTO store_studio_designs
+                (id, store_id, editor_type, category, title, width, height, design_json, preview_media_id, source, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NOW(), NOW())
+               ON DUPLICATE KEY UPDATE
+                 title=VALUES(title),
+                 width=VALUES(width),
+                 height=VALUES(height),
+                 design_json=VALUES(design_json),
+                 category=VALUES(category),
+                 editor_type=VALUES(editor_type),
+                 source=VALUES(source),
+                 updated_at=NOW()`,
+              [
+                id,
+                storeId,
+                editorTypeFromCategory(String(pack.category || 'social')),
+                String(pack.category || 'social').slice(0, 32),
+                String(pack.name || pack.nameEn || pack.packKey || 'Template').slice(0, 255),
+                Number(pack.width) || 1080,
+                Number(pack.height) || 1080,
+                payload,
+                'master',
+              ],
+            );
+            ok += 1;
+            result.push({ storeId, id, ok: true, kb });
+            console.log(`OK  ${storeId} · ${item.packKey} · ${kb}KB`);
+            break;
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            if (attempt < 3 && /closed state|ECONNRESET|PROTOCOL_CONNECTION_LOST|server closed/i.test(msg)) {
+              console.warn(`RETRY ${storeId} · ${item.packKey} (${attempt})`);
+              try {
+                await conn.end();
+              } catch {
+                /* ignore */
+              }
+              conn = await connect();
+              continue;
+            }
+            fail += 1;
+            result.push({ storeId, id, ok: false, error: msg, kb });
+            console.error(`FAIL ${storeId} · ${item.packKey}: ${msg}`);
+            break;
+          }
         }
       }
     }
@@ -200,7 +241,11 @@ async function main() {
     );
     console.log(`\nDone. ok=${ok} fail=${fail}`);
   } finally {
-    await conn.end();
+    try {
+      await conn.end();
+    } catch {
+      /* ignore */
+    }
   }
 }
 

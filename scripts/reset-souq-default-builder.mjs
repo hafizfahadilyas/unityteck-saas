@@ -7,6 +7,10 @@ dotenv.config();
 const STORE_ID = 'store-souq-default';
 const THEME_ID = 'theme-souq-common-retail';
 
+console.warn(
+  'SDT-08: this helper still encodes the older 17-block pack. After deploy, reset store-souq-default via ProvisionNewStoreService::installDefaultTheme (21 blocks).',
+);
+
 async function main() {
   const c = await mysql.createConnection({
     host: process.env.DB_HOST,
@@ -77,7 +81,7 @@ async function main() {
       settings: {
         slides: [
           {
-            imageUrl: 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=1600&auto=format&fit=crop&q=80',
+            imageUrl: '/images/souq-placeholder-hero.svg',
             titleEn: `Welcome to ${nameEn}`,
             titleAr: `مرحباً بكم في ${nameAr}`,
             subtitleEn: 'Quality products with fast delivery across Saudi Arabia',
@@ -87,7 +91,7 @@ async function main() {
             ctaHref: '/shop',
           },
           {
-            imageUrl: 'https://images.unsplash.com/photo-1472851294608-062f824d29cc?w=1600&auto=format&fit=crop&q=80',
+            imageUrl: '/images/souq-placeholder-media.svg',
             titleEn: 'Shop with Confidence in KSA',
             titleAr: 'تسوق بثقة في المملكة',
             subtitleEn: 'Secure payments · Nationwide shipping',

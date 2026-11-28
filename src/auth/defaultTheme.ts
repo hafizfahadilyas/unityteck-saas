@@ -6,6 +6,9 @@
 export const DEFAULT_COMMERCE_THEME_ID = 'theme-souq-common-retail';
 
 export const getDefaultStoreTheme = (storeId?: string): string => {
+  if (storeId === 'store-souq-default' || storeId === 'souq-default') {
+    return 'theme-souq-global-foundation';
+  }
   // Coffee = one official theme only (catalog id theme-coffee-artisan; registry aliases theme-coffee)
   if (storeId === 'store-coffee' || storeId?.includes('coffee')) return 'theme-coffee-artisan';
   if (storeId === 'store-bleco' || storeId?.includes('bleco') || storeId?.includes('car')) {

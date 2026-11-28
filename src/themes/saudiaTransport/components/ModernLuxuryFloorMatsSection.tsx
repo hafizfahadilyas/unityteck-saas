@@ -98,9 +98,9 @@ const ModernLuxuryFloorMatsSectionComponent: React.FC<ModernLuxuryFloorMatsSecti
                     decoding="async"
                   />
 
-                  <span className="absolute top-2.5 right-2.5 bg-white/95 text-[#915f3c] text-[9px] sm:text-[10px] font-black px-2.5 py-0.5 rounded-full shadow-xs flex items-center gap-1 backdrop-blur-xs">
-                    <Sparkles className="w-2.5 h-2.5 text-[#915f3c]" />
-                    <span>5D OEM</span>
+                  <span className="absolute top-2.5 right-2.5 bg-white/95 border border-[var(--alsaeedi-border)] text-[var(--alsaeedi-accent)] text-[9px] sm:text-[10px] font-black px-2.5 py-0.5 rounded-full flex items-center gap-1 backdrop-blur-xs">
+                    <Sparkles className="w-2.5 h-2.5 text-[var(--alsaeedi-accent)]" />
+                    <span>{isAr ? 'مقاس وكالة' : '5D OEM'}</span>
                   </span>
 
                   <span className="absolute top-2.5 left-2.5 bg-emerald-600/90 text-white text-[8px] sm:text-[9px] font-bold px-2 py-0.5 rounded-full shadow-xs">

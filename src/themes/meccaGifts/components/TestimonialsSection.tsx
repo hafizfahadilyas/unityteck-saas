@@ -2,46 +2,15 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useApp } from '../context/AppContext';
 import { useTenant } from '../../../context/TenantContext';
 import { isSouqCommonTenant } from '../../souqCommon/isSouqCommonTenant';
+import { SOUQ_PLACEHOLDER_CATEGORY } from '../../souqCommon/souqMediaPlaceholders';
 import { apiFetch } from '../../../api/client';
 import { ChevronLeft, ChevronRight, Star, Sparkles, CheckCircle2 } from 'lucide-react';
 
-const DEFAULT_RETAIL_TESTIMONIALS = [
-  {
-    id: 'retail-test-1',
-    name: 'عبدالرحمن الشهري',
-    nameEn: 'Abdulrahman Al-Shehri',
-    role: 'الرياض',
-    roleEn: 'Riyadh',
-    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
-    rating: 5,
-    comment: 'تجربة تسوق ممتازة جداً، المنتجات وصلت مطابقة تماماً للوصف والتغليف احترافي وسريع. سأكرر الشراء بالتأكيد.',
-    commentEn: 'Outstanding shopping experience! The items arrived perfectly matching the description with pro packaging.',
-  },
-  {
-    id: 'retail-test-2',
-    name: 'سارة القحطاني',
-    nameEn: 'Sara Al-Qahtani',
-    role: 'جدة',
-    roleEn: 'Jeddah',
-    avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=200&auto=format&fit=crop&q=80',
-    rating: 5,
-    comment: 'خدمة العملاء متعاونة للغاية، وجودة الساعة والنظارة فاقت توقعاتي. الدفع عبر تابي كان سريعاً وسلساً.',
-    commentEn: 'Support team was super helpful and quality exceeded expectations. Checkout with Tabby was seamless.',
-  },
-  {
-    id: 'retail-test-3',
-    name: 'محمد الغامدي',
-    nameEn: 'Mohammed Al-Ghamdi',
-    role: 'الدمام',
-    roleEn: 'Dammam',
-    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&auto=format&fit=crop&q=80',
-    rating: 5,
-    comment: 'أفضل متجر تعاملت معه من حيث سرعة التوصيل والمصداقية وجودة المنتجات، كل التوفيق لكم.',
-    commentEn: 'Top-tier store regarding fast shipping, authenticity and product excellence. Highly recommended.',
-  },
-];
+export interface TestimonialsSectionProps {
+  settings?: Record<string, any> | null;
+}
 
-export const TestimonialsSection: React.FC = () => {
+export const TestimonialsSection: React.FC<TestimonialsSectionProps> = ({ settings }) => {
   const { language } = useApp();
   const isAr = language === 'ar';
   const { activeStore } = useTenant();
@@ -67,8 +36,24 @@ export const TestimonialsSection: React.FC = () => {
   const [testimonials, setTestimonials] = useState<TestimonialCard[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const effectiveTestimonials = testimonials.length > 0 ? testimonials : (isSouq ? DEFAULT_RETAIL_TESTIMONIALS : []);
+  // Zero-mock: only live store reviews (or explicit block rows). Never invent customers.
+  const fromBlock: TestimonialCard[] = Array.isArray(settings?.items)
+    ? (settings!.items as TestimonialCard[]).filter((t) => String(t?.comment || t?.commentEn || '').trim())
+    : Array.isArray(settings?.testimonials)
+      ? (settings!.testimonials as TestimonialCard[]).filter((t) => String(t?.comment || t?.commentEn || '').trim())
+      : [];
+  const effectiveTestimonials = fromBlock.length > 0 ? fromBlock : testimonials;
   const total = effectiveTestimonials.length;
+
+  const next = useCallback(() => {
+    if (total <= 0) return;
+    setActiveCard((i) => (i + 1) % total);
+  }, [total]);
+
+  const prev = useCallback(() => {
+    if (total <= 0) return;
+    setActiveCard((i) => (i - 1 + total) % total);
+  }, [total]);
 
   useEffect(() => {
     if (!storeId) {
@@ -89,7 +74,13 @@ export const TestimonialsSection: React.FC = () => {
             nameEn: String((r as { author?: string }).author || '—'),
             role: String((r as { city?: string }).city || ''),
             roleEn: String((r as { city?: string }).city || ''),
-            avatar: (r as { avatar?: string }).avatar || (storeId === 'store-1' ? '/images/hadaya_white_roses_bouquet_1791276726730.jpg' : '/images/saudi_hero_banner_2.jpg'),
+            avatar:
+              (r as { avatar?: string }).avatar ||
+              (storeId === 'store-1'
+                ? '/images/hadaya_white_roses_bouquet_1791276726730.jpg'
+                : isSouq
+                  ? SOUQ_PLACEHOLDER_CATEGORY
+                  : '/images/saudi_hero_banner_2.jpg'),
             rating: Number((r as { rating?: number }).rating) || 5,
             comment: String((r as { commentAr?: string }).commentAr || (r as { comment?: string }).comment || ''),
             commentEn: String((r as { comment?: string }).comment || (r as { commentAr?: string }).commentAr || ''),
@@ -107,7 +98,19 @@ export const TestimonialsSection: React.FC = () => {
     };
   }, [storeId]);
 
-  if (!storeId || (loading && !isSouq) || total === 0) {
+  useEffect(() => {
+    if (total <= 1 || isPaused) return;
+    const timer = window.setInterval(() => {
+      setActiveCard((i) => (i + 1) % total);
+    }, 5500);
+    return () => window.clearInterval(timer);
+  }, [total, isPaused]);
+
+  useEffect(() => {
+    if (activeCard >= total && total > 0) setActiveCard(0);
+  }, [activeCard, total]);
+
+  if ((!storeId && fromBlock.length === 0) || (loading && fromBlock.length === 0) || total === 0) {
     return null;
   }
 

@@ -59,6 +59,9 @@ function resolveLoginStoreParam(hint?: string | null): string {
   const fromHint = String(hint || '').toLowerCase().trim();
   if (fromHint) return fromHint;
   const host = window.location.hostname.toLowerCase().replace(/^www\./, '');
+  if (host.includes('souq-default')) {
+    return 'souq-default';
+  }
   if (host.includes('giftshop') || host.includes('makkah') || host.includes('flowers')) {
     return 'flowers';
   }
@@ -113,6 +116,7 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
   const isCoffee = resolvedStoreId === 'store-coffee';
   const isBleco = resolvedStoreId === 'store-bleco';
   const isFlowers = resolvedStoreId === 'store-1';
+  const isSouqDefault = resolvedStoreId === 'store-souq-default';
 
   const [loginSideImageUrl, setLoginSideImageUrl] = useState(DEFAULT_LOGIN_SIDE_IMAGE);
   const [identifier, setIdentifier] = useState('');
@@ -170,8 +174,9 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
     if (isCoffee) return 'mieraf.sa8@gmail.com';
     if (isFlowers) return 'p4pakistan098@gmail.com';
     if (isBleco) return 'admin@bleco.sa';
+    if (isSouqDefault) return 'default@souq.mieraf-ksa.com';
     return '';
-  }, [isMaster, isCoffee, isFlowers, isBleco]);
+  }, [isMaster, isCoffee, isFlowers, isBleco, isSouqDefault]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-portal', portal);

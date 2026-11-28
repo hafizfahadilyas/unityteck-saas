@@ -2100,10 +2100,22 @@ export async function deleteOrder(
   });
 }
 
-export async function fetchCustomers(storeId: string): Promise<Customer[]> {
-  const res = await apiFetch<ListResponse<ApiCustomerRow>>('/customers', {
-    storeId,
-  });
+export async function fetchCustomers(
+  storeId: string,
+  opts?: { page?: number; per_page?: number; all?: boolean },
+): Promise<Customer[]> {
+  const qs = new URLSearchParams();
+  if (opts?.all) {
+    qs.set('all', '1');
+  } else {
+    if (opts?.page) qs.set('page', String(opts.page));
+    if (opts?.per_page) qs.set('per_page', String(opts.per_page));
+  }
+  const q = qs.toString();
+  const res = await apiFetch<ListResponse<ApiCustomerRow>>(
+    `/customers${q ? `?${q}` : ''}`,
+    { storeId },
+  );
   return (res.data ?? []).map(mapCustomer);
 }
 

@@ -630,15 +630,15 @@ function demoCopy(vertical: DemoVertical, locale: string) {
       step2Desc: isAr
         ? 'ملف يحتوي على 50 منتج قهوة مختصة بأسعار وصور ورمز المنتج وتصنيفات'
         : 'Download pre-filled 50 specialty coffee catalog CSV to inspect or customize.',
-      loadTitle: isAr ? 'معاينة ورفع 50 منتج قهوة فوراً' : '1-Click Load 50 Coffee Catalog',
+      loadTitle: isAr ? 'معاينة واستيراد 50 منتج قهوة فوراً' : '1-Click Load 50 Coffee Catalog',
       loadDesc: isAr
-        ? 'تجاوز رفع الملف وقم بتعبئة 50 منتج قهوة ومعدات باريستا مباشرة بنقرة واحدة'
+        ? 'تجاوز اختيار الملف وقم بتعبئة 50 منتج قهوة ومعدات باريستا مباشرة بنقرة واحدة'
         : 'Instantly populate 50 specialty coffee and barista items into the preview table.',
       downloadToast: isAr
         ? 'تم تحميل كتالوج 50 منتج قهوة جاهز للاستيراد'
         : 'Downloaded complete 50-product coffee catalog ready for import!',
       loadToast: isAr
-        ? 'تم تجهيز 50 منتج قهوة للمعاينة والرفع بنجاح'
+        ? 'تم تجهيز 50 منتج قهوة للمعاينة والاستيراد بنجاح'
         : 'Loaded 50 coffee products into preview! Click Confirm to import.',
       filePrefix: '50_coffee_products',
       templateFile: 'coffee_products_demo_template.csv',
@@ -652,15 +652,15 @@ function demoCopy(vertical: DemoVertical, locale: string) {
       step2Desc: isAr
         ? 'ملف يحتوي على 50 منتج ورود وهدايا بأسعار وصور ورمز المنتج وتصنيفات'
         : 'Download pre-filled 50 flowers catalog CSV to inspect or customize.',
-      loadTitle: isAr ? 'معاينة ورفع 50 منتج ورود فوراً' : '1-Click Load 50 Flowers Catalog',
+      loadTitle: isAr ? 'معاينة واستيراد 50 منتج ورود فوراً' : '1-Click Load 50 Flowers Catalog',
       loadDesc: isAr
-        ? 'تجاوز رفع الملف وقم بتعبئة 50 منتج ورود وهدايا فخمة مباشرة بنقرة واحدة'
+        ? 'تجاوز اختيار الملف وقم بتعبئة 50 منتج ورود وهدايا فخمة مباشرة بنقرة واحدة'
         : 'Instantly populate 50 luxury flowers and gift items into the preview table.',
       downloadToast: isAr
         ? 'تم تحميل كتالوج 50 منتج ورود جاهز للاستيراد'
         : 'Downloaded complete 50-product flowers catalog ready for import!',
       loadToast: isAr
-        ? 'تم تجهيز 50 منتج ورود للمعاينة والرفع بنجاح'
+        ? 'تم تجهيز 50 منتج ورود للمعاينة والاستيراد بنجاح'
         : 'Loaded 50 floral products into preview! Click Confirm to import.',
       filePrefix: '50_flowers_products',
       templateFile: 'flowers_products_demo_template.csv',
@@ -674,7 +674,7 @@ function demoCopy(vertical: DemoVertical, locale: string) {
       step2Desc: isAr
         ? 'ملف يحتوي على تلابيس مقاعد وأرضيات ليزر ودايموند بأسعار وصور ورمز المنتج'
         : 'Pre-filled Al-Saeedi seat covers and floor mats CSV for import testing.',
-      loadTitle: isAr ? 'معاينة ورفع 50 منتج سيارات فوراً' : '1-Click Load 50 Automotive Catalog',
+      loadTitle: isAr ? 'معاينة واستيراد 50 منتج سيارات فوراً' : '1-Click Load 50 Automotive Catalog',
       loadDesc: isAr
         ? 'تعبئة 50 منتج تلبيس وأرضيات مباشرة في جدول المعاينة'
         : 'Instantly populate 50 automotive catalog rows into the preview table.',
@@ -682,7 +682,7 @@ function demoCopy(vertical: DemoVertical, locale: string) {
         ? 'تم تحميل كتالوج 50 منتج سيارات جاهز للاستيراد'
         : 'Downloaded complete 50-product automotive catalog ready for import!',
       loadToast: isAr
-        ? 'تم تجهيز 50 منتج سيارات للمعاينة والرفع بنجاح'
+        ? 'تم تجهيز 50 منتج سيارات للمعاينة والاستيراد بنجاح'
         : 'Loaded 50 automotive products into preview! Click Confirm to import.',
       filePrefix: '50_alsaeedi_products',
       templateFile: 'alsaeedi_products_demo_template.csv',
@@ -695,15 +695,15 @@ function demoCopy(vertical: DemoVertical, locale: string) {
     step2Desc: isAr
       ? 'ملف يحتوي على 50 منتج تجريبي بأسعار وصور ورمز المنتج وتصنيفات'
       : 'Download pre-filled 50-product catalog CSV to inspect or customize.',
-    loadTitle: isAr ? 'معاينة ورفع 50 منتج فوراً' : '1-Click Load 50 Products Catalog',
+    loadTitle: isAr ? 'معاينة واستيراد 50 منتج فوراً' : '1-Click Load 50 Products Catalog',
     loadDesc: isAr
-      ? 'تجاوز رفع الملف وقم بتعبئة 50 منتج تجريبي مباشرة بنقرة واحدة'
+      ? 'تجاوز اختيار الملف وقم بتعبئة 50 منتج تجريبي مباشرة بنقرة واحدة'
       : 'Instantly populate 50 sample products into the preview table.',
     downloadToast: isAr
       ? 'تم تحميل كتالوج 50 منتج جاهز للاستيراد'
       : 'Downloaded complete 50-product catalog ready for import!',
     loadToast: isAr
-      ? 'تم تجهيز 50 منتج للمعاينة والرفع بنجاح'
+      ? 'تم تجهيز 50 منتج للمعاينة والاستيراد بنجاح'
       : 'Loaded 50 products into preview! Click Confirm to import.',
     filePrefix: '50_store_products',
     templateFile: 'store_products_demo_template.csv',
@@ -943,7 +943,7 @@ export const BulkProductUploadModal: React.FC<BulkProductUploadModalProps> = ({
     onImportProducts(newProducts);
     toast(
       locale === 'ar'
-        ? `🎉 تم بنجاح رفع واستيراد${newProducts.length}منتج إلى المتجر!`
+        ? `تم بنجاح استيراد ${newProducts.length} منتج إلى المتجر`
         : `🎉 Successfully imported ${newProducts.length} products to ${storeName}!`,
       'success'
     );
@@ -1014,21 +1014,34 @@ export const BulkProductUploadModal: React.FC<BulkProductUploadModalProps> = ({
         }}
       >
         {/* Header */}
-        <div className="px-6 py-4 border-b flex items-center justify-between gap-4 bg-slate-50/50 dark:bg-slate-900/50">
+        <div
+          className="px-6 py-4 border-b flex items-center justify-between gap-4"
+          style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+        >
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold">
+            <div
+              className="w-10 h-10 rounded-2xl flex items-center justify-center font-bold"
+              style={{ background: 'var(--icon-box-bg)', color: 'var(--accent)' }}
+            >
               <FileSpreadsheet className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-extrabold flex items-center gap-2">
+              <h2 className="text-lg font-extrabold flex items-center gap-2" style={{ color: 'var(--text)' }}>
                 <span>{locale === 'ar' ? 'استيراد منتجات' : 'Import Products'}</span>
-                <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 font-bold border border-emerald-300 dark:border-emerald-800">
+                <span
+                  className="text-[11px] font-mono px-2 py-0.5 rounded-full font-bold border"
+                  style={{
+                    background: 'color-mix(in srgb, var(--accent) 12%, transparent)',
+                    color: 'var(--accent)',
+                    borderColor: 'var(--accent)',
+                  }}
+                >
                   {locale === 'ar' ? '+٥٠ منتج' : '50+ Products'}
                 </span>
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs" style={{ color: 'var(--muted)' }}>
                 {locale === 'ar'
-                  ? 'رفع ملف مفصول بفواصل متوافق مع جداول جوجل أو إكسل بضغطة واحدة وتحديد الأسعار والخصومات والأكواد'
+                  ? 'استيراد ملف مفصول بفواصل متوافق مع جداول جوجل أو إكسل بضغطة واحدة وتحديد الأسعار والخصومات والأكواد'
                   : 'Import / Export 50+ products via Google Sheet or Excel CSV with custom categories, SKU, stock & discount codes'}
               </p>
             </div>
@@ -1178,7 +1191,7 @@ export const BulkProductUploadModal: React.FC<BulkProductUploadModalProps> = ({
                       <CheckCircle2 className="w-4 h-4 text-emerald-500" />
                       <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
                         {locale === 'ar'
-                          ? `جاهز للرفع:${parsedRows.length}منتج مصنف`
+                          ? `جاهز للاستيراد: ${parsedRows.length} منتج مصنف`
                           : `Ready for Import: ${parsedRows.length} Products Parsed`}
                       </span>
                     </div>
@@ -1340,7 +1353,7 @@ export const BulkProductUploadModal: React.FC<BulkProductUploadModalProps> = ({
                 <Check className="w-4 h-4" />
                 <span>
                   {locale === 'ar'
-                    ? `تأكيد ورفع${parsedRows.length}منتج إلى المتجر`
+                    ? `تأكيد واستيراد ${parsedRows.length} منتج إلى المتجر`
                     : `Confirm & Import ${parsedRows.length} Products`}
                 </span>
               </button>

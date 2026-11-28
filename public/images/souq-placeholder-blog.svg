@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 560" role="img" aria-label="Article placeholder">
+  <defs>
+    <linearGradient id="blbg" x1="0" y1="0" x2="800" y2="560" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="100%" stop-color="#f0fdfa"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="560" fill="url(#blbg)"/>
+  <rect x="24" y="24" width="752" height="512" rx="24" fill="#ffffff" stroke="#e2e8f0" stroke-width="2"/>
+  <rect x="44" y="44" width="712" height="276" rx="18" fill="#f0fdfa" stroke="#ccfbf1" stroke-width="2" stroke-dasharray="10 8"/>
+  <circle cx="400" cy="182" r="44" fill="#0d9488" fill-opacity="0.12"/>
+  <rect x="372" y="160" width="56" height="44" rx="8" fill="none" stroke="#0f766e" stroke-width="3.5"/>
+  <path d="M382 174h36M382 186h28M382 196h20" stroke="#0f766e" stroke-width="3" stroke-linecap="round"/>
+  <rect x="64" y="356" width="180" height="14" rx="7" fill="#0d9488" fill-opacity="0.22"/>
+  <rect x="64" y="390" width="500" height="18" rx="9" fill="#cbd5e1"/>
+  <rect x="64" y="426" width="380" height="14" rx="7" fill="#e2e8f0"/>
+  <rect x="64" y="458" width="280" height="12" rx="6" fill="#f1f5f9"/>
+</svg>

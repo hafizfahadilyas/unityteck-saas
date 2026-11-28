@@ -67,6 +67,8 @@ interface SeatCoverLuxuryModalProps {
   isOpen: boolean;
   onClose: () => void;
   product: Product | null;
+  /** Full single-product URL page (Page Builder PDP) vs overlay modal */
+  layout?: 'modal' | 'page';
   isAr?: boolean;
   defaultMake?: string;
   defaultModel?: string;
@@ -110,6 +112,7 @@ export const SeatCoverLuxuryModal: React.FC<SeatCoverLuxuryModalProps> = ({
   isOpen,
   onClose,
   product,
+  layout = 'modal',
   isAr = true,
   defaultMake = 'toyota',
   defaultModel = 'كامري',
@@ -123,15 +126,17 @@ export const SeatCoverLuxuryModal: React.FC<SeatCoverLuxuryModalProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
-    if (isOpen) {
+    if (isOpen && layout === 'modal') {
       window.addEventListener('keydown', handleKeyDown);
       document.body.style.overflow = 'hidden';
+    } else if (isOpen) {
+      window.addEventListener('keydown', handleKeyDown);
     }
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = '';
+      if (layout === 'modal') document.body.style.overflow = '';
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, layout]);
 
   // All 9 Stitched Authentic Colors from catalog
   const availableColors = useMemo(() => {
@@ -332,8 +337,17 @@ export const SeatCoverLuxuryModal: React.FC<SeatCoverLuxuryModalProps> = ({
     onWhatsAppOrder(product, selectedColor, unitPrice, customMsg);
   };
 
+  const shellClass =
+    layout === 'page'
+      ? 'relative z-10 w-full bg-[var(--alsaeedi-surface)] py-4 sm:py-6'
+      : 'fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 overflow-y-auto';
+  const panelClass =
+    layout === 'page'
+      ? 'bg-white w-full rounded-3xl overflow-hidden border border-[var(--alsaeedi-border)] flex flex-col alsaeedi-anim-fadeup'
+      : 'alsaeedi-overlay-panel bg-white w-full max-w-5xl rounded-3xl overflow-hidden border border-[var(--alsaeedi-border)] my-auto flex flex-col max-h-[94vh] animate-scaleIn';
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 overflow-y-auto" dir={isAr ? 'rtl' : 'ltr'}>
+    <div className={shellClass} dir={isAr ? 'rtl' : 'ltr'}>
       {/* Lightbox Modal */}
       {isLightboxOpen && (
         <div 
@@ -349,51 +363,51 @@ export const SeatCoverLuxuryModal: React.FC<SeatCoverLuxuryModalProps> = ({
           <img 
             src={currentImage} 
             alt="zoom view" 
-            className="max-w-full max-h-[90vh] object-contain rounded-2xl shadow-2xl" 
+            className="max-w-full max-h-[90vh] object-contain rounded-2xl" 
           />
         </div>
       )}
 
-      {/* Main Customizer Modal Box */}
-      <div className="bg-white w-full max-w-5xl rounded-3xl overflow-hidden shadow-2xl border border-[#d5a027]/40 my-auto flex flex-col max-h-[94vh] animate-scaleIn">
+      {/* Main Customizer Box */}
+      <div className={panelClass}>
         
-        {/* Luxury Top Header Bar */}
-        <div className="bg-gradient-to-r from-[#17032d] via-[#2d0954] to-slate-800 text-white p-4 sm:p-5 flex items-center justify-between border-b border-[#d5a027]/40 shrink-0">
+        {/* Luxury Top Header Bar — Global Brand Tokens */}
+        <div className="bg-[var(--alsaeedi-accent-soft)] text-[var(--alsaeedi-text)] p-4 sm:p-5 flex items-center justify-between border-b border-[var(--alsaeedi-border)] shrink-0">
           <div className="flex items-center gap-3 min-w-0 pr-2">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#d5a027] to-[#f6c344] p-0.5 shrink-0 shadow-md">
-              <div className="w-full h-full bg-[#1b0433] rounded-[14px] flex items-center justify-center">
-                <Car className="w-5 h-5 text-[#f6c344]" />
-              </div>
+            <div className="w-10 h-10 rounded-2xl bg-[var(--alsaeedi-accent)] text-white flex items-center justify-center shrink-0">
+              <Car className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="font-black text-sm sm:text-base text-white truncate">
+                <h3 className="font-black text-sm sm:text-lg text-[var(--alsaeedi-text)] truncate">
                   {isAr ? (patternNameAr || product.nameAr || product.name) : (product.nameEn || product.name)}
                 </h3>
-                <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold">
-                  <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                  <CheckCircle2 className="w-3 h-3 text-emerald-600" />
                   <span>{isAr ? 'مطابقة ليزرية 100%' : '100% Laser Fit'}</span>
                 </span>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-bold">
-                  <ShieldCheck className="w-3 h-3 text-[#f6c344]" />
-                  <span>{isAr ? 'ضمان سنتين' : '2-Yr Warranty'}</span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white text-[var(--alsaeedi-accent)] border border-[var(--alsaeedi-accent-border)] text-[10px] font-bold">
+                  <ShieldCheck className="w-3 h-3 text-[var(--alsaeedi-accent)]" />
+                  <span>{isAr ? 'ضمان سنتين' : '2-Year Warranty'}</span>
                 </span>
               </div>
-              <p className="text-[11px] text-slate-300 mt-0.5 flex items-center gap-2">
-                <span className="text-[#f6c344] font-bold">{isAr ? 'متجر السعيدي — تنجيد مكة' : 'Al-Saeedi Car Upholstery Makkah'}</span>
+              <p className="text-[11px] text-[var(--alsaeedi-muted)] mt-0.5 flex items-center gap-2">
+                <span className="text-[var(--alsaeedi-accent)] font-bold">{isAr ? 'متجر السعيدي — تنجيد مكة' : 'Al-Saeedi Car Upholstery Makkah'}</span>
                 <span>•</span>
-                <span>{isAr ? 'جلد صناعي 11 مل صديق للبيئة' : 'Eco Synthetic Leather 11mm'}</span>
+                <span>{isAr ? 'خامات مطابقة للوكالة' : 'OEM Spec Materials'}</span>
               </p>
             </div>
           </div>
 
-          <button 
-            onClick={onClose}
-            className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-all cursor-pointer shrink-0"
-            aria-label={isAr ? 'إغلاق' : 'Close'}
-          >
-            <X className="w-5 h-5" />
-          </button>
+          {layout === 'modal' && (
+            <button 
+              onClick={onClose}
+              className="w-9 h-9 rounded-full bg-white border border-[var(--alsaeedi-border)] hover:bg-slate-100 text-[var(--alsaeedi-text)] flex items-center justify-center transition-all cursor-pointer shrink-0"
+              aria-label={isAr ? 'إغلاق' : 'Close'}
+            >
+              <X className="w-5 h-5" />
+            </button>
+          )}
         </div>
 
         {/* Modal Scrollable Body */}
@@ -945,10 +959,10 @@ export const SeatCoverLuxuryModal: React.FC<SeatCoverLuxuryModalProps> = ({
                 <button 
                   onClick={handleAddToCart}
                   disabled={addedSuccess}
-                  className={`flex-1 py-3.5 rounded-2xl font-black text-sm flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer ${
+                  className={`flex-1 py-3.5 rounded-2xl font-black text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
                     addedSuccess 
-                      ? 'bg-emerald-600 text-white scale-[0.99] ring-4 ring-emerald-300' 
-                      : 'bg-gradient-to-r from-[#d5a027] via-[#f6c344] to-[#d5a027] hover:brightness-105 active:scale-95 text-[#140226]'
+                      ? 'bg-emerald-600 text-white scale-[0.99]' 
+                      : 'alsaeedi-btn-primary active:scale-95 text-white'
                   }`}
                 >
                   {addedSuccess ? (
@@ -958,7 +972,7 @@ export const SeatCoverLuxuryModal: React.FC<SeatCoverLuxuryModalProps> = ({
                     </>
                   ) : (
                     <>
-                      <ShoppingCart className="w-5 h-5 text-[#140226]" />
+                      <ShoppingCart className="w-5 h-5 text-white" />
                       <span>{isAr ? 'إضافة للسلة' : 'Add to Cart'}</span>
                     </>
                   )}

@@ -810,7 +810,220 @@ export const AUTO_HEADER_SETTINGS: HeaderCustomSettings = {
   },
 };
 
+/** Souq common retail — NOT flora #102a1c / gold #d4af37 (docs/37 · SDT-09-02). */
+export const SOUQ_HEADER_ACCENT = '#0d9488';
+
 export function getDefaultHeaderSettings(store?: any, themeId?: string): HeaderCustomSettings {
+  const tid = String(themeId || '').toLowerCase();
+  const isSouqCommon =
+    tid.includes('souq-common') ||
+    store?.id === 'store-souq-default' ||
+    store?.slug === 'souq-default' ||
+    (typeof store?.id === 'string' &&
+      store.id.startsWith('store-') &&
+      store.id !== 'store-1' &&
+      store.id !== 'store-coffee' &&
+      store.id !== 'store-bleco' &&
+      tid.includes('souq'));
+
+  if (isSouqCommon) {
+    const sNameAr = store?.nameAr || store?.name || 'متجر سوق الافتراضي';
+    const sNameEn = store?.nameEn || store?.name || 'Souq Default Store';
+    const accent = String(store?.accentColor || SOUQ_HEADER_ACCENT);
+    const catAr = store?.categoryAr || store?.category || 'تجزئة عامة ومنتجات متنوعة';
+    const catEn = store?.categoryEn || store?.category || 'General retail & diverse products';
+    const logoImg = store?.logo && isValidMediaUrl(store.logo) ? store.logo : '';
+    return {
+      subElement: 'general',
+      general: {
+        bgColor: '#ffffff',
+        bgGradient: 'from-white via-[#f8fafc] to-white',
+        sticky: true,
+        backdropBlur: true,
+        borderColor: 'rgba(13,148,136,0.12)',
+        shadow: 'sm',
+        paddingY: 10,
+      },
+      announcement: {
+        enabled: true,
+        template: 'souq-retail',
+        bgColor: accent,
+        bgGradient: `from-[${accent}] via-[#0f766e] to-[#115e59]`,
+        textColor: '#ffffff',
+        iconColor: '#ccfbf1',
+        borderColor: 'rgba(255,255,255,0.18)',
+        fontSize: 11,
+        fontFamily: 'Tajawal',
+        fontWeight: '600',
+        speed: 25,
+        pauseOnHover: true,
+        messages: [
+          {
+            id: 'souq-msg-1',
+            icon: 'Sparkles',
+            textAr: `أهلاً بكم في ${sNameAr} — منتجات أصلية ومضمونة 100%`,
+            textEn: `Welcome to ${sNameEn} — 100% authentic guaranteed products`,
+            active: true,
+          },
+          {
+            id: 'souq-msg-2',
+            icon: 'Truck',
+            textAr: 'شحن سريع لجميع مدن ومناطق المملكة',
+            textEn: 'Fast delivery across all cities of the Kingdom',
+            active: true,
+          },
+          {
+            id: 'souq-msg-3',
+            icon: 'CreditCard',
+            textAr: 'قسّط مشترياتك على 4 دفعات بدون فوائد مع تابي وتمارا',
+            textEn: 'Split purchases into 4 interest-free payments with Tabby & Tamara',
+            active: true,
+          },
+        ],
+      },
+      logo: {
+        mode: 'image_and_text',
+        imageUrl: logoImg,
+        logoHeight: 44,
+        logoWidth: 44,
+        titleAr: sNameAr,
+        titleEn: sNameEn,
+        subtitleAr: catAr,
+        subtitleEn: catEn,
+        titleColor: '#0f172a',
+        subtitleColor: '#64748b',
+        fontFamily: 'Tajawal',
+        fontSize: 22,
+        fontWeight: '800',
+        letterSpacing: '0.04em',
+        hoverEffect: 'scale',
+        linkUrl: '/',
+        template: 'centered-crest',
+      },
+      actions: {
+        template: 'pill-clean',
+        search: {
+          enabled: true,
+          iconColor: '#334155',
+          hoverColor: accent,
+          hoverBg: '#f0fdfa',
+          placeholderAr: 'ابحث عن منتجات المتجر...',
+          placeholderEn: 'Search store products...',
+        },
+        account: {
+          enabled: true,
+          showText: true,
+          labelAr: 'دخول / حسابي',
+          labelEn: 'Sign In',
+          iconColor: '#334155',
+          textColor: '#0f172a',
+          hoverBg: '#f0fdfa',
+          showVipCrown: true,
+        },
+        cart: {
+          enabled: true,
+          icon: 'ShoppingBag',
+          iconColor: '#0f172a',
+          badgeBg: accent,
+          badgeText: '#ffffff',
+          showSubtotal: true,
+          priceColor: accent,
+          pillBg: 'rgba(13,148,136,0.06)',
+          hoverBg: 'rgba(13,148,136,0.12)',
+        },
+      },
+      navigation: {
+        enabled: true,
+        template: 'souq-teal-nav',
+        bgColor: '#ffffff',
+        bgGradient: 'from-white via-[#f8fafc] to-white',
+        textColor: '#334155',
+        hoverColor: accent,
+        hoverBg: 'rgba(13,148,136,0.06)',
+        activeColor: accent,
+        fontSize: 14.5,
+        fontFamily: 'Tajawal',
+        fontWeight: '600',
+        alignment: 'center',
+        showAllCollections: true,
+        allCollectionsLabelAr: 'كافة الأقسام',
+        allCollectionsLabelEn: 'All Collections',
+        allCollectionsBg: accent,
+        allCollectionsTextColor: '#ffffff',
+        showVipPortal: true,
+        vipPortalLabelAr: 'عضوية VIP',
+        vipPortalLabelEn: 'VIP Portal',
+        vipPortalColor: accent,
+        menuProductSource: 'category',
+        menuProductSort: 'newest',
+        menuMaxProducts: 5,
+        menuProductIds: [],
+        menuProductOverrides: {},
+        deviceLayouts: {
+          desktop: {
+            layout: 'grid',
+            columns: 5,
+            showCategoryTabs: true,
+            showCompareButton: false,
+            cardStyle: 'rounded',
+            cardSpacing: 'md',
+          },
+          tablet: {
+            layout: 'grid',
+            columns: 3,
+            showCategoryTabs: true,
+            showCompareButton: false,
+            cardStyle: 'rounded',
+            cardSpacing: 'md',
+          },
+          mobile: {
+            layout: 'horizontal',
+            columns: 2,
+            showCategoryTabs: true,
+            showCompareButton: false,
+            cardStyle: 'rounded',
+            cardSpacing: 'sm',
+          },
+        },
+        links: [
+          {
+            id: 'souq-nav-1',
+            labelAr: 'أحدث المنتجات',
+            labelEn: 'Latest Products',
+            icon: 'Sparkles',
+            cat: 'latest',
+            active: true,
+          },
+          {
+            id: 'souq-nav-2',
+            labelAr: 'العروض الخاصة',
+            labelEn: 'Special Offers',
+            icon: 'Percent',
+            cat: 'offers',
+            active: true,
+          },
+          {
+            id: 'souq-nav-3',
+            labelAr: 'الأكثر طلباً',
+            labelEn: 'Best Sellers',
+            icon: 'Star',
+            cat: 'best',
+            active: true,
+          },
+        ],
+      },
+      language: {
+        enabled: true,
+        style: 'pill',
+        bgColor: '#f0fdfa',
+        textColor: '#0f766e',
+        activeColor: accent,
+        borderColor: 'rgba(13,148,136,0.25)',
+        template: 'souq-pill',
+      },
+    };
+  }
+
   const isCoffee =
     (themeId && themeId.includes('coffee')) ||
     store?.id === 'store-coffee' ||

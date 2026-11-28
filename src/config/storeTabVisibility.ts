@@ -6,7 +6,7 @@
  */
 export const STORE_TABS_COMING_SOON = new Set<string>([
   'notifications',
-  'commerce-tools',
+  // commerce-tools unlocked — Article Commerce Tools live for all stores
   // Hosting & Domain — locked until ready
   'hosting',
   // Native store mobile app — sidebar placeholder until launch
@@ -17,7 +17,7 @@ export const STORE_TABS_COMING_SOON = new Set<string>([
   'live-chat',
   'in-app-notifications',
   'ai-conversations',
-  // Unlocked for all stores: Design Studio (Canva), AI Media, WhatsApp
+  // Unlocked for all stores: Design Studio (Canva), AI Media, WhatsApp, Commerce Tools
 ]);
 
 /**

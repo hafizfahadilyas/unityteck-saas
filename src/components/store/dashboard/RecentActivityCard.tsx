@@ -307,13 +307,10 @@ export const RecentActivityCard: React.FC<RecentActivityCardProps> = React.memo(
 
   return (
     <div
-      className="u-card p-4 sm:p-5 rounded-[1.25rem] shadow-xs flex flex-col h-full min-h-[260px] flex-1"
+      className="u-card p-4 sm:p-5 rounded-[1.25rem] shadow-xs flex flex-col h-full min-h-[280px] flex-1 w-full"
       style={{ fontFamily: 'var(--font-ui)' }}
     >
-      <div
-        className="flex items-center justify-between pb-3 mb-3 shrink-0"
-        style={{ borderBottom: '1px solid var(--glass-border-soft, var(--border))' }}
-      >
+      <div className="flex items-center justify-between pb-3 mb-3 shrink-0">
         <div className="flex items-center gap-2.5">
           <div className="u-icon-brand w-8 h-8 rounded-xl flex items-center justify-center">
             <Activity className="w-4 h-4" strokeWidth={1.75} />

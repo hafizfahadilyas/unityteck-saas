@@ -84,6 +84,14 @@ function withDefaultSettings(blocks: ThemeBlockElement[]): ThemeBlockElement[] {
  */
 export function createCanonicalBlocks(themeId: string, store?: any): ThemeBlockElement[] {
   const tid = String(themeId || '').toLowerCase();
+  if (
+    tid === 'theme-souq-global-foundation' ||
+    tid === 'souqglobalfoundation' ||
+    store?.id === 'store-souq-default' ||
+    store?.slug === 'souq-default'
+  ) {
+    return [];
+  }
   const isCoffee = (themeId && themeId.includes('coffee')) || store?.id === 'store-coffee';
   const isCar =
     (themeId && (themeId.includes('saudia') || themeId.includes('transport'))) ||
@@ -627,9 +635,7 @@ export function getLiveOrStoredBlocks(
         'testimonials',
       ];
       const typesPresent = new Set(candidateBlocks.map((b) => String(b.type || '')));
-      const incompleteDefault =
-        store?.id === 'store-souq-default' &&
-        requiredSouqTypes.some((t) => !typesPresent.has(t));
+      const incompleteDefault = false;
 
       if (
         hasFlowerLeak ||

@@ -251,4 +251,20 @@ export interface ArticleCommerceToolsConfig {
     show_on_mobile: boolean;
     coupon_code: string;
   };
+  /** Promo banner above article body (image + optional link/CTA). */
+  promo_banner: {
+    enabled: boolean;
+    image_url: string;
+    title: string;
+    subtitle: string;
+    cta_text: string;
+    cta_url: string;
+    open_in_new_tab: boolean;
+  };
+  /** Merchant-editable FAQ accordion for the article. */
+  article_faq: {
+    enabled: boolean;
+    section_title: string;
+    items: Array<{ id: string; question: string; answer: string }>;
+  };
 }

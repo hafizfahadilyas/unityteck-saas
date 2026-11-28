@@ -96,9 +96,26 @@ export const FLOWERS_PAGE_SECTIONS: Record<string, readonly string[]> = {
   faq: [...SITEWIDE_CORE, '02_general_options'],
 };
 
+/**
+ * Transport / Bleco — only panels SaudiaTransport actually reads
+ * (hero ← slider/banners, identity/whatsapp, colors, product cards, blog settings).
+ * Do NOT alias FLOWERS_HOME (floral panels that car storefront ignores).
+ */
+const TRANSPORT_HOME = [
+  ...SITEWIDE_CORE,
+  '02_general_options',
+  '13_announcement_bar',
+  '05_advanced_slider',
+  '11_banners',
+  '15_product_cards',
+  '04_category_cart_customer',
+  '12_blog',
+  '18_store_statistics',
+] as const;
+
 /** Transport / Bleco page map */
 export const TRANSPORT_PAGE_SECTIONS: Record<string, readonly string[]> = {
-  home: FLOWERS_HOME,
+  home: TRANSPORT_HOME,
   catalog: [
     ...SITEWIDE_CORE,
     '02_general_options',
@@ -106,6 +123,7 @@ export const TRANSPORT_PAGE_SECTIONS: Record<string, readonly string[]> = {
     '15_product_cards',
     '10_custom_links',
   ],
+  booking: [...SITEWIDE_CORE, '01_store_identity', '02_general_options'],
   product: [
     ...SITEWIDE_CORE,
     '15_product_cards',
@@ -119,21 +137,56 @@ export const TRANSPORT_PAGE_SECTIONS: Record<string, readonly string[]> = {
   faq: [...SITEWIDE_CORE, '02_general_options'],
 };
 
-export const DEFAULT_PAGE_SECTIONS: Record<string, readonly string[]> = {
-  home: FLOWERS_HOME,
+/**
+ * Souq common (docs/37 · ثيمات المتجر) — Customize Themes panels.
+ * Maps to existing form ids; Page Builder owns homepage module layouts.
+ */
+const SOUQ_HOME = [
+  ...SITEWIDE_CORE,
+  '02_general_options',
+  '15_product_cards',
+  '13_announcement_bar',
+  '05_advanced_slider',
+  '07_product_tabs',
+  '08_detailed_products',
+  '06_product_videos',
+  '11_banners',
+  '14_enhanced_features',
+  '17_special_offer_countdown',
+  '18_store_statistics',
+  '12_blog',
+] as const;
+
+export const SOUQ_PAGE_SECTIONS: Record<string, readonly string[]> = {
+  home: SOUQ_HOME,
   catalog: [
     ...SITEWIDE_CORE,
     '02_general_options',
     '04_category_cart_customer',
     '15_product_cards',
   ],
-  product: [...SITEWIDE_CORE, '15_product_cards', '08_detailed_products'],
-  cart: [...SITEWIDE_CORE, '04_category_cart_customer'],
+  shop: [
+    ...SITEWIDE_CORE,
+    '02_general_options',
+    '04_category_cart_customer',
+    '15_product_cards',
+  ],
+  product: [
+    ...SITEWIDE_CORE,
+    '02_general_options',
+    '15_product_cards',
+    '08_detailed_products',
+  ],
+  cart: [...SITEWIDE_CORE, '04_category_cart_customer', '02_general_options'],
   checkout: [...SITEWIDE_CORE, '04_category_cart_customer'],
   reviews: [...SITEWIDE_CORE, '18_store_statistics'],
   about: [...SITEWIDE_CORE, '02_general_options'],
-  contact: [...SITEWIDE_CORE],
+  contact: [...SITEWIDE_CORE, '02_general_options'],
   faq: [...SITEWIDE_CORE, '02_general_options'],
+};
+
+export const DEFAULT_PAGE_SECTIONS: Record<string, readonly string[]> = {
+  ...SOUQ_PAGE_SECTIONS,
 };
 
 export type CustomizerThemeFamily = 'coffee' | 'flowers' | 'transport' | 'default';
@@ -154,6 +207,20 @@ export function resolveCustomizerThemeFamily(themeId: string | undefined | null)
   return 'default';
 }
 
+/** Normalize preview page ids so sidebar filters match theme page switcher.
+ * Prefer alias only when the family map lacks the raw key (see sectionsForPreviewPage).
+ */
+const PAGE_ID_ALIASES: Record<string, string> = {
+  products: 'catalog',
+  shop: 'catalog',
+  'product-detail': 'product',
+  'product-buy': 'product',
+  pdp: 'product',
+  account: 'profile',
+  thank_you: 'thankyou',
+  'thank-you': 'thankyou',
+};
+
 export function sectionsForPreviewPage(
   family: CustomizerThemeFamily,
   pageId: string,
@@ -165,7 +232,12 @@ export function sectionsForPreviewPage(
         ? FLOWERS_PAGE_SECTIONS
         : family === 'transport'
           ? TRANSPORT_PAGE_SECTIONS
-          : DEFAULT_PAGE_SECTIONS;
-  const key = (pageId || 'home').toLowerCase().trim();
-  return map[key] || map.home || null;
+          : SOUQ_PAGE_SECTIONS;
+  const raw = (pageId || 'home').toLowerCase().trim();
+  // Exact key first (coffee `products`, flowers `crm`, etc.) then cross-family aliases.
+  if (map[raw]) return map[raw];
+  const aliased = PAGE_ID_ALIASES[raw];
+  if (aliased && map[aliased]) return map[aliased];
+  // Unknown page: sitewide chrome only — never dump full homepage panels.
+  return SITEWIDE_CORE;
 }

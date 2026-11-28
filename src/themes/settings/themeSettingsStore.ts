@@ -8,7 +8,13 @@ import { defaultStoreIdentity, readStoreIdentity, writeStoreIdentity, type Store
 import { type HeaderCustomSettings, DEFAULT_HEADER_SETTINGS, getDefaultHeaderSettings } from './headerCustomSettings';
 import { getThemeManifest } from '../registry';
 import { bumpStore } from '../../api/cacheTags';
+import { resolveStoreLogoSrc } from '../../utils/storeLogo';
 import type { CoffeeModularSlice } from './coffeeModularSettings';
+import {
+  applySouqApiBagToUiSettings,
+  isSouqCommonThemeId,
+  mergeUiIntoSouqApiBag,
+} from '../souqCommon/souqSettingsBridge';
 
 export interface CustomMenuItem {
   id: string;
@@ -41,6 +47,13 @@ export interface GeneralOptionsSettings {
   mobileMenuIcon?: string;
   fontFamily?: string;
   customFontUrl?: string;
+  /** docs/37 · Souq common only — show منصة سوق attribution (never Salla) */
+  platformAttribution?: boolean;
+  /** docs/37 · Notify Me on out-of-stock product cards */
+  notifyMeOnCard?: boolean;
+  preventImageDownload?: boolean;
+  preventDescriptionCopy?: boolean;
+  mobileStickyAtc?: boolean;
 }
 
 export function getSeasonalThemeColors(homepageStyle: string) {
@@ -635,6 +648,10 @@ export interface ProductCardsSettings {
   roundedCards: boolean;
   addBorder: boolean;
   borderColor: string;
+  imageFit?: 'cover' | 'contain';
+  applyToHomepage?: boolean;
+  applyToCategory?: boolean;
+  equalHeightsSliders?: boolean;
   changeImageOnHover: boolean;
   imageAnimation: 'zoom' | 'fade' | 'slide';
   zoomEffect: 'light' | 'deep';
@@ -1035,7 +1052,8 @@ function buildRawDefaultThemeSettings(fallback: {
       breadcrumbNav: true,
       equalProductHeights: true,
       homepageAnimations: true,
-      alternativeLogoUrl: fallback.logo || '',
+      mobileStickyAtc: false,
+      alternativeLogoUrl: resolveStoreLogoSrc(fallback.logo) || '',
       sectionTitleDesign: 'modern',
       headerLayout: 'standard',
       footerLayout: 'standard',
@@ -1497,12 +1515,16 @@ function buildRawDefaultThemeSettings(fallback: {
       hoverEffect: 'zoom',
     },
     productCards: {
-      imageHeight: 18,
+      imageHeight: 17,
       productsPerRow: 4,
       equalHeight: true,
       roundedCards: true,
       addBorder: true,
       borderColor: '#E2E8F0',
+      imageFit: 'cover',
+      applyToHomepage: true,
+      applyToCategory: true,
+      equalHeightsSliders: true,
       changeImageOnHover: true,
       imageAnimation: 'zoom',
       zoomEffect: 'light',
@@ -1790,7 +1812,7 @@ export function readAllThemeSettings(
         ? defaults.slider
         : (parsed.slider || defaults.slider);
 
-      const merged: AllThemeSettings = {
+      let merged: AllThemeSettings = {
         ...defaults,
         ...parsed,
         identity: { ...defaults.identity, ...(parsed.identity || {}) },
@@ -1828,6 +1850,10 @@ export function readAllThemeSettings(
           ...(parsed.customCode && typeof parsed.customCode === 'object' ? parsed.customCode : {}),
         },
       };
+      // docs/37 bag on API/local → UI form fields (Souq common only)
+      if (isSouqCommonThemeId(targetThemeId) || parsed.productCard || parsed.whatsapp) {
+        merged = applySouqApiBagToUiSettings(merged as any, parsed) as AllThemeSettings;
+      }
       return merged;
     }
   } catch {
@@ -1856,10 +1882,14 @@ function scheduleThemeSettingsApiSync(
           const { isApiEnabled } = await import('../../api/client');
           if (!isApiEnabled()) return;
           const { updateThemeSettingsApi } = await import('../../api/tenantApi');
+          const tid = themeId || resolveStoreActiveThemeId(storeId);
           const { updatedAt: _u, ...payload } = settings as AllThemeSettings & { updatedAt?: string };
+          const settingsOut = isSouqCommonThemeId(tid)
+            ? mergeUiIntoSouqApiBag(payload as Record<string, unknown>, payload as Record<string, unknown>)
+            : (payload as Record<string, unknown>);
           await updateThemeSettingsApi(storeId, {
-            theme_id: themeId || resolveStoreActiveThemeId(storeId),
-            settings: payload as Record<string, unknown>,
+            theme_id: tid,
+            settings: settingsOut,
           });
         } catch {
           /* local write already succeeded; forms may surface toast on explicit save */
@@ -1927,8 +1957,11 @@ export async function persistAllThemeSettingsNow(
   if (!isApiEnabled()) return;
   const { updateThemeSettingsApi } = await import('../../api/tenantApi');
   const { updatedAt: _u, ...payload } = settings as AllThemeSettings & { updatedAt?: string };
+  const settingsOut = isSouqCommonThemeId(targetThemeId)
+    ? mergeUiIntoSouqApiBag(payload as Record<string, unknown>, payload as Record<string, unknown>)
+    : (payload as Record<string, unknown>);
   await updateThemeSettingsApi(storeId, {
     theme_id: targetThemeId,
-    settings: payload as Record<string, unknown>,
+    settings: settingsOut,
   });
 }

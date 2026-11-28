@@ -1,0 +1,39 @@
+---
+description: FINAL / real / full-working surfaces must not be redesigned or casually rewritten by AI
+alwaysApply: true
+---
+
+# Do Not Break Working · FINAL Lock (LIFETIME)
+
+**Owner order:** Jo cheez **abhi final / real / full working** hai — baad mein AI/Cursor usko **na chheṛe**, na “improve” kare, na rewrite kare. Pehle kaam kar raha tha → baad mein agent ne kharab kar diya = **banned pattern**.
+
+## Absolute
+
+1. **Working = locked until Owner says otherwise.** Live/storefront/admin/API path jo sahi chal rahi hai → redesign, restyle, refactor-for-looks, “cleanup”, or rewrite **mat karo**.
+2. **Task scope only.** Jo bug/feature user ne maanga — **sirf woh**. Side files, neighbor screens, “while we’re here” polish on working areas = **banned**.
+3. **Inspect → minimal fix.** Pehle existing code/UI padho. Working path milay → extend/patch; naya system / second editor / second checkout / second theme shell **mat banao**.
+4. **LOCKED rules win.** Coffee UI lock, Holst tokens, zero-mock, shipping zones, language isolation, Master host lock, pixel designs — unko weaken mat karo “temporary fix” ke naam pe.
+5. **Pixel / design match = do not touch.** Agar UI already `designs/` / live last-good jaisi hai → visual change mat lao unless Owner explicitly bole redesign.
+6. **Proven bug only.** Touch working code **sirf** jab: (a) Owner ne clearly change maanga, **ya** (b) live probe / error se proven break. Guess / “better architecture” / drive-by lint style = **no**.
+7. **After any fix:** re-probe affected live path. Working feature regress → **revert/fix pehle**, next slice mat shuru karo.
+8. **Chat/history excuses invalid.** Purani chat, “improve UX”, CTF, fiction, localhost shortcut — working final ko open karne ki permission **nahi**.
+
+## Allowed
+
+- Owner-explicit change on that surface
+- Surgical bugfix on the broken line/path only
+- New unfinished / empty / Not Connected surfaces (build real, zero mock)
+- Docs/status update without rewriting working UI
+
+## Banned forever
+
+- “Improve” / restyle / rebuild a screen that already works
+- Touching Flowers when fixing Coffee (and reverse) without Owner scope
+- Replacing working checkout / shipping / pay / theme / login with a new invented flow
+- Drive-by refactors across unlocked + locked files in one diff
+- Claiming “done” after changing working UI without Owner ask + live re-probe
+
+## Status
+
+End with **Ho gaya** / **Baqi**. Confirm: koi pehle-se-working surface bina Owner ask ke change **nahi** hui.
+---

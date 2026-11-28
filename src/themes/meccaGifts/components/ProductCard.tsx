@@ -15,12 +15,16 @@ import {
 import { handleImageError, FALLBACK_PRODUCT_IMAGE, cleanImageUrl } from '../../../utils/imageFallback';
 import { readAllThemeSettings } from '../../settings/themeSettingsStore';
 import { resolveStoreContact } from '../../settings/storeContact';
+import { isSouqCommonTenant } from '../../souqCommon/isSouqCommonTenant';
+import { SOUQ_PLACEHOLDER_PRODUCT } from '../../souqCommon/souqMediaPlaceholders';
+import type { SouqProductCardVariant } from '../../souqCommon/souqProductCardVariants';
 
 interface ProductCardProps {
   product: Product;
+  cardVariant?: SouqProductCardVariant;
 }
 
-export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product }) => {
+export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product, cardVariant }) => {
   const {
     language,
     addToCart,
@@ -44,7 +48,14 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product }) 
   }, [activeStore]);
 
   const cardSettings = themeSettings.productCards;
-  const cardPreset = cardSettings.cardDesignPreset || 'royal-luxury';
+  const isSouq = isSouqCommonTenant(activeStore);
+  const cardPreset: SouqProductCardVariant | 'royal-luxury' | 'classic' | 'minimal' =
+    cardVariant ||
+    (isSouq
+      ? (cardSettings.cardDesignPreset as SouqProductCardVariant) || 'royal-luxury'
+      : cardSettings.cardDesignPreset || 'royal-luxury');
+  const imgFit = cardSettings.imageFit === 'contain' ? 'object-contain' : 'object-cover';
+  const imgH = Math.min(30, Math.max(5, Number(cardSettings.imageHeight) || 17)) * 16;
   const showBadges = cardSettings.showFeatureBadges !== false;
   const showWhatsApp = cardSettings.showWhatsAppButton !== false;
 
@@ -99,20 +110,27 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product }) 
         className="group rounded-[28px] border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden transition-all duration-300 hover:-translate-y-1.5 hover:shadow-2xl shadow-lg shadow-slate-200/50 dark:shadow-black/50 cursor-pointer select-none relative"
       >
         {/* Image Container with Forest Green Discount Badge */}
-        <div className="relative aspect-[4/4.8] overflow-hidden bg-slate-50 dark:bg-slate-950">
+        <div
+          className={`relative overflow-hidden bg-slate-50 dark:bg-slate-950 ${isSouq ? '' : 'aspect-[4/4.8]'}`}
+          style={isSouq ? { height: imgH } : undefined}
+        >
           <img
-            src={cleanImageUrl(product.image) || FALLBACK_PRODUCT_IMAGE}
+            src={cleanImageUrl(product.image) || (isSouq ? SOUQ_PLACEHOLDER_PRODUCT : FALLBACK_PRODUCT_IMAGE)}
             alt={productName}
             itemProp="image"
-            onError={(e) => handleImageError(e, FALLBACK_PRODUCT_IMAGE)}
-            className="w-full h-full object-cover object-center group-hover:scale-106 transition-transform duration-700 ease-out"
+            onError={(e) => handleImageError(e, isSouq ? SOUQ_PLACEHOLDER_PRODUCT : FALLBACK_PRODUCT_IMAGE)}
+            className={`w-full h-full ${imgFit} object-center group-hover:scale-106 transition-transform duration-700 ease-out`}
             loading="lazy"
             decoding="async"
           />
 
           {/* 20% OFF Badge (Top-Start Forest Green Pill) */}
           <div className="absolute top-3.5 start-3.5 z-10">
-            <span className="inline-flex items-center px-3.5 py-1.5 rounded-full text-xs font-bold uppercase tracking-wide bg-[#0e4e3e] text-white shadow-md shadow-emerald-950/20">
+            <span
+              className={`inline-flex items-center px-3.5 py-1.5 rounded-full text-xs font-bold uppercase tracking-wide text-white shadow-md ${
+                isSouq ? 'bg-[var(--souq-primary)]' : 'bg-[#0e4e3e] shadow-emerald-950/20'
+              }`}
+            >
               {discountBadge}
             </span>
           </div>
@@ -201,7 +219,11 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product }) 
             <button
               type="button"
               onClick={handleAddToCart}
-              className="w-full py-2 sm:py-2.5 px-2 rounded-full bg-[#0e4e3e] hover:bg-[#0a382c] text-white text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 shadow-md shadow-emerald-950/20 transition-all hover:scale-[1.02] active:scale-95 cursor-pointer whitespace-nowrap"
+              className={`w-full py-2 sm:py-2.5 px-2 rounded-full text-white text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 shadow-md transition-all hover:scale-[1.02] active:scale-95 cursor-pointer whitespace-nowrap ${
+                isSouq
+                  ? 'bg-[var(--souq-primary)] hover:bg-[var(--souq-primary-deep)]'
+                  : 'bg-[#0e4e3e] hover:bg-[#0a382c] shadow-emerald-950/20'
+              }`}
               title={isAr ? 'إضافة إلى السلة' : 'Add to Cart'}
             >
               <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
@@ -213,7 +235,11 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product }) 
               <button
                 type="button"
                 onClick={handleWhatsAppOrder}
-                className="w-full py-2 sm:py-2.5 px-2 rounded-full bg-[#0e4e3e] hover:bg-[#0a382c] text-white text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 shadow-md shadow-emerald-950/20 transition-all hover:scale-[1.02] active:scale-95 cursor-pointer whitespace-nowrap"
+                className={`w-full py-2 sm:py-2.5 px-2 rounded-full text-white text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 shadow-md transition-all hover:scale-[1.02] active:scale-95 cursor-pointer whitespace-nowrap ${
+                  isSouq
+                    ? 'bg-[var(--souq-primary-deep)] hover:bg-[var(--souq-primary)]'
+                    : 'bg-[#0e4e3e] hover:bg-[#0a382c] shadow-emerald-950/20'
+                }`}
                 title={isAr ? 'طلب عبر واتساب' : 'Order on WhatsApp'}
               >
                 <MessageCircle className="w-3.5 h-3.5 shrink-0 fill-white" />
@@ -236,16 +262,91 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product }) 
   }
 
   // ─────────────────────────────────────────────────────────────
-  // 2. CLASSIC DARK EMERALD / GOLD OVERLAY PRESET
+  // 2. MINIMAL — light Souq retail card (PDF grid style)
   // ─────────────────────────────────────────────────────────────
+  if (cardPreset === 'minimal') {
+    return (
+      <article
+        onClick={handleCardClick}
+        itemScope
+        itemType="https://schema.org/Product"
+        className="group rounded-2xl border border-[color-mix(in_srgb,var(--souq-primary,#0d9488)_18%,#e5e7eb)] bg-white flex flex-col overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:shadow-lg cursor-pointer"
+        style={{ fontFamily: 'var(--souq-font, Tajawal, sans-serif)' }}
+      >
+        <div className="relative overflow-hidden bg-slate-50" style={{ height: imgH }}>
+          <img
+            src={cleanImageUrl(product.image) || SOUQ_PLACEHOLDER_PRODUCT}
+            alt={productName}
+            itemProp="image"
+            onError={(e) => handleImageError(e, SOUQ_PLACEHOLDER_PRODUCT)}
+            className={`w-full h-full ${imgFit} object-center group-hover:scale-105 transition-transform duration-500`}
+            loading="lazy"
+            decoding="async"
+          />
+          <button
+            type="button"
+            onClick={handleWishlistToggle}
+            className="absolute top-2.5 start-2.5 w-9 h-9 rounded-full bg-white/95 shadow flex items-center justify-center"
+            aria-pressed={wishlisted}
+          >
+            <Heart className={`w-4 h-4 ${wishlisted ? 'fill-rose-500 text-rose-500' : ''}`} />
+          </button>
+        </div>
+        <div className="p-4 space-y-2 flex-1 flex flex-col">
+          <h3 itemProp="name" className="font-bold text-sm text-[var(--souq-text,#111827)] line-clamp-2">
+            {productName}
+          </h3>
+          <span
+            className="text-lg font-extrabold text-[var(--souq-primary)] font-mono"
+            itemProp="price"
+          >
+            {isAr ? `${product.price}⃁` : `⃁ ${product.price}`}
+          </span>
+          <div className="grid grid-cols-2 gap-2 mt-auto pt-2">
+            <button
+              type="button"
+              onClick={handleAddToCart}
+              className="py-2 rounded-full bg-[var(--souq-accent,#ca8a04)] text-[#0f172a] text-xs font-bold"
+            >
+              {isAr ? 'إضافة للسلة' : 'Add to Cart'}
+            </button>
+            {showWhatsApp && (
+              <button
+                type="button"
+                onClick={handleWhatsAppOrder}
+                className="py-2 rounded-full border border-[color-mix(in_srgb,var(--souq-primary)_35%,#e5e7eb)] text-xs font-bold text-[var(--souq-primary)]"
+              >
+                {isAr ? 'واتساب' : 'WhatsApp'}
+              </button>
+            )}
+          </div>
+        </div>
+      </article>
+    );
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // 3. CLASSIC OVERLAY (Souq uses CSS vars — not flora gold/green)
+  // ─────────────────────────────────────────────────────────────
+  const overlayBg = isSouq ? 'var(--souq-primary-deep, #0f172a)' : '#102a1c';
+  const overlayAccent = isSouq ? 'var(--souq-accent, #ca8a04)' : '#d4af37';
+  const overlayText = isSouq ? '#f8fafc' : '#f3e5c8';
   return (
     <article
       onClick={handleCardClick}
       itemScope
       itemType="https://schema.org/Product"
-      className="group relative w-full h-[400px] sm:h-[430px] md:h-[460px] rounded-2xl sm:rounded-3xl overflow-hidden cursor-pointer select-none border border-[#e8e4dc] hover:border-[#d4af37]/70 shadow-md hover:shadow-2xl transition-all duration-500 transform-gpu hover:-translate-y-1.5 flex flex-col justify-between p-3.5 sm:p-4.5 bg-[#102a1c]"
+      className="group relative w-full h-[400px] sm:h-[430px] md:h-[460px] rounded-2xl sm:rounded-3xl overflow-hidden cursor-pointer select-none border border-[#e8e4dc] shadow-md hover:shadow-2xl transition-all duration-500 transform-gpu hover:-translate-y-1.5 flex flex-col justify-between p-3.5 sm:p-4.5"
+      style={{
+        background: overlayBg,
+        borderColor: isSouq ? `color-mix(in srgb, ${overlayAccent} 45%, #e8e4dc)` : undefined,
+        fontFamily: isSouq ? 'var(--souq-font, Tajawal, sans-serif)' : undefined,
+      }}
     >
-      <div className="absolute inset-0 w-full h-full overflow-hidden bg-[#0d2217]">
+      <div
+        className="absolute inset-0 w-full h-full overflow-hidden"
+        style={{ background: isSouq ? 'var(--souq-primary-deep, #0f172a)' : '#0d2217' }}
+      >
         <img
           src={cleanImageUrl(product.image) || FALLBACK_PRODUCT_IMAGE}
           alt={productName}
@@ -256,13 +357,26 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product }) 
           decoding="async"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/45 to-black/15 transition-opacity duration-500 group-hover:opacity-90" />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#091b11]/95 via-[#102a1c]/40 to-transparent opacity-0 group-hover:opacity-100 transition-all duration-500 pointer-events-none" />
+        <div
+          className={`absolute inset-0 opacity-0 group-hover:opacity-100 transition-all duration-500 pointer-events-none ${
+            isSouq
+              ? 'bg-gradient-to-t from-[color-mix(in_srgb,var(--souq-primary-deep,#0f766e)_90%,#000)] via-[color-mix(in_srgb,var(--souq-primary,#0d9488)_35%,transparent)] to-transparent'
+              : 'bg-gradient-to-t from-[#091b11]/95 via-[#102a1c]/40 to-transparent'
+          }`}
+        />
       </div>
 
       <div className="relative z-10 flex items-center justify-between w-full">
         {hasDiscount && discountBadge ? (
-          <span className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1 rounded-full bg-[#102a1c]/90 text-[#e6ca98] text-[10px] sm:text-[11px] font-bold border border-[#d4af37]/40 shadow-lg backdrop-blur-md transform transition-all duration-300 group-hover:scale-105 group-hover:border-[#d4af37] max-w-[70%] truncate">
-            <Sparkles className="w-2.5 h-2.5 text-[#d4af37] shrink-0" />
+          <span
+            className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-bold shadow-lg backdrop-blur-md transform transition-all duration-300 group-hover:scale-105 max-w-[70%] truncate"
+            style={{
+              background: `color-mix(in srgb, ${overlayBg} 90%, transparent)`,
+              color: overlayText,
+              border: `1px solid color-mix(in srgb, ${overlayAccent} 40%, transparent)`,
+            }}
+          >
+            <Sparkles className="w-2.5 h-2.5 shrink-0" style={{ color: overlayAccent }} />
             <span className="truncate">{discountBadge}</span>
           </span>
         ) : (
@@ -290,13 +404,14 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product }) 
       <div className="relative z-10 w-full space-y-2.5">
         <h3
           itemProp="name"
-          className="text-base sm:text-lg font-bold text-white line-clamp-1 group-hover:text-[#f3e5c8] transition-colors duration-300 drop-shadow-sm"
+          className="text-base sm:text-lg font-bold text-white line-clamp-1 transition-colors duration-300 drop-shadow-sm"
+          style={{ color: 'white' }}
         >
           {productName}
         </h3>
 
         <div className="flex items-baseline gap-2">
-          <span className="text-lg sm:text-xl font-extrabold text-[#f3e5c8] font-mono tracking-tight">
+          <span className="text-lg sm:text-xl font-extrabold font-mono tracking-tight" style={{ color: overlayText }}>
             {isAr ? `${product.price}⃁` : `⃁ ${product.price}`}
           </span>
           {hasDiscount && (
@@ -310,7 +425,8 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product }) 
           <button
             type="button"
             onClick={handleAddToCart}
-            className="w-full py-2.5 px-3 rounded-full bg-[#d4af37] hover:bg-[#c39e26] text-[#0d2217] font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition-all active:scale-95 cursor-pointer"
+            className="w-full py-2.5 px-3 rounded-full font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition-all active:scale-95 cursor-pointer"
+            style={{ background: overlayAccent, color: '#0f172a' }}
           >
             <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">{isAr ? 'إضافة للسلة' : 'Add to Cart'}</span>

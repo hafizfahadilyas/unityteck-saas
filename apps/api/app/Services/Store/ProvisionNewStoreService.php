@@ -353,7 +353,7 @@ final class ProvisionNewStoreService
             'name' => 'Featured',
             'name_ar' => 'مميز',
             'slug' => 'featured',
-            'image_url' => '/images/saudi_hero_banner_2.jpg',
+            'image_url' => '/images/souq-placeholder-category.svg',
             'sort_order' => 1,
             'meta_title' => 'مميز | '.$store->name,
             'meta_description' => 'تصنيف المنتجات المميزة — منصة سوق',
@@ -365,10 +365,34 @@ final class ProvisionNewStoreService
             'name' => 'General',
             'name_ar' => 'عام',
             'slug' => 'general',
-            'image_url' => '/images/saudi_hero_banner_2.jpg',
+            'image_url' => '/images/souq-placeholder-category.svg',
             'sort_order' => 2,
             'meta_title' => 'عام | '.$store->name,
             'meta_description' => 'التصنيف العام — منصة سوق',
+            'is_active' => true,
+        ]);
+        $catOffers = Category::withoutGlobalScope('store')->create([
+            'id' => 'cat-'.Str::lower(Str::random(8)),
+            'store_id' => $store->id,
+            'name' => 'Offers',
+            'name_ar' => 'عروض',
+            'slug' => 'offers',
+            'image_url' => '/images/souq-placeholder-category.svg',
+            'sort_order' => 3,
+            'meta_title' => 'عروض | '.$store->name,
+            'meta_description' => 'تصنيف العروض — منصة سوق',
+            'is_active' => true,
+        ]);
+        $catNew = Category::withoutGlobalScope('store')->create([
+            'id' => 'cat-'.Str::lower(Str::random(8)),
+            'store_id' => $store->id,
+            'name' => 'New',
+            'name_ar' => 'جديد',
+            'slug' => 'new',
+            'image_url' => '/images/souq-placeholder-category.svg',
+            'sort_order' => 4,
+            'meta_title' => 'جديد | '.$store->name,
+            'meta_description' => 'تصنيف الجديد — منصة سوق',
             'is_active' => true,
         ]);
 
@@ -417,6 +441,28 @@ final class ProvisionNewStoreService
                 'category_ar' => 'عام',
                 'featured' => false,
             ],
+            [
+                'name' => 'Starter Offer Item',
+                'name_ar' => 'منتج عرض للبداية',
+                'slug' => 'starter-offer',
+                'sku' => 'SOUQ-START-05',
+                'price' => 59,
+                'category_id' => $catOffers->id,
+                'category' => 'Offers',
+                'category_ar' => 'عروض',
+                'featured' => false,
+            ],
+            [
+                'name' => 'Starter Everyday Item',
+                'name_ar' => 'منتج يومي للبداية',
+                'slug' => 'starter-everyday',
+                'sku' => 'SOUQ-START-06',
+                'price' => 89,
+                'category_id' => $catNew->id,
+                'category' => 'New',
+                'category_ar' => 'جديد',
+                'featured' => false,
+            ],
         ];
 
         $created = 0;
@@ -435,7 +481,7 @@ final class ProvisionNewStoreService
                 'stock' => 25,
                 'category' => $def['category'],
                 'category_ar' => $def['category_ar'],
-                'image_url' => '/images/saudi_hero_banner_2.jpg',
+                'image_url' => '/images/souq-placeholder-product.svg',
                 'status' => 'published',
                 'is_active' => true,
             ];
@@ -459,7 +505,7 @@ final class ProvisionNewStoreService
             $store->fill(['products_count' => $created])->save();
         }
 
-        return [2, $created];
+        return [4, $created];
     }
 
     /**

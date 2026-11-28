@@ -15,6 +15,10 @@ export interface StoreStudioDesignRow {
   width: number;
   height: number;
   design_json: Record<string, unknown>;
+  /** Lean list meta — pack key / thumb path (never full layers) */
+  pack_key?: string | null;
+  layer_count?: number;
+  preview_thumb?: string | null;
   preview_media_id?: string | null;
   source?: string;
   created_at?: string;

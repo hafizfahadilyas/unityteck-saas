@@ -4,6 +4,10 @@ import { useTenant } from '../../../context/TenantContext';
 import { ChevronLeft, ChevronRight, ArrowRight, ArrowLeft, Edit3, Image as ImageIcon } from 'lucide-react';
 import { readAllThemeSettings } from '../../settings/themeSettingsStore';
 import { isSouqCommonTenant } from '../../souqCommon/isSouqCommonTenant';
+import {
+  SOUQ_PLACEHOLDER_HERO,
+  SOUQ_PLACEHOLDER_HERO_ALT,
+} from '../../souqCommon/souqMediaPlaceholders';
 import { getDefaultStoreTheme } from '../../../auth/defaultTheme';
 
 export interface HeroSlideItem {
@@ -75,22 +79,22 @@ export const DEFAULT_SOUQ_SLIDES: HeroSlideItem[] = [
     primaryBtn: 'Shop Now',
     primaryBtnAr: 'تسوق الآن',
     primaryLink: '#catalog',
-    image: 'https://images.unsplash.com/photo-1472851294608-062f824d29cc?auto=format&fit=crop&w=1600&q=80',
+    image: SOUQ_PLACEHOLDER_HERO,
     category: 'Featured',
   },
   {
     id: 'slide-souq-2',
     title: 'Shop with Confidence in KSA',
     titleAr: 'تسوق بثقة في المملكة',
-    subtitle: 'Secure payments · Tabby & Tamara · Nationwide shipping',
-    subtitleAr: 'دفع آمن · تابي وتمارا · شحن لكل مناطق المملكة',
+    subtitle: 'Secure payments · Nationwide shipping',
+    subtitleAr: 'دفع آمن · شحن لكل مناطق المملكة',
     primaryBtn: 'Browse Catalog',
     primaryBtnAr: 'تصفح الكتالوج',
     primaryLink: '#catalog',
     secondaryBtn: 'Learn More',
     secondaryBtnAr: 'اعرف المزيد',
     secondaryLink: '#about',
-    image: 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=1600&q=80',
+    image: SOUQ_PLACEHOLDER_HERO_ALT,
     category: 'General',
   },
 ];
@@ -105,7 +109,7 @@ export const DEFAULT_COFFEE_SLIDES: HeroSlideItem[] = [
     primaryBtn: 'Shop Beans',
     primaryBtnAr: 'تسوق المحاصيل',
     primaryLink: '#catalog',
-    image: 'https://images.unsplash.com/photo-1447933601403-0c6688de566e?auto=format&fit=crop&w=1600&q=80',
+    image: '/images/coffee_banner_white_gray_1.jpg',
     category: 'حبوب القهوة المختصة',
   },
   {
@@ -120,7 +124,7 @@ export const DEFAULT_COFFEE_SLIDES: HeroSlideItem[] = [
     secondaryBtn: 'Learn More',
     secondaryBtnAr: 'اعرف المزيد',
     secondaryLink: '#about',
-    image: 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=1600&q=80',
+    image: '/images/coffee_banner_white_gray_2.jpg',
     category: 'أدوات التحضير المقطرة',
   },
   {
@@ -132,7 +136,7 @@ export const DEFAULT_COFFEE_SLIDES: HeroSlideItem[] = [
     primaryBtn: 'Order Now',
     primaryBtnAr: 'اطلب الآن',
     primaryLink: '#catalog',
-    image: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=1600&q=80',
+    image: '/images/coffee_banner_white_gray_3.jpg',
     category: 'حبوب القهوة المختصة',
   },
 ];
@@ -140,6 +144,7 @@ export const DEFAULT_COFFEE_SLIDES: HeroSlideItem[] = [
 export interface MotionHeroSliderProps {
   isBuilderMode?: boolean;
   slides?: HeroSlideItem[];
+  templateStyle?: string;
   activeSlideIndex?: number;
   selectedSubElement?: 'slide' | 'title' | 'subtitle' | 'btn1' | 'btn2' | 'image' | null;
   onSelectSubElement?: (subKey: 'slide' | 'title' | 'subtitle' | 'btn1' | 'btn2' | 'image', slideIdx: number) => void;
@@ -149,6 +154,7 @@ export interface MotionHeroSliderProps {
 export const MotionHeroSlider: React.FC<MotionHeroSliderProps> = ({
   isBuilderMode = false,
   slides: customSlides,
+  templateStyle,
   activeSlideIndex,
   selectedSubElement,
   onSelectSubElement,
@@ -179,6 +185,7 @@ export const MotionHeroSlider: React.FC<MotionHeroSliderProps> = ({
 
   const dynamicThemeSlides: HeroSlideItem[] | null = useMemo(() => {
     try {
+      if (!activeStore?.id) return null;
       const cfg: any = readAllThemeSettings(activeStore.id, activeStore);
       const sliderAny = cfg?.slider;
       if (sliderAny && (sliderAny.enabled ?? true) && sliderAny.slides && sliderAny.slides.length > 0) {
@@ -207,7 +214,7 @@ export const MotionHeroSlider: React.FC<MotionHeroSliderProps> = ({
               (isCoffee
                 ? '/hero_coffee_banner_white_1.jpg'
                 : isSouq
-                  ? '/images/saudi_hero_banner_2.jpg'
+                  ? SOUQ_PLACEHOLDER_HERO
                   : '/images/hadaya_luxury_master_hero_1791217937117.jpg')
             );
           })(),
@@ -216,15 +223,43 @@ export const MotionHeroSlider: React.FC<MotionHeroSliderProps> = ({
       }
     } catch {}
     return null;
-  }, [activeStore.id, activeStore, tick, isAr, isCoffee, isSouq]);
+  }, [activeStore?.id, activeStore, tick, isAr, isCoffee, isSouq]);
 
   const defaultSlides = useMemo(
     () => (isCoffee ? DEFAULT_COFFEE_SLIDES : isSouq ? DEFAULT_SOUQ_SLIDES : DEFAULT_FLOWER_SLIDES),
     [isCoffee, isSouq],
   );
-  const slides = customSlides && customSlides.length > 0 
-    ? customSlides 
-    : (dynamicThemeSlides && dynamicThemeSlides.length > 0 ? dynamicThemeSlides : defaultSlides);
+
+  /** Normalize Page Builder / provision slide keys (imageUrl, titleEn, cta*) → HeroSlideItem */
+  const normalizeSlides = useCallback((raw: any[] | undefined | null): HeroSlideItem[] | null => {
+    if (!Array.isArray(raw) || raw.length === 0) return null;
+    return raw.map((s: any, idx: number): HeroSlideItem => {
+      const imageRaw = String(s?.image || s?.imageUrl || s?.bgImage || '').trim();
+      const image =
+        imageRaw.startsWith('/src/assets/images/')
+          ? imageRaw.replace('/src/assets/images/', '/images/')
+          : imageRaw || (isSouq ? SOUQ_PLACEHOLDER_HERO : '/images/hadaya_luxury_master_hero_1791217937117.jpg');
+      return {
+        id: String(s?.id || `slide-${idx}`),
+        title: String(s?.title || s?.titleEn || ''),
+        titleAr: String(s?.titleAr || s?.title || s?.titleEn || ''),
+        subtitle: String(s?.subtitle || s?.subtitleEn || ''),
+        subtitleAr: String(s?.subtitleAr || s?.subtitle || s?.subtitleEn || ''),
+        primaryBtn: String(s?.primaryBtn || s?.ctaEn || s?.buttonText || (isAr ? 'تسوق الآن' : 'Shop Now')),
+        primaryBtnAr: String(s?.primaryBtnAr || s?.ctaAr || s?.buttonText || 'تسوق الآن'),
+        primaryLink: String(s?.primaryLink || s?.ctaHref || s?.link || s?.buttonLink || '#catalog'),
+        secondaryBtn: s?.secondaryBtn || s?.secondaryBtnEn,
+        secondaryBtnAr: s?.secondaryBtnAr,
+        secondaryLink: s?.secondaryLink,
+        image,
+        category: s?.category || (isSouq ? 'Featured' : undefined),
+      };
+    });
+  }, [isAr, isSouq]);
+
+  const slides =
+    normalizeSlides(customSlides as any) ||
+    (dynamicThemeSlides && dynamicThemeSlides.length > 0 ? dynamicThemeSlides : defaultSlides);
 
   const currentSlide = activeSlideIndex !== undefined && activeSlideIndex !== null ? activeSlideIndex : localSlide;
   const totalSlides = slides.length;
@@ -260,12 +295,22 @@ export const MotionHeroSlider: React.FC<MotionHeroSliderProps> = ({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const styleKey = String(templateStyle || '').toLowerCase();
+  const isSplitHero = isSouq && styleKey.includes('split');
+  const isVideoHero = isSouq && styleKey.includes('video');
+
   return (
     <section
       onMouseEnter={() => !isBuilderMode && setIsPaused(true)}
       onMouseLeave={() => !isBuilderMode && setIsPaused(false)}
       aria-label={isSouq ? 'Hero Retail Slider' : isCoffee ? 'Hero Coffee Slider' : 'Hero Luxury Floral Slider'}
-      className="relative w-full h-[460px] sm:h-[520px] md:h-[600px] lg:h-[640px] overflow-hidden bg-[#0d2117] text-white select-none group/slider"
+      className={`relative w-full overflow-hidden select-none group/slider ${
+        isSouq
+          ? isSplitHero
+            ? 'h-[420px] sm:h-[480px] bg-[#f8fafc] text-[#111827]'
+            : 'h-[460px] sm:h-[520px] md:h-[560px] bg-[#0f766e] text-white'
+          : 'h-[460px] sm:h-[520px] md:h-[600px] lg:h-[640px] bg-[#0d2117] text-white'
+      }`}
     >
       {/* Background Slides */}
       {slides.map((slide, index) => {
@@ -284,16 +329,34 @@ export const MotionHeroSlider: React.FC<MotionHeroSliderProps> = ({
               isActive ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
             } ${isBuilderMode ? 'cursor-pointer' : ''}`}
           >
-            <div className={`w-full h-full transform transition-transform duration-1000 ${isActive ? 'scale-105' : 'scale-100'}`}>
+            <div
+              className={`w-full h-full transform-gpu transition-transform duration-700 ${
+                isActive && !/souq-placeholder-/i.test(String(slide.image || '')) ? 'scale-105' : 'scale-100'
+              }`}
+            >
               <img
                 src={slide.image}
                 alt={isAr ? slide.titleAr : slide.title}
                 className="w-full h-full object-cover object-center filter brightness-[0.88] contrast-[1.02]"
                 loading={index === 0 ? 'eager' : 'lazy'}
+                decoding="async"
               />
             </div>
             {/* Subtle Gradient Scrim for text readability */}
-            <div className="absolute inset-0 bg-gradient-to-r from-black/75 via-black/35 to-transparent rtl:bg-gradient-to-l rtl:from-black/75 rtl:via-black/35 rtl:to-transparent" />
+            <div
+              className={`absolute inset-0 ${
+                isSplitHero
+                  ? 'bg-gradient-to-r from-white/90 via-white/40 to-transparent rtl:bg-gradient-to-l'
+                  : 'bg-gradient-to-r from-black/75 via-black/35 to-transparent rtl:bg-gradient-to-l rtl:from-black/75 rtl:via-black/35 rtl:to-transparent'
+              }`}
+            />
+            {isVideoHero && isActive && (
+              <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
+                <span className="w-16 h-16 rounded-full bg-white/90 text-[#0f766e] flex items-center justify-center shadow-lg text-2xl font-black">
+                  ▶
+                </span>
+              </div>
+            )}
 
             {/* Builder Mode Image Edit Badge */}
             {isBuilderMode && isActive && (
@@ -309,8 +372,8 @@ export const MotionHeroSlider: React.FC<MotionHeroSliderProps> = ({
       })}
 
       {/* Hero Content (With Granular Click-to-Edit for Title, Subtitle, and Buttons) */}
-      <div className="relative z-20 max-w-7xl mx-auto h-full px-6 sm:px-10 lg:px-14 flex items-center">
-        <div className="max-w-xl space-y-4 sm:space-y-5 text-start">
+      <div className="relative z-20 max-w-7xl mx-auto h-full px-12 sm:px-16 lg:px-16 flex items-center">
+        <div className="max-w-xl space-y-3.5 sm:space-y-5 text-start">
           
           {/* 1. Main Heading (Title) */}
           <div
@@ -336,7 +399,15 @@ export const MotionHeroSlider: React.FC<MotionHeroSliderProps> = ({
                 <span>{isAr ? 'العنوان الرئيسي' : 'Heading'}</span>
               </div>
             )}
-            <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-bold font-serif text-white leading-tight drop-shadow-md">
+            <h1
+              className={`text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-bold leading-tight drop-shadow-md ${
+                isSouq
+                  ? isSplitHero
+                    ? 'font-sans text-[#111827]'
+                    : 'font-sans text-white'
+                  : 'font-serif text-white'
+              }`}
+            >
               {isAr ? activeSlide.titleAr : activeSlide.title}
             </h1>
           </div>
@@ -365,7 +436,11 @@ export const MotionHeroSlider: React.FC<MotionHeroSliderProps> = ({
                 <span>{isAr ? 'الوصف التوضيحی' : 'Subtitle'}</span>
               </div>
             )}
-            <p className="text-sm sm:text-base md:text-lg text-[#ded8cb] font-light max-w-md drop-shadow">
+            <p
+              className={`text-sm sm:text-base md:text-lg font-light max-w-md drop-shadow ${
+                isSplitHero ? 'text-[#4b5563]' : isSouq ? 'text-white/90' : 'text-[#ded8cb]'
+              }`}
+            >
               {isAr ? activeSlide.subtitleAr : activeSlide.subtitle}
             </p>
           </div>
@@ -399,7 +474,11 @@ export const MotionHeroSlider: React.FC<MotionHeroSliderProps> = ({
               <button
                 type="button"
                 onClick={() => handleAction(activeSlide.category)}
-                className="px-6 sm:px-8 py-3 rounded-full bg-[#f3e5c8] hover:bg-[#d4af37] text-[#102a1c] font-bold text-xs sm:text-sm transition-all duration-300 shadow-lg hover:shadow-xl hover:scale-105 active:scale-95 inline-flex items-center gap-2 cursor-pointer"
+                className={`px-6 sm:px-8 py-3 rounded-full font-bold text-xs sm:text-sm transition-all duration-300 shadow-lg hover:shadow-xl hover:scale-105 active:scale-95 inline-flex items-center gap-2 cursor-pointer ${
+                  isSouq
+                    ? 'bg-[var(--souq-primary,#0d9488)] hover:bg-[var(--souq-primary-deep,#0f766e)] text-white'
+                    : 'bg-[#f3e5c8] hover:bg-[#d4af37] text-[#102a1c]'
+                }`}
               >
                 <span>{isAr ? activeSlide.primaryBtnAr : activeSlide.primaryBtn}</span>
                 {isAr ? <ArrowLeft className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
@@ -453,9 +532,13 @@ export const MotionHeroSlider: React.FC<MotionHeroSliderProps> = ({
           if (isBuilderMode) onSelectSubElement?.('slide', currentSlide === 0 ? totalSlides - 1 : currentSlide - 1);
         }}
         aria-label="Previous slide"
-        className="absolute top-1/2 -translate-y-1/2 left-3 sm:left-6 z-30 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-black/35 hover:bg-[#d4af37] text-white hover:text-[#102a1c] border border-white/20 hover:border-[#d4af37] shadow-lg backdrop-blur-md flex items-center justify-center transition-all duration-300 hover:scale-110 active:scale-95 cursor-pointer"
+        className={`absolute top-1/2 -translate-y-1/2 left-2 sm:left-5 z-30 w-8 h-8 sm:w-11 sm:h-11 rounded-full bg-black/35 text-white border border-white/20 shadow-lg backdrop-blur-md flex items-center justify-center transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer touch-manipulation ${
+          isSouq
+            ? 'hover:bg-[var(--souq-primary,#0d9488)] hover:text-white hover:border-[var(--souq-primary,#0d9488)]'
+            : 'hover:bg-[#d4af37] hover:text-[#102a1c] hover:border-[#d4af37]'
+        }`}
       >
-        <ChevronLeft className="w-5 h-5 stroke-[2.2]" />
+        <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.2]" />
       </button>
 
       <button
@@ -466,13 +549,17 @@ export const MotionHeroSlider: React.FC<MotionHeroSliderProps> = ({
           if (isBuilderMode) onSelectSubElement?.('slide', (currentSlide + 1) % totalSlides);
         }}
         aria-label="Next slide"
-        className="absolute top-1/2 -translate-y-1/2 right-3 sm:right-6 z-30 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-black/35 hover:bg-[#d4af37] text-white hover:text-[#102a1c] border border-white/20 hover:border-[#d4af37] shadow-lg backdrop-blur-md flex items-center justify-center transition-all duration-300 hover:scale-110 active:scale-95 cursor-pointer"
+        className={`absolute top-1/2 -translate-y-1/2 right-2 sm:right-5 z-30 w-8 h-8 sm:w-11 sm:h-11 rounded-full bg-black/35 text-white border border-white/20 shadow-lg backdrop-blur-md flex items-center justify-center transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer touch-manipulation ${
+          isSouq
+            ? 'hover:bg-[var(--souq-primary,#0d9488)] hover:text-white hover:border-[var(--souq-primary,#0d9488)]'
+            : 'hover:bg-[#d4af37] hover:text-[#102a1c] hover:border-[#d4af37]'
+        }`}
       >
-        <ChevronRight className="w-5 h-5 stroke-[2.2]" />
+        <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.2]" />
       </button>
 
       {/* Slider Dots / Slide Selector */}
-      <div className="absolute bottom-6 inset-x-0 z-30 flex items-center justify-center gap-2">
+      <div className="absolute bottom-5 inset-x-0 z-30 flex items-center justify-center gap-2">
         {slides.map((_, idx) => (
           <button
             key={idx}
@@ -483,10 +570,12 @@ export const MotionHeroSlider: React.FC<MotionHeroSliderProps> = ({
               if (isBuilderMode) onSelectSubElement?.('slide', idx);
             }}
             aria-label={`Slide ${idx + 1}`}
-            className={`h-2.5 rounded-full transition-all duration-300 cursor-pointer ${
+            className={`h-2.5 rounded-full transition-all duration-300 cursor-pointer touch-manipulation ${
               idx === currentSlide
-                ? 'w-8 bg-[#f3e5c8] shadow-md ring-2 ring-white/50'
-                : 'w-2.5 bg-white/40 hover:bg-white/70'
+                ? isSouq
+                  ? 'w-8 bg-[var(--souq-primary,#0d9488)] shadow-md ring-2 ring-white/60'
+                  : 'w-8 bg-[#f3e5c8] shadow-md ring-2 ring-white/50'
+                : 'w-2.5 bg-white/45 hover:bg-white/75'
             }`}
           />
         ))}

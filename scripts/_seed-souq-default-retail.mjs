@@ -31,7 +31,7 @@ async function main() {
   console.log('categories columns:', catColNames);
 
   // 1. Update store logo / branding
-  const retailLogo = 'https://images.unsplash.com/photo-1472851294608-062f824d29cc?auto=format&fit=crop&w=400&q=80';
+  const retailLogo = '/images/souq-placeholder-media.svg';
   await c.query(
     'UPDATE stores SET logo = ?, name = ?, name_ar = ?, name_en = ? WHERE id = ?',
     ['', 'متجر سوق الافتراضي', 'متجر سوق الافتراضي', 'Souq Default Store', STORE_ID]
@@ -60,13 +60,13 @@ async function main() {
       category_en: 'Watches & Accessories',
       sku: 'SOUQ-WATCH-01',
       inventory: 50,
-      image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=800&q=80',
-      images: JSON.stringify(['https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=800&q=80']),
+      image: '/images/souq-placeholder-media.svg',
+      images: JSON.stringify(['/images/souq-placeholder-media.svg']),
       status: 'published',
       is_active: 1,
       featured: 1,
-      rating: 4.9,
-      reviews_count: 24,
+      rating: null,
+      reviews_count: 0,
       badge: 'الأكثر طلباً',
       badge_ar: 'الأكثر طلباً',
       badge_en: 'Best Seller'
@@ -87,13 +87,13 @@ async function main() {
       category_en: 'Electronics & Audio',
       sku: 'SOUQ-HEADPHONE-02',
       inventory: 35,
-      image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=800&q=80',
-      images: JSON.stringify(['https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=800&q=80']),
+      image: '/images/souq-placeholder-media.svg',
+      images: JSON.stringify(['/images/souq-placeholder-media.svg']),
       status: 'published',
       is_active: 1,
       featured: 1,
-      rating: 5.0,
-      reviews_count: 38,
+      rating: null,
+      reviews_count: 0,
       badge: 'مميز',
       badge_ar: 'مميز',
       badge_en: 'Featured'
@@ -114,13 +114,13 @@ async function main() {
       category_en: 'Watches & Accessories',
       sku: 'SOUQ-SUNGLASS-03',
       inventory: 60,
-      image: 'https://images.unsplash.com/photo-1572635196237-14b3f281503f?auto=format&fit=crop&w=800&q=80',
-      images: JSON.stringify(['https://images.unsplash.com/photo-1572635196237-14b3f281503f?auto=format&fit=crop&w=800&q=80']),
+      image: '/images/souq-placeholder-media.svg',
+      images: JSON.stringify(['/images/souq-placeholder-media.svg']),
       status: 'published',
       is_active: 1,
       featured: 1,
-      rating: 4.8,
-      reviews_count: 17,
+      rating: null,
+      reviews_count: 0,
       badge: 'وصل حديثاً',
       badge_ar: 'وصل حديثاً',
       badge_en: 'New Arrival'
@@ -141,13 +141,13 @@ async function main() {
       category_en: 'Luxury Gifts & Sets',
       sku: 'SOUQ-GIFTBOX-04',
       inventory: 40,
-      image: 'https://images.unsplash.com/photo-1549465220-1a8b9238cd48?auto=format&fit=crop&w=800&q=80',
-      images: JSON.stringify(['https://images.unsplash.com/photo-1549465220-1a8b9238cd48?auto=format&fit=crop&w=800&q=80']),
+      image: '/images/souq-placeholder-media.svg',
+      images: JSON.stringify(['/images/souq-placeholder-media.svg']),
       status: 'published',
       is_active: 1,
       featured: 1,
-      rating: 4.9,
-      reviews_count: 31,
+      rating: null,
+      reviews_count: 0,
       badge: 'عرض حصري',
       badge_ar: 'عرض حصري',
       badge_en: 'Exclusive'
@@ -182,7 +182,7 @@ async function main() {
       name_ar: 'ساعات وإكسسوارات',
       name_en: 'Watches & Accessories',
       slug: 'watches-accessories',
-      image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80',
+      image: '/images/souq-placeholder-media.svg',
       sort_order: 1,
       is_active: 1
     },
@@ -193,7 +193,7 @@ async function main() {
       name_ar: 'إلكترونيات وأجهزة',
       name_en: 'Electronics & Audio',
       slug: 'electronics-audio',
-      image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=600&q=80',
+      image: '/images/souq-placeholder-media.svg',
       sort_order: 2,
       is_active: 1
     },
@@ -204,7 +204,7 @@ async function main() {
       name_ar: 'هدايا ومجموعات راقية',
       name_en: 'Luxury Gifts & Sets',
       slug: 'luxury-gifts',
-      image: 'https://images.unsplash.com/photo-1549465220-1a8b9238cd48?auto=format&fit=crop&w=600&q=80',
+      image: '/images/souq-placeholder-media.svg',
       sort_order: 3,
       is_active: 1
     }
@@ -231,7 +231,7 @@ async function main() {
   for (const bl of bLayouts) {
     let blocksStr = bl.blocks;
     if (typeof blocksStr === 'string' && blocksStr.includes('saudi_hero_banner_2')) {
-      blocksStr = blocksStr.replace(/saudi_hero_banner_2\.(jpg|webp)/g, 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=1200&q=80');
+      blocksStr = blocksStr.replace(/saudi_hero_banner_2\.(jpg|webp)/g, '/images/souq-placeholder-hero.svg');
       await c.query('UPDATE builder_layouts SET blocks = ? WHERE store_id = ? AND theme_id = ?', [blocksStr, bl.store_id, bl.theme_id]);
       console.log(`✓ Sanitized builder_layout blocks for ${bl.theme_id}`);
     }
@@ -242,7 +242,7 @@ async function main() {
   for (const st of sThemes) {
     let settingsStr = st.settings;
     if (typeof settingsStr === 'string' && settingsStr.includes('saudi_hero_banner_2')) {
-      settingsStr = settingsStr.replace(/saudi_hero_banner_2\.(jpg|webp)/g, 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=1200&q=80');
+      settingsStr = settingsStr.replace(/saudi_hero_banner_2\.(jpg|webp)/g, '/images/souq-placeholder-hero.svg');
       await c.query('UPDATE store_themes SET settings = ? WHERE id = ?', [settingsStr, st.id]);
       console.log(`✓ Sanitized store_themes settings for ${st.id}`);
     }

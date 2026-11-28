@@ -17,7 +17,7 @@ alwaysApply: true
 | UI + API changed | `npm run deploy:fast:flowers` / `deploy:fast:central` / `deploy:fast` |
 | Rare full resync | `npm run deploy:all` **only when user explicitly asks full** |
 
-`deploy:fast*` = clean `dist/` + Vite build + **sha1 manifest delta** (parallel hosts). Second run uploads far fewer files.
+`deploy:fast*` = `scripts/deploy-fast.mjs` → one lock → clean → Vite build → **freeze `.deploy-snap`** → FTP **only from snap** (sha1 delta). Live `dist/` wipe mid-FTP cannot 404 hashed chunks. See `deploy-dist-snapshot-lock.mdc`.
 
 ## Do not
 

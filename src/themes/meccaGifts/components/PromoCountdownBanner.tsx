@@ -3,6 +3,7 @@ import { useApp } from '../context/AppContext';
 import { useTenant } from '../../../context/TenantContext';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { isSouqCommonTenant } from '../../souqCommon/isSouqCommonTenant';
+import { SOUQ_PLACEHOLDER_HERO } from '../../souqCommon/souqMediaPlaceholders';
 import { getDefaultStoreTheme } from '../../../auth/defaultTheme';
 
 export const PromoCountdownBanner: React.FC = () => {
@@ -51,7 +52,7 @@ export const PromoCountdownBanner: React.FC = () => {
   const bannerImage = isCoffee
     ? 'https://images.unsplash.com/photo-1447933601403-0c6688de566e?auto=format&fit=crop&w=1200&q=80'
     : isSouq
-      ? 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=1200&q=80'
+      ? SOUQ_PLACEHOLDER_HERO
       : '/images/hadaya_promo_banner_1791216140411.jpg';
 
   const title = isCoffee

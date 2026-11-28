@@ -41,11 +41,15 @@ const PAYMENT_STATUS: Record<string, { en: string; ar: string }> = {
   paid: { en: 'Paid', ar: 'مدفوع' },
   unpaid: { en: 'Unpaid', ar: 'غير مدفوع' },
   pending: { en: 'Pending Payment', ar: 'بانتظار الدفع' },
+  'pending payment': { en: 'Pending Payment', ar: 'بانتظار الدفع' },
   partially_paid: { en: 'Partially Paid', ar: 'مدفوع جزئياً' },
   'partially paid': { en: 'Partially Paid', ar: 'مدفوع جزئياً' },
   refunded: { en: 'Refunded', ar: 'مسترد' },
-  failed: { en: 'Failed', ar: 'فشل' },
+  failed: { en: 'Payment Failed', ar: 'فشلت عملية الدفع' },
+  'payment failed': { en: 'Payment Failed', ar: 'فشلت عملية الدفع' },
   partial: { en: 'Partially Paid', ar: 'مدفوع جزئياً' },
+  'partially refunded': { en: 'Partially Refunded', ar: 'مسترجع جزئياً' },
+  partially_refunded: { en: 'Partially Refunded', ar: 'مسترجع جزئياً' },
 };
 
 const SHIPPING_STATUS: Record<string, { en: string; ar: string }> = {

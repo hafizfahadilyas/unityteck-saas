@@ -1,6 +1,7 @@
 import React from 'react';
 import type { ThemeManifest } from '../types';
 import { SOUQ_COMMON_SETTINGS_DEFAULTS } from './commonSettingsDefaults';
+import { SOUQ_PLACEHOLDER_HERO } from './souqMediaPlaceholders';
 
 /**
  * Common retail pack — default for NEW post-pilot stores (docs/36 · CT-4).
@@ -46,7 +47,7 @@ function buildCommonManifest(
     descriptionAr: 'قالب سوق المشترك — مخطط إعدادات واحد لجميع باقات الاشتراك.',
     author: 'Souq Platform',
     category: 'general',
-    previewImage: '/images/saudi_hero_banner_2.jpg',
+    previewImage: SOUQ_PLACEHOLDER_HERO,
     tags: ['souq', 'common', 'ksa', 'retail', id],
     defaultColors: colors,
     homeStyles: [

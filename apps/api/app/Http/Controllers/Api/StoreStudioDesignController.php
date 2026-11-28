@@ -23,8 +23,8 @@ class StoreStudioDesignController extends Controller
         $perPage = min(50, max(1, (int) $request->query('per_page', 10)));
         $page = max(1, (int) $request->query('page', 1));
 
-        // CRITICAL: never SELECT design_json here — PPTX packs are multi‑MB and hang list/home.
-        // Full layers only via show() / GET /studio-designs/{id}.
+        // CRITICAL: never SELECT full design_json here — PPTX packs can be multi‑MB and hang list/home.
+        // Lean scalars only via JSON_EXTRACT; full layers via show() / GET /studio-designs/{id}.
         $q = StoreStudioDesign::query()
             ->select([
                 'id',
@@ -39,6 +39,16 @@ class StoreStudioDesignController extends Controller
                 'created_at',
                 'updated_at',
             ])
+            ->selectRaw("JSON_UNQUOTE(JSON_EXTRACT(design_json, '$.packKey')) as pack_key")
+            ->selectRaw('COALESCE(JSON_LENGTH(JSON_EXTRACT(design_json, \'$.layers\')), 0) as layer_count')
+            ->selectRaw(
+                "CASE
+                    WHEN JSON_UNQUOTE(JSON_EXTRACT(design_json, '$.previewDataUrl')) LIKE '/%'
+                      OR JSON_UNQUOTE(JSON_EXTRACT(design_json, '$.previewDataUrl')) LIKE 'http%'
+                    THEN JSON_UNQUOTE(JSON_EXTRACT(design_json, '$.previewDataUrl'))
+                    ELSE NULL
+                 END as preview_thumb"
+            )
             ->where('store_id', $storeId)
             ->orderByDesc('updated_at');
 
@@ -53,6 +63,13 @@ class StoreStudioDesignController extends Controller
             $fromPptx = $source === 'pptx'
                 || $source === 'master'
                 || str_starts_with($id, 'dsd-pptx-');
+            $packKey = is_string($row->pack_key ?? null) && $row->pack_key !== '' && $row->pack_key !== 'null'
+                ? (string) $row->pack_key
+                : null;
+            $layerCount = max(0, (int) ($row->layer_count ?? 0));
+            $previewThumb = is_string($row->preview_thumb ?? null) && $row->preview_thumb !== '' && $row->preview_thumb !== 'null'
+                ? (string) $row->preview_thumb
+                : null;
 
             return [
                 'id' => $row->id,
@@ -62,19 +79,22 @@ class StoreStudioDesignController extends Controller
                 'title' => $row->title,
                 'width' => $row->width,
                 'height' => $row->height,
+                'pack_key' => $packKey,
+                'layer_count' => $layerCount,
+                'preview_thumb' => $previewThumb,
                 'design_json' => [
                     'fromPptxPack' => $fromPptx,
-                    'packKey' => null,
+                    'packKey' => $packKey,
                     'masterDistributed' => $source === 'master',
                     'masterLibrary' => false,
                     'category' => $row->category,
                     'source' => $source,
                     'width' => $row->width,
                     'height' => $row->height,
-                    'layerCount' => 0,
+                    'layerCount' => $layerCount,
                     'layers' => [],
                     'needsLayersFetch' => true,
-                    'previewDataUrl' => null,
+                    'previewDataUrl' => $previewThumb,
                 ],
                 'preview_media_id' => $row->preview_media_id,
                 'source' => $row->source,

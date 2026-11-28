@@ -63,11 +63,16 @@ class ThemeErrorBoundary extends React.Component<ThemeErrorBoundaryProps, ThemeE
                 ? `عذراً، حدث خطأ أثناء تحميل القالب (${this.props.themeName})`
                 : `Sorry, an error occurred while loading theme (${this.props.themeName})`}
             </h2>
-            <p className="text-xs text-slate-500 mb-6">
+            <p className="text-xs text-slate-500 mb-3">
               {isAr
                 ? 'حدث خطأ غير متوقع أثناء معالجة القالب. اضغط أدناه لإعادة التحميل والتحديث النظيف.'
                 : 'An unexpected error occurred in this theme module. Click below to reload cleanly.'}
             </p>
+            {this.state.error?.message ? (
+              <p className="text-[10px] text-rose-600/90 mb-6 break-words font-mono dir-ltr text-left" dir="ltr">
+                {this.state.error.message}
+              </p>
+            ) : null}
             <button
               type="button"
               onClick={() => {
@@ -234,25 +239,28 @@ export const DynamicThemeRenderer: React.FC<DynamicThemeRendererProps> = ({
     // SEO / short paths: `/product/{id}`, `/buy/{id}` must open PDP — never fall through to home.
     const pathIsProduct = /(?:^|\/)product\/[^/]+\/?$/i.test(pathname);
     const pathIsBuy = /(?:^|\/)buy\/[^/]+\/?$/i.test(pathname);
+    // Mount-prefixed paths must match too: /bleco/products, /coffee/shop, /catalog, …
+    // Never treat singular /product/{id} as catalog (pathIsProduct already owns that).
     const pathIsCatalog =
-      pathname === '/catalog' ||
-      pathname.startsWith('/catalog/') ||
-      pathname === '/products' ||
-      pathname.startsWith('/products/') ||
-      pathname === '/shop' ||
-      pathname.startsWith('/shop/') ||
-      pathname.startsWith('/category/');
+      /(?:^|\/)(products|catalog|shop|fleet)\/?$/i.test(pathname) ||
+      pathname.includes('/category/');
+    const pathIsBooking = /\/(booking|services|appointments)\/?$/i.test(pathname);
     const pathIsCart = /\/cart\/?$/i.test(pathname);
     const pathIsCheckout = /\/checkout\/?$/i.test(pathname);
-    const pathIsProfile = /\/(profile|account|crm|orders)\/?$/i.test(pathname);
+    const pathIsThankYou = /\/thank-?you\/?$/i.test(pathname);
+    const pathIsTrack = /\/track-order\/?$/i.test(pathname) || /\/track\/?$/i.test(pathname);
+    const pathIsProfile = /\/(profile|account|crm|orders|login)\/?$/i.test(pathname);
     const raw = (
       initialPage ||
       urlPageParam ||
       (pathIsBuy ? 'product-buy' : '') ||
       (pathIsProduct ? 'product-detail' : '') ||
       (pathIsCatalog ? 'products' : '') ||
+      (pathIsBooking ? 'booking' : '') ||
       (pathIsCart ? 'cart' : '') ||
       (pathIsCheckout ? 'checkout' : '') ||
+      (pathIsThankYou ? 'thankyou' : '') ||
+      (pathIsTrack ? 'track-order' : '') ||
       (pathIsProfile ? 'profile' : '') ||
       fallbackPage ||
       'home'
@@ -272,9 +280,23 @@ export const DynamicThemeRenderer: React.FC<DynamicThemeRendererProps> = ({
         if (mid === 'theme-coffee-artisan' || mid === 'theme-coffee' || pathname.startsWith('/coffee')) {
           return 'product-buy';
         }
+        if (
+          mid === 'theme-transport' ||
+          mid === 'theme-saudia-transport' ||
+          pathname.startsWith('/bleco')
+        ) {
+          return 'product-buy';
+        }
       }
       if (mid === 'theme-coffee-artisan' || mid === 'theme-coffee' || pathname.startsWith('/coffee')) {
         return 'product-detail';
+      }
+      if (
+        mid === 'theme-transport' ||
+        mid === 'theme-saudia-transport' ||
+        pathname.startsWith('/bleco')
+      ) {
+        return pathIsBuy ? 'product-buy' : 'product';
       }
       return 'product';
     }

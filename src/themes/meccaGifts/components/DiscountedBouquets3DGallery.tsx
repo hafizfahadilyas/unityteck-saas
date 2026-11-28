@@ -2,7 +2,6 @@ import React, { useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { useTenant } from '../../../context/TenantContext';
 import { Product } from '../types';
-import { DISCOUNTED_BOUQUETS } from '../data/mockData';
 import { ProductSectionSlider } from './ProductSectionSlider';
 
 interface DiscountedBouquets3DGalleryProps {

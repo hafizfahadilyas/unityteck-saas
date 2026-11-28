@@ -14,11 +14,16 @@ import { fileURLToPath } from 'url';
 import http from 'http';
 import https from 'https';
 import dotenv from 'dotenv';
+import { acquireDeployLock } from './deploy-lock.mjs';
+import { freezeDistSnapshot, assertSnapReady, SNAP_DIR } from './deploy-snapshot.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const rootDir = path.resolve(__dirname, '..');
+/** Live build output — may be wiped by another clean-dist; never FTP from here. */
 const distDir = path.resolve(rootDir, 'dist');
+/** Frozen upload root set in main() after snapshot. */
+let uploadRoot = distDir;
 const manifestDir = path.resolve(rootDir, '.deploy-manifests');
 
 dotenv.config({ path: path.resolve(rootDir, '.env') });
@@ -74,6 +79,33 @@ function fileHash(fullPath) {
   return crypto.createHash('sha1').update(buf).digest('hex');
 }
 
+/** Canva home thumbs + editable layers: images / previews / templates / index.json only. */
+function collectPptxStudioPackLean(packDir, root, out) {
+  const allowDirs = new Set(['images', 'previews', 'templates']);
+  let entries = [];
+  try {
+    if (!fs.existsSync(packDir)) return;
+    entries = fs.readdirSync(packDir, { withFileTypes: true });
+  } catch (err) {
+    console.warn(`  skip pptx-studio-pack: ${err.message}`);
+    return;
+  }
+  for (const entry of entries) {
+    const full = path.join(packDir, entry.name);
+    if (entry.isDirectory()) {
+      if (!allowDirs.has(entry.name)) continue;
+      collectFiles(full, root, out);
+      continue;
+    }
+    if (entry.name !== 'index.json') continue;
+    try {
+      out.push({ full, rel: path.relative(root, full).split(path.sep).join('/'), size: fs.statSync(full).size, hash: fileHash(full) });
+    } catch (err) {
+      console.warn(`  skip pptx index: ${err.message}`);
+    }
+  }
+}
+
 function collectFiles(dir, root, out) {
   let entries = [];
   try {
@@ -84,10 +116,15 @@ function collectFiles(dir, root, out) {
     return;
   }
   for (const entry of entries) {
-    if (entry.name === 'coffee-theme-refs' || entry.name === 'pptx-studio-pack' || entry.name === 'robots.txt') continue;
+    if (entry.name === 'coffee-theme-refs' || entry.name === 'robots.txt') continue;
     if (entry.name.endsWith('.sqlite') || entry.name.endsWith('.sqlite-journal')) continue;
     if (!args.includes('--all-media') && (entry.name === 'hero-frames' || entry.name === 'theme-mockups')) continue;
     const full = path.join(dir, entry.name);
+    // Lean Canva PPTX pack only (images/previews/templates/index) — never huge root pack JSON dumps
+    if (entry.name === 'pptx-studio-pack' && entry.isDirectory()) {
+      collectPptxStudioPackLean(full, root, out);
+      continue;
+    }
     if (entry.isDirectory()) {
       if (!fs.existsSync(full)) continue;
       collectFiles(full, root, out);
@@ -118,7 +155,35 @@ function loadManifest(targetName) {
 
 function saveManifest(targetName, map) {
   fs.mkdirSync(manifestDir, { recursive: true });
-  fs.writeFileSync(path.join(manifestDir, `${targetName}.json`), JSON.stringify(map, null, 0));
+  const targetPath = path.join(manifestDir, `${targetName}.json`);
+  const payload = JSON.stringify(map, null, 0);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      fs.writeFileSync(targetPath, payload);
+      return;
+    } catch (err) {
+      if (attempt === 2) {
+        console.warn(`  [warn] saveManifest(${targetName}) skipped after transient lock: ${err?.message || err}`);
+      }
+    }
+  }
+}
+
+function checkLiveAsset(getter, baseUrl, assetPath) {
+  const assetUrl = new URL(assetPath, baseUrl).href;
+  return new Promise((resolve) => {
+    getter
+      .get(assetUrl, { timeout: 12000, headers: { 'User-Agent': 'deploy-verify/1.0' } }, (r) => {
+        r.resume();
+        const ok = r.statusCode === 200;
+        console.log(`  Live Asset Check: ${assetUrl} → HTTP ${r.statusCode}${ok ? '' : ' ✗'}`);
+        resolve(ok);
+      })
+      .on('error', (err) => {
+        console.warn(`  Live Asset Error: ${assetUrl} → ${err.message}`);
+        resolve(false);
+      });
+  });
 }
 
 function verifyLiveSite(url) {
@@ -133,37 +198,38 @@ function verifyLiveSite(url) {
         if (res.statusCode < 200 || res.statusCode >= 400) {
           return resolve(false);
         }
-        // Extract main bundle and styles from live HTML
         const scripts = [...body.matchAll(/src=["'](\/assets\/[^"']+)["']/gi)].map((m) => m[1]);
+        const preloads = [...body.matchAll(/rel=["']modulepreload["'][^>]*href=["'](\/assets\/[^"']+)["']/gi)].map(
+          (m) => m[1],
+        );
+        // Also match href-before-rel modulepreload order
+        const preloadsAlt = [
+          ...body.matchAll(/href=["'](\/assets\/[^"']+)["'][^>]*rel=["']modulepreload["']/gi),
+        ].map((m) => m[1]);
         const links = [...body.matchAll(/href=["'](\/assets\/[^"']+\.css[^"']*)["']/gi)].map((m) => m[1]);
+        const vendorPreloads = [...new Set([...preloads, ...preloadsAlt])].filter((p) =>
+          /\/vendor-[^"'?]+\.js/i.test(p),
+        );
         let allOk = true;
         for (const s of scripts.slice(0, 3)) {
-          const assetUrl = new URL(s, url).href;
-          const ok = await new Promise((resAsset) => {
-            getter.get(assetUrl, { timeout: 10000, headers: { 'User-Agent': 'deploy-verify/1.0' } }, (r) => {
-              r.resume();
-              console.log(`  Live Asset Check: ${assetUrl} → HTTP ${r.statusCode}`);
-              resAsset(r.statusCode === 200);
-            }).on('error', (err) => {
-              console.warn(`  Live Asset Error: ${assetUrl} → ${err.message}`);
-              resAsset(false);
-            });
-          });
-          if (!ok) allOk = false;
+          if (!(await checkLiveAsset(getter, url, s))) allOk = false;
+        }
+        // LIFETIME: vendor-lucide (and other vendor-*) must never 404 after deploy
+        const vendorChecks = vendorPreloads.length
+          ? vendorPreloads
+          : ['/assets/vendor-lucide-latest.js', '/assets/vite-chunk-resolve.php?f=vendor-lucide-latest.js'];
+        for (const v of vendorChecks.slice(0, 8)) {
+          if (!(await checkLiveAsset(getter, url, v))) allOk = false;
+        }
+        // Resolver endpoint itself must be live on every host
+        if (!(await checkLiveAsset(getter, url, '/assets/vite-chunk-resolve.php?f=vendor-lucide-latest.js'))) {
+          allOk = false;
         }
         for (const l of links.slice(0, 2)) {
-          const assetUrl = new URL(l, url).href;
-          const ok = await new Promise((resAsset) => {
-            getter.get(assetUrl, { timeout: 10000, headers: { 'User-Agent': 'deploy-verify/1.0' } }, (r) => {
-              r.resume();
-              console.log(`  Live CSS Check: ${assetUrl} → HTTP ${r.statusCode}`);
-              resAsset(r.statusCode === 200);
-            }).on('error', (err) => {
-              console.warn(`  Live CSS Error: ${assetUrl} → ${err.message}`);
-              resAsset(false);
-            });
-          });
-          if (!ok) allOk = false;
+          if (!(await checkLiveAsset(getter, url, l))) allOk = false;
+        }
+        if (!allOk) {
+          console.error(`  ✗ Live verify FAILED on ${url} (vendor/chunk 404 = deploy incomplete)`);
         }
         resolve(allOk);
       });
@@ -184,7 +250,8 @@ async function openClient(target, tries = 4) {
   const base = { host: target.host, user: target.user, password: target.password };
   let lastErr;
   for (let i = 1; i <= tries; i++) {
-    const client = new ftp.Client(30_000);
+    // 3 min — PPTX pack images are 1–3MB; 30s data-socket timeout was aborting mid-upload
+    const client = new ftp.Client(180_000);
     client.ftp.verbose = false;
     try {
       await client.access({ ...base, secure: false });
@@ -209,7 +276,10 @@ function isHtmlEntry(rel) {
 function isEntryBundle(rel) {
   return (
     rel === '.htaccess' ||
-    (rel.startsWith('assets/') && /^assets\/(index-[^/]+\.(js|css)|stale-bundle-fallback\.js)$/i.test(rel))
+    (rel.startsWith('assets/') &&
+      /^assets\/(index-[^/]+\.(js|css)|stale-bundle-fallback\.js|vite-chunk-resolve\.php|spa-bundle\.php|vendor-[^/]+\.js)$/i.test(
+        rel,
+      ))
   );
 }
 
@@ -219,19 +289,23 @@ function isCriticalRel(rel) {
 
 async function uploadTarget(target) {
   const all = [];
-  collectFiles(distDir, distDir, all);
+  // LIFETIME: collect + upload ONLY from frozen .deploy-snap (uploadRoot), never live dist/
+  collectFiles(uploadRoot, uploadRoot, all);
   const prev = forceFull ? {} : loadManifest(target.name);
   const hasManifest = !forceFull && Object.keys(prev).length > 0;
 
   // Deployable files: unless --all-media is requested, ship code, bundles, styles, API, and templates
   const isDeployable = (rel) => {
     if (args.includes('--all-media')) return true;
+    // PPTX pack is large and often stalls Hostinger FTP; only with --all-media / --pptx
+    if (rel.startsWith('pptx-studio-pack/') && !args.includes('--pptx')) return false;
     return (
       rel === 'index.html' ||
       rel === '.htaccess' ||
       rel.startsWith('api/') ||
       /\.(php|html|json)$/i.test(rel) ||
-      rel.startsWith('assets/')
+      rel.startsWith('assets/') ||
+      /^images\/bleco_hero_car_luxury/i.test(rel)
     );
   };
 
@@ -256,8 +330,9 @@ async function uploadTarget(target) {
   // Re-verify disk right before queue (parallel/clean races used to skip index.html)
   const queue = [...byRel.values()].filter((f) => {
     if (fs.existsSync(f.full)) return true;
-    if (isCriticalRel(f.rel)) {
-      throw new Error(`Critical dist file missing before upload: ${f.rel}`);
+    // Snapshot must stay intact — missing = hard fail (never soft-skip hashed assets)
+    if (isCriticalRel(f.rel) || f.rel.startsWith('assets/')) {
+      throw new Error(`Frozen snapshot file missing before upload: ${f.rel} (root=${uploadRoot})`);
     }
     console.warn(`  drop missing from queue: ${f.rel}`);
     return false;
@@ -267,6 +342,7 @@ async function uploadTarget(target) {
     `\n==== ${target.label} ====`,
   );
   console.log(`Delta: ${queue.length} changed / ${deployable.length} total code assets${forceFull ? ' (FULL)' : ''}`);
+  console.log(`  Upload root: ${path.relative(rootDir, uploadRoot) || '.'}`);
 
   if (queue.length === 0) {
     console.log('Nothing to upload.');
@@ -328,13 +404,14 @@ async function uploadTarget(target) {
       return 0;
     });
 
-    // Upload helper with automatic remote directory creation, directory caching, and retries
-    let currentRemoteDir = null;
+    // Upload helper — cwd cache MUST be per FTP client (parallel workers used to race
+    // a shared currentRemoteDir and drop chunks into the wrong remote folder → live 404).
+    const cwdByClient = new WeakMap();
     const cdRemoteDir = async (clientRef, targetDir) => {
       const normalized = (targetDir || '/').replace(/\/{2,}/g, '/') || '/';
-      if (currentRemoteDir === normalized) return;
+      if (cwdByClient.get(clientRef) === normalized) return;
       await clientRef.ensureDir(normalized);
-      currentRemoteDir = normalized;
+      cwdByClient.set(clientRef, normalized);
     };
 
     const uploadSingle = async (clientRef, file, remotePath) => {
@@ -360,8 +437,11 @@ async function uploadTarget(target) {
               }
             }
             if (!fs.existsSync(file.full)) {
-              console.warn(`  skip missing local file: ${file.rel}`);
-              return;
+              // LIFETIME: never soft-skip — snapshot wipe or wrong root = hard fail
+              throw new Error(
+                `Snapshot file missing during upload: ${file.rel} (uploadRoot=${uploadRoot}). ` +
+                  `Another process must not delete .deploy-snap mid-FTP.`,
+              );
             }
           }
           await cdRemoteDir(clientRef, parent);
@@ -377,18 +457,19 @@ async function uploadTarget(target) {
             } catch {}
           }
 
-          return;
+          return { skipped: false };
         } catch (err) {
           attempts += 1;
-          currentRemoteDir = null;
+          cwdByClient.delete(clientRef);
           if (attempts >= 4) throw err;
           await new Promise((r) => setTimeout(r, 800 * attempts));
         }
       }
+      return { skipped: true };
     };
 
-    // Single dedicated connection avoids Hostinger LiteShield data socket drops
-    const CONCURRENCY = 1;
+    // 2 workers OK with per-client cwd cache (shared cwd cache previously caused live 404s).
+    const CONCURRENCY = 2;
     let cursor = 0;
     const startTime = Date.now();
 
@@ -396,6 +477,7 @@ async function uploadTarget(target) {
       let workerClient = workerId === 0 ? primaryClient : await openClient(target);
       try {
         await resetCwd(workerClient);
+        cwdByClient.delete(workerClient);
         while (true) {
           const idx = cursor++;
           if (idx >= assetQueue.length) break;
@@ -403,7 +485,7 @@ async function uploadTarget(target) {
           const remotePath = `${remoteRoot}/${file.rel}`.replace(/\/{2,}/g, '/');
           let ok = false;
           let retries = 0;
-          while (!ok && retries < 3) {
+          while (!ok && retries < 5) {
             try {
               await uploadSingle(workerClient, file, remotePath);
               ok = true;
@@ -411,13 +493,14 @@ async function uploadTarget(target) {
               retries += 1;
               console.warn(`  [worker ${workerId}] ${file.rel} retry ${retries}: ${err.message}`);
               try { workerClient.close(); } catch {}
-              await new Promise((r) => setTimeout(r, 1000 * retries));
+              await new Promise((r) => setTimeout(r, 1500 * retries));
               workerClient = await openClient(target);
               await resetCwd(workerClient);
+              cwdByClient.delete(workerClient);
             }
           }
           if (!ok) {
-            throw new Error(`Failed to upload asset ${file.rel} after 3 retries`);
+            throw new Error(`Failed to upload asset ${file.rel} after 5 retries`);
           }
           sent += 1;
           if (sent % 10 === 0 || sent === assetQueue.length) {
@@ -439,7 +522,39 @@ async function uploadTarget(target) {
       try { primaryClient.close(); } catch {}
       primaryClient = await openClient(target);
       await resetCwd(primaryClient);
+      // Re-resolve active main JS so missing legacy aliases can be recreated mid-deploy (from snap)
+      let activeMainJs = null;
+      try {
+        const html = fs.readFileSync(path.join(uploadRoot, 'index.html'), 'utf8');
+        const m = html.match(/src=["']\/assets\/(index-[A-Za-z0-9_-]+\.js)["']/i);
+        if (m) activeMainJs = m[1];
+      } catch {
+        /* ignore */
+      }
+
       for (const file of bundleQueue) {
+        if (!fs.existsSync(file.full) && activeMainJs && /^assets\/index-.+\.js$/i.test(file.rel)) {
+          const src = path.join(uploadRoot, 'assets', activeMainJs);
+          if (fs.existsSync(src)) {
+            try {
+              fs.mkdirSync(path.dirname(file.full), { recursive: true });
+              fs.copyFileSync(src, file.full);
+              file.hash = fileHash(file.full);
+              file.size = fs.statSync(file.full).size;
+              console.warn(`  recreated missing alias from ${activeMainJs}: ${file.rel}`);
+            } catch (e) {
+              console.warn(`  could not recreate alias ${file.rel}: ${e.message}`);
+            }
+          }
+        }
+        if (!fs.existsSync(file.full)) {
+          // Non-active legacy alias missing → skip (do not abort whole deploy)
+          if (activeMainJs && file.rel !== `assets/${activeMainJs}`) {
+            console.warn(`  skip missing legacy alias: ${file.rel}`);
+            continue;
+          }
+          throw new Error(`Critical dist file missing before upload: ${file.rel}`);
+        }
         const remotePath = `${remoteRoot}/${file.rel}`.replace(/\/{2,}/g, '/');
         let ok = false;
         let retries = 0;
@@ -457,6 +572,15 @@ async function uploadTarget(target) {
           }
         }
         if (!ok) {
+          // Legacy / fallback aliases must not abort deploy when active index-* already uploaded.
+          const isLegacyAlias =
+            Boolean(activeMainJs) &&
+            file.rel !== `assets/${activeMainJs}` &&
+            /^assets\/index-.+\.(js|css)$/i.test(file.rel);
+          if (isLegacyAlias || file.rel === 'assets/stale-bundle-fallback.js') {
+            console.warn(`  soft-skip flaky alias after retries: ${file.rel}`);
+            continue;
+          }
           throw new Error(`Failed to upload bundle file ${file.rel} after 4 retries`);
         }
         sent += 1;
@@ -509,7 +633,12 @@ async function uploadTarget(target) {
     saveManifest(target.name, nextManifest);
     const totalSec = ((Date.now() - startTime) / 1000).toFixed(1);
     console.log(`✓ Uploaded ${sent} files in ${totalSec}s → ${target.label}`);
-    await verifyLiveSite(target.url);
+    const liveOk = await verifyLiveSite(target.url);
+    if (!liveOk) {
+      throw new Error(
+        `Live verify failed for ${target.label} (${target.url}) — vendor/chunk 404. Re-run deploy:fast; do not claim done.`,
+      );
+    }
   } finally {
     try {
       primaryClient.close();
@@ -563,25 +692,13 @@ function bundleApiIntoDist() {
 
     console.log(`Active built bundles: JS = ${mainJs || 'none'}, CSS = ${mainCss || 'none'}`);
 
+    // Keep only light aliases — .htaccess already rewrites any index-*.js/css to active hashes.
+    // Uploading 10+ full copies of the ~1MB main bundle causes FTP timeouts on Hostinger.
     const legacyAliases = [
-      'index-BjkT0qld.js',
-      'index-DFJOKphv.js',
-      'index-BB2j0HMc.js',
-      'index-CS7qLlqF.js',
-      'index-BMQlnFbu.js',
-      'index-CUCxWf99.js',
-      'index-DPpVF4BR.js',
-      'index-BNYoZdxF.js',
-      'index-BPI9XEng.js',
-      'index-CVuTDEUs.js',
       'index-latest-bundle.js',
     ];
 
     const legacyCssAliases = [
-      'index-D5CpQdTr.css',
-      'index-JfJHEEIZ.css',
-      'index-LmsDqE2G.css',
-      'index-s9xwUHhY.css',
       'index-latest-bundle.css',
     ];
 
@@ -606,6 +723,45 @@ function bundleApiIntoDist() {
             console.warn(`  Failed copying CSS alias ${alias}:`, e.message);
           }
         }
+      }
+    }
+
+    // LIFETIME: vendor-lucide / vendor-react / … → stable *-latest.js aliases.
+    // vite-chunk-resolve serves these when HTML asks for a stale hash.
+    const vendorHashed = files.filter(
+      (f) => /^vendor-.+\.js$/i.test(f) && !/-latest\.js$/i.test(f),
+    );
+    const vendorByPrefix = new Map();
+    for (const name of vendorHashed) {
+      // vendor-lucide-CMP1y3nf.js → vendor-lucide; vendor-date-fns-B5bQeDsX.js → vendor-date-fns
+      const m = name.match(/^(vendor-.+)-([A-Za-z0-9_-]{6,})\.js$/i);
+      if (!m) continue;
+      const prefix = m[1];
+      const full = path.join(distAssets, name);
+      const prev = vendorByPrefix.get(prefix);
+      const mt = fs.statSync(full).mtimeMs;
+      if (!prev || mt >= prev.mtime) {
+        vendorByPrefix.set(prefix, { name, mtime: mt });
+      }
+    }
+    for (const [prefix, info] of vendorByPrefix) {
+      try {
+        fs.copyFileSync(path.join(distAssets, info.name), path.join(distAssets, `${prefix}-latest.js`));
+        console.log(`  vendor alias: ${prefix}-latest.js ← ${info.name}`);
+      } catch (e) {
+        console.warn(`  Failed vendor alias ${prefix}-latest.js:`, e.message);
+      }
+    }
+
+    // Drop stale index-* copies left from older deploys (avoids uploading 10× 1MB bundles).
+    const keepJs = new Set([mainJs, ...legacyAliases].filter(Boolean));
+    const keepCss = new Set([mainCss, ...legacyCssAliases].filter(Boolean));
+    for (const name of files) {
+      if (/^index-[A-Za-z0-9_-]+\.js$/i.test(name) && !keepJs.has(name)) {
+        try { fs.unlinkSync(path.join(distAssets, name)); } catch { /* ignore */ }
+      }
+      if (/^index-[A-Za-z0-9_-]+\.css$/i.test(name) && !keepCss.has(name)) {
+        try { fs.unlinkSync(path.join(distAssets, name)); } catch { /* ignore */ }
       }
     }
 
@@ -644,9 +800,39 @@ function bundleApiIntoDist() {
       }
     }
   }
-  for (const php of ['sitemap.php', 'robots.php', 'llms.php', 'storefront-shell.php', 'seo-files.php']) {
+  for (const php of [
+    'sitemap.php',
+    'robots.php',
+    'llms.php',
+    'storefront-shell.php',
+    'seo-files.php',
+    'spa-bundle.php',
+  ]) {
     const src = path.join(rootDir, 'public', php);
     if (fs.existsSync(src)) fs.copyFileSync(src, path.join(distDir, php));
+  }
+  const assetsSpaBundle = path.join(rootDir, 'public', 'assets', 'spa-bundle.php');
+  if (fs.existsSync(assetsSpaBundle)) {
+    fs.copyFileSync(assetsSpaBundle, path.join(distAssets, 'spa-bundle.php'));
+  }
+  const viteChunkResolve = path.join(rootDir, 'public', 'assets', 'vite-chunk-resolve.php');
+  if (fs.existsSync(viteChunkResolve)) {
+    fs.mkdirSync(distAssets, { recursive: true });
+    fs.copyFileSync(viteChunkResolve, path.join(distAssets, 'vite-chunk-resolve.php'));
+  }
+
+  // LIFETIME: bake vendor-* → vite-chunk-resolve into index.html (hCDN skips missing-file rewrites).
+  const indexHtmlPath2 = path.join(distDir, 'index.html');
+  if (fs.existsSync(indexHtmlPath2)) {
+    const rawHtml = fs.readFileSync(indexHtmlPath2, 'utf8');
+    const patchedHtml = rawHtml.replace(
+      /\b(href|src)=(["'])\/assets\/(vendor-[A-Za-z0-9._-]+\.js)(?:\?[^"']*)?\2/gi,
+      (_m, attr, q, file) => `${attr}=${q}/assets/vite-chunk-resolve.php?f=${file}${q}`,
+    );
+    if (patchedHtml !== rawHtml) {
+      fs.writeFileSync(indexHtmlPath2, patchedHtml);
+      console.log('  index.html: vendor-* → vite-chunk-resolve.php (lifetime CDN-safe)');
+    }
   }
   const includesSrc = path.join(rootDir, 'public', 'includes');
   const includesDest = path.join(distDir, 'includes');
@@ -666,19 +852,31 @@ async function main() {
     console.error('dist/ missing. Run: npm run build');
     process.exit(1);
   }
-  bundleApiIntoDist();
+  const releaseLock = acquireDeployLock(`delta:${requested}`);
+  try {
+    // 1) Patch live dist (htaccess, api php, aliases)
+    bundleApiIntoDist();
 
-  const ready = selected.map((n) => catalog[n]).filter(Boolean);
-  if (!ready.length) {
-    console.error('No FTP target. Check .env FTP_* credentials.');
-    process.exit(1);
-  }
+    // 2) LIFETIME FIX: freeze dist → .deploy-snap BEFORE any FTP.
+    //    Concurrent clean-dist / vite / second deploy may wipe dist/ mid-upload;
+    //    FTP must only read the frozen snapshot.
+    uploadRoot = freezeDistSnapshot(distDir, SNAP_DIR);
+    assertSnapReady(uploadRoot);
 
-  // Sequential hosts — parallel FTP + shared dist caused skip-missing / stale mobile SPA
-  for (const t of ready) {
-    await uploadTarget(t);
+    const ready = selected.map((n) => catalog[n]).filter(Boolean);
+    if (!ready.length) {
+      console.error('No FTP target. Check .env FTP_* credentials.');
+      process.exit(1);
+    }
+
+    // Sequential hosts — upload from frozen snap only
+    for (const t of ready) {
+      await uploadTarget(t);
+    }
+    console.log('\nFast delta deploy finished (from .deploy-snap).');
+  } finally {
+    releaseLock();
   }
-  console.log('\nFast delta deploy finished.');
 }
 
 main().catch((err) => {

@@ -62,24 +62,24 @@ export const StoreFeaturesBar: React.FC = () => {
 
   const retailFeatures = [
     {
-      icon: 'https://cdn.salla.sa/form-builder/YTk7soYWpqATCTQMdhQFNbpVRd6q1BH6aDThO56a.gif',
-      title: isAr ? 'منتجات أصلية وموثوقة' : '100% Authentic Products',
+      icon: '/images/souq-placeholder-category.svg',
+      title: isAr ? 'منتجات أصلية وموثوقة' : 'Authentic products',
       desc: isAr ? 'ضمان الجودة على كل طلب' : 'Quality guarantee on every order',
     },
     {
-      icon: 'https://cdn.salla.sa/form-builder/i86cej8qEVFxCgAxcnulZu8ysNWKKs6WWmPNbcdX.gif',
-      title: isAr ? 'شحن سريع داخل المملكة' : 'Fast KSA Shipping',
+      icon: '/images/souq-placeholder-category.svg',
+      title: isAr ? 'شحن سريع داخل المملكة' : 'Fast KSA shipping',
       desc: isAr ? 'توصيل لجميع مدن ومناطق السعودية' : 'Delivery across all Saudi cities',
     },
     {
-      icon: 'https://cdn.salla.sa/form-builder/MaDGzkP6DK84Tlix9d7EgX5gw9Kf5088TYHqQKu6.gif',
-      title: isAr ? 'تسوق ودفع آمن 100%' : '100% Secure Checkout',
-      desc: isAr ? 'مدى، آبل باي، وبطاقات الائتمان' : 'Mada, Apple Pay & encrypted gateways',
+      icon: '/images/souq-placeholder-category.svg',
+      title: isAr ? 'تسوق ودفع آمن' : 'Secure checkout',
+      desc: isAr ? 'بوابات الدفع المتاحة في متجرك فقط' : 'Only payment methods you connect',
     },
     {
-      icon: 'https://cdn.salla.sa/form-builder/lA1WGskWYRFLzIMfJdipVN4zuYxSxFTXc2uQDyJp.gif',
-      title: isAr ? 'تقسيط المشتريات مريح' : 'Interest-Free Installments',
-      desc: isAr ? 'على 4 دفعات ميسرة مع تابي وتمارا' : 'Split in 4 easy payments with Tabby & Tamara',
+      icon: '/images/souq-placeholder-category.svg',
+      title: isAr ? 'دعم العملاء' : 'Customer support',
+      desc: isAr ? 'تواصل عبر واتساب المتجر عند تفعيله' : 'Reach the store on WhatsApp when enabled',
     },
   ];
 

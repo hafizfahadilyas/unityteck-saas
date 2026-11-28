@@ -27,36 +27,17 @@ export interface InspectorImageUploadProps {
   aspectRatio?: 'video' | 'square' | 'banner' | 'auto';
 }
 
+/** Hosted placeholders only — never Unsplash/external CDN on builder presets */
 const LUXURY_PRESETS = [
   {
-    nameAr: 'جوري ملكي أحمر',
-    nameEn: 'Royal Red Roses',
-    url: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=800&q=80',
+    nameAr: 'صورة واجهة افتراضية',
+    nameEn: 'Default hero placeholder',
+    url: '/images/souq-placeholder-hero.svg',
   },
   {
-    nameAr: 'زنبق كازابلانكا أبيض',
-    nameEn: 'Casablanca White Lily',
-    url: 'https://images.unsplash.com/photo-1526047932273-341f2a7631f9?auto=format&fit=crop&w=800&q=80',
-  },
-  {
-    nameAr: 'فازة أوركيد فاخرة',
-    nameEn: 'Grand Orchid Vase',
-    url: 'https://images.unsplash.com/photo-1567696911980-2eed69a46042?auto=format&fit=crop&w=800&q=80',
-  },
-  {
-    nameAr: 'صندوق مخملي للهدايا',
-    nameEn: 'Luxury Velvet Box',
-    url: 'https://images.unsplash.com/photo-1549465220-1a8b9238cd48?auto=format&fit=crop&w=800&q=80',
-  },
-  {
-    nameAr: 'بانر المناسبات الملكي',
-    nameEn: 'Royal Celebration Banner',
-    url: 'https://images.unsplash.com/photo-1582738411706-bfc8e691d1c2?auto=format&fit=crop&w=1200&q=80',
-  },
-  {
-    nameAr: 'خلفية ذهبية رخامية',
-    nameEn: 'Gold Marble Texture',
-    url: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=80',
+    nameAr: 'صورة وسائط افتراضية',
+    nameEn: 'Default media placeholder',
+    url: '/images/souq-placeholder-media.svg',
   },
 ];
 
@@ -320,7 +301,7 @@ export const InspectorImageUpload: React.FC<InspectorImageUploadProps> = ({
               type="text"
               value={urlDraft}
               onChange={(e) => setUrlDraft(e.target.value)}
-              placeholder="https://images.unsplash.com/..."
+              placeholder="/images/… or https://…"
               className="flex-1 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-mono bg-white focus:ring-2 focus:ring-emerald-500"
             />
             <button

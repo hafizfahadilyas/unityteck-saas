@@ -9,7 +9,6 @@ import {
   ShieldCheck,
   Sparkles,
   Wand2,
-  Zap,
 } from 'lucide-react';
 import type { AiSuiteStatus } from '../../services/storeAiSuiteApi';
 import { Skeleton } from '../common/skeleton';
@@ -25,11 +24,10 @@ type MeterRow = {
   locked: boolean;
   subEn?: string;
   subAr?: string;
-  gradient: string;
 };
 
 function pct(used: number, limit: number): number {
-  if (limit <= 0) return 100;
+  if (limit <= 0) return 0;
   return Math.max(0, Math.min(100, Math.round((used / limit) * 100)));
 }
 
@@ -41,9 +39,17 @@ export const StoreAiQuotaMeter: React.FC<{
   onUpgradeClick?: () => void;
 }> = ({ suite, loading, isAr, onLockedClick, onUpgradeClick }) => {
   const trial = suite?.trial;
+  const anyModuleUnlocked = Boolean(
+    suite?.modules?.images?.unlocked ||
+      suite?.modules?.text?.unlocked ||
+      suite?.modules?.automation?.unlocked,
+  );
   const isTrialActive = Boolean(trial?.is_active && !trial?.is_paid);
-  const isTrialExhausted = Boolean(!trial?.is_active && !trial?.is_paid);
-  const isPaid = Boolean(trial?.is_paid);
+  const isPaid = Boolean(trial?.is_paid) || (anyModuleUnlocked && !isTrialActive);
+  // Missing trial payload + unlocked modules ≠ expired — show paid/unlocked state instead
+  const isTrialExhausted = Boolean(
+    !isPaid && !isTrialActive && (trial ? !trial.is_active && !trial.is_paid : !anyModuleUnlocked),
+  );
 
   const rows = useMemo((): MeterRow[] => {
     const images = suite?.modules?.images;
@@ -61,13 +67,15 @@ export const StoreAiQuotaMeter: React.FC<{
     const imgMonthRem = Math.max(0, imgMonthLimit - imgMonthUsed);
 
     const textDaily = Number(text?.daily_token_limit ?? 0);
+    const textUsed = Number((text as { tokens_used_today?: number } | undefined)?.tokens_used_today ?? 0);
     const textMonthly = Number(text?.monthly_token_limit ?? 0);
     const autoDaily = Number(auto?.daily_question_quota ?? 0);
+    const autoUsed = Number((auto as { questions_used_today?: number } | undefined)?.questions_used_today ?? 0);
     const autoMonthly = Number(auto?.monthly_question_quota ?? 0);
 
-    const effectivelyUnlockedImg = images?.unlocked || isTrialActive;
-    const effectivelyUnlockedText = text?.unlocked || isTrialActive;
-    const effectivelyUnlockedAuto = auto?.unlocked || isTrialActive;
+    const effectivelyUnlockedImg = Boolean(images?.unlocked || isTrialActive);
+    const effectivelyUnlockedText = Boolean(text?.unlocked || isTrialActive);
+    const effectivelyUnlockedAuto = Boolean(auto?.unlocked || isTrialActive);
 
     return [
       {
@@ -76,82 +84,106 @@ export const StoreAiQuotaMeter: React.FC<{
         labelEn: 'Images today',
         labelAr: 'الصور اليوم',
         used: imgDailyUsed,
-        limit: imgDailyLimit || 10,
-        remaining: effectivelyUnlockedImg ? (imgDailyRem || 10) : 0,
+        limit: imgDailyLimit,
+        remaining: effectivelyUnlockedImg ? imgDailyRem : 0,
         locked: !effectivelyUnlockedImg,
-        subEn: `Month ${imgMonthUsed}/${imgMonthLimit} · left ${imgMonthRem}`,
-        subAr: `الشهر ${imgMonthUsed}/${imgMonthLimit} · متبقي ${imgMonthRem}`,
-        gradient: 'from-purple-500 via-indigo-500 to-blue-500',
+        subEn: imgMonthLimit
+          ? `Month ${imgMonthUsed}/${imgMonthLimit} · left ${imgMonthRem}`
+          : 'Waiting for quota data',
+        subAr: imgMonthLimit
+          ? `الشهر ${imgMonthUsed}/${imgMonthLimit} · متبقي ${imgMonthRem}`
+          : 'بانتظار بيانات السعة',
       },
       {
         key: 'text',
         Icon: Wand2,
         labelEn: 'Text tokens / day',
         labelAr: 'رموز النص / يوم',
-        used: 0,
-        limit: textDaily || 80000,
-        remaining: effectivelyUnlockedText ? (textDaily || 80000) : 0,
+        used: textUsed,
+        limit: textDaily,
+        remaining: effectivelyUnlockedText ? Math.max(0, textDaily - textUsed) : 0,
         locked: !effectivelyUnlockedText,
-        subEn: `Monthly cap ${(textMonthly || 800000).toLocaleString()}`,
-        subAr: `الحد الشهري ${(textMonthly || 800000).toLocaleString()}`,
-        gradient: 'from-emerald-500 via-teal-500 to-cyan-500',
+        subEn: textMonthly
+          ? `Monthly cap ${textMonthly.toLocaleString()}`
+          : 'Waiting for quota data',
+        subAr: textMonthly
+          ? `الحد الشهري ${textMonthly.toLocaleString()}`
+          : 'بانتظار بيانات السعة',
       },
       {
         key: 'automation',
         Icon: MessageSquareText,
         labelEn: 'Automation Q&A / day',
         labelAr: 'أسئلة الأتمتة / يوم',
-        used: 0,
-        limit: autoDaily || 30,
-        remaining: effectivelyUnlockedAuto ? (autoDaily || 30) : 0,
+        used: autoUsed,
+        limit: autoDaily,
+        remaining: effectivelyUnlockedAuto ? Math.max(0, autoDaily - autoUsed) : 0,
         locked: !effectivelyUnlockedAuto,
-        subEn: `Monthly ${autoMonthly || 200}`,
-        subAr: `شهرياً ${autoMonthly || 200}`,
-        gradient: 'from-blue-500 via-indigo-500 to-purple-500',
+        subEn: autoMonthly ? `Monthly ${autoMonthly}` : 'Waiting for quota data',
+        subAr: autoMonthly ? `شهرياً ${autoMonthly}` : 'بانتظار بيانات السعة',
       },
     ];
   }, [suite, isTrialActive]);
 
   return (
     <div
-      className="rounded-3xl border border-slate-700/60 shadow-xl overflow-hidden backdrop-blur-xl"
+      className="rounded-2xl border shadow-sm overflow-hidden"
       style={{
-        background: 'linear-gradient(180deg, rgba(15, 23, 42, 0.95) 0%, rgba(10, 15, 30, 0.98) 100%)',
-        color: '#f8fafc',
+        background: 'var(--surface)',
+        borderColor: 'var(--border)',
+        color: 'var(--text)',
       }}
       aria-busy={loading}
     >
-      {/* Top Header Bar - Spacious & Luxurious */}
-      <div className="px-5 sm:px-7 py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-800/80 bg-slate-900/60">
-        <div className="flex items-center gap-3.5 min-w-0">
-          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white shadow-lg shadow-indigo-500/25 shrink-0 ring-1 ring-white/20">
+      <div
+        className="px-5 sm:px-6 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b"
+        style={{ borderColor: 'var(--border)' }}
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <div
+            className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0"
+            style={{ background: 'var(--portal-cta)' }}
+          >
             <Sparkles className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <div className="flex items-center gap-2.5">
-              <h2 className="text-sm sm:text-base font-black tracking-tight text-white truncate">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-sm sm:text-base font-black tracking-tight" style={{ color: 'var(--text)' }}>
                 {isAr ? 'محاسبة حدود وسعات الذكاء الاصطناعي' : 'AI Limits & Accounting Meter'}
               </h2>
-              <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
-                Live Isolated Quota
+              <span
+                className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold"
+                style={{
+                  background: 'color-mix(in srgb, var(--accent) 12%, var(--surface))',
+                  color: 'var(--accent)',
+                  border: '1px solid var(--border)',
+                }}
+              >
+                {isAr ? 'سعة مباشرة معزولة' : 'Live isolated quota'}
               </span>
             </div>
-            <p className="text-xs text-slate-400 font-medium mt-0.5 truncate">
+            <p className="text-xs font-medium mt-0.5 truncate" style={{ color: 'var(--muted)' }}>
               {loading
                 ? isAr
-                  ? 'جاري تحديث السعات المباشرة…'
+                  ? 'جاري تحديث السعات…'
                   : 'Updating live store quotas…'
                 : isAr
-                  ? 'سعات واستخدامات هذا المتجر مستقلة ومعزولة كلياً · حصص يومية وشهرية'
+                  ? 'سعات هذا المتجر مستقلة · حصص يومية وشهرية'
                   : 'Isolated store accounting · daily & monthly quotas'}
             </p>
           </div>
         </div>
 
-        {/* Status Pill & Primary Action */}
-        <div className="flex flex-wrap items-center gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {isTrialActive && (
-            <div className="px-3.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-2 bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shadow-sm">
+            <div
+              className="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2"
+              style={{
+                background: 'color-mix(in srgb, #10b981 12%, var(--surface))',
+                color: '#059669',
+                border: '1px solid color-mix(in srgb, #10b981 30%, var(--border))',
+              }}
+            >
               <Gift className="w-3.5 h-3.5" />
               <span>
                 {isAr
@@ -162,23 +194,41 @@ export const StoreAiQuotaMeter: React.FC<{
           )}
 
           {isTrialExhausted && (
-            <div className="px-3.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-2 bg-rose-500/15 text-rose-400 border border-rose-500/30 shadow-sm animate-pulse">
+            <div
+              className="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2"
+              style={{
+                background: 'color-mix(in srgb, #f43f5e 12%, var(--surface))',
+                color: '#e11d48',
+                border: '1px solid color-mix(in srgb, #f43f5e 30%, var(--border))',
+              }}
+            >
               <Lock className="w-3.5 h-3.5" />
-              <span>{isAr ? 'انتهت العناصر المجانية (5/5 مستخدمة)' : 'Free Trial Expired (5/5 used)'}</span>
+              <span>
+                {isAr
+                  ? `انتهت التجربة المجانية (${trial?.used ?? 5}/${trial?.limit ?? 5})`
+                  : `Free Trial Expired (${trial?.used ?? 5}/${trial?.limit ?? 5} used)`}
+              </span>
             </div>
           )}
 
           {isPaid && (
-            <div className="px-3.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-2 bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 shadow-sm">
-              <ShieldCheck className="w-3.5 h-3.5 text-indigo-400" />
-              <span>{isAr ? 'الباقة المدفوعة مفعلة ومفتوحة بالكامل' : 'Pro Plan Active & High Quotas'}</span>
+            <div
+              className="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2"
+              style={{
+                background: 'color-mix(in srgb, var(--accent) 12%, var(--surface))',
+                color: 'var(--accent)',
+                border: '1px solid var(--border)',
+              }}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>{isAr ? 'الباقة المدفوعة مفعّلة' : 'Pro Plan Active'}</span>
             </div>
           )}
 
           <button
             type="button"
             onClick={onUpgradeClick}
-            className="px-5 py-2.5 rounded-xl text-xs font-black text-white bg-gradient-to-r from-emerald-500 via-teal-500 to-indigo-600 hover:brightness-110 shadow-lg shadow-emerald-500/25 transition-all flex items-center gap-2 cursor-pointer"
+            className="unity-btn-primary px-4 py-2 rounded-xl text-xs font-black flex items-center gap-2 cursor-pointer"
           >
             <Sparkles className="w-3.5 h-3.5" />
             <span>{isAr ? 'ترقية الباقة والدفع' : 'Upgrade & Pay'}</span>
@@ -186,56 +236,57 @@ export const StoreAiQuotaMeter: React.FC<{
         </div>
       </div>
 
-      {/* Free Trial Highlight Strip */}
       {trial && (
         <div
-          className={`px-5 sm:px-7 py-3 text-xs flex flex-wrap items-center justify-between gap-3 border-b ${
-            isTrialActive
-              ? 'bg-emerald-950/30 border-emerald-800/40 text-emerald-200'
-              : isTrialExhausted
-                ? 'bg-amber-950/30 border-amber-800/40 text-amber-200'
-                : 'bg-indigo-950/30 border-indigo-800/40 text-indigo-200'
-          }`}
+          className="px-5 sm:px-6 py-3 text-xs flex flex-wrap items-center justify-between gap-3 border-b"
+          style={{
+            borderColor: 'var(--border)',
+            background: isTrialExhausted
+              ? 'color-mix(in srgb, #f59e0b 8%, var(--surface))'
+              : 'color-mix(in srgb, var(--accent) 6%, var(--surface))',
+            color: 'var(--text)',
+          }}
         >
-          <div className="flex items-center gap-2.5 font-bold">
+          <div className="flex items-center gap-2 font-semibold">
             {isPaid ? (
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: '#059669' }} />
             ) : isTrialActive ? (
-              <Gift className="w-4 h-4 text-emerald-400 shrink-0" />
+              <Gift className="w-4 h-4 shrink-0" style={{ color: '#059669' }} />
             ) : (
-              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+              <AlertTriangle className="w-4 h-4 shrink-0" style={{ color: '#d97706' }} />
             )}
             <span className="leading-relaxed">
               {isPaid
                 ? isAr
-                  ? 'تم ترقية المتجر بنجاح وكافة وكلاء الذكاء الاصطناعي مفعلين بسعات عالية.'
-                  : 'Store upgraded! All AI Agents fully enabled with high quotas.'
+                  ? 'تم ترقية المتجر وكافة أدوات الذكاء مفعّلة.'
+                  : 'Store upgraded. All AI agents enabled with paid quotas.'
                 : isTrialActive
                   ? isAr
-                    ? `لكل متجر جديد 5 عناصر مجانية لجميع وكلاء الذكاء الاصطناعي (استخدمت ${trial.used} من ${trial.limit}).`
-                    : `5 Free trial items granted for all AI Agents (used ${trial.used} of ${trial.limit}).`
+                    ? `لكل متجر جديد 5 عناصر مجانية (استخدمت ${trial.used} من ${trial.limit}).`
+                    : `5 free trial items for AI agents (used ${trial.used} of ${trial.limit}).`
                   : isAr
-                    ? 'لقد استهلكت الـ 5 عناصر المجانية. اختر الباقة المناسبة وادفع لتفعيل جميع الوكلاء فوراً.'
-                    : 'Free trial (5/5 items) reached. Pay to unlock all AI Agents instantly.'}
+                    ? 'انتهت العناصر المجانية. اختر الباقة وادفع لتفعيل الوكلاء.'
+                    : 'Free trial reached. Pay to unlock AI agents.'}
             </span>
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
-            <span className="text-[11px] font-black text-slate-300">
+            <span className="text-[11px] font-bold" style={{ color: 'var(--muted)' }}>
               {isPaid
-                ? isAr ? 'مفتوح بالكامل' : 'Unlimited High Caps'
+                ? isAr
+                  ? 'مفتوح'
+                  : 'Unlocked'
                 : `${trial.used} / ${trial.limit} ${isAr ? 'مستخدم' : 'used'}`}
             </span>
-            <div className="w-28 h-2 rounded-full overflow-hidden bg-slate-800">
+            <div
+              className="w-28 h-2 rounded-full overflow-hidden"
+              style={{ background: 'color-mix(in srgb, var(--muted) 18%, var(--surface))' }}
+            >
               <div
-                className="h-full rounded-full transition-all duration-700"
+                className="h-full rounded-full transition-all duration-500"
                 style={{
-                  width: isPaid ? '100%' : `${Math.min(100, (trial.used / trial.limit) * 100)}%`,
-                  background: isPaid
-                    ? 'linear-gradient(90deg, #10b981, #06b6d4)'
-                    : isTrialExhausted
-                      ? '#f43f5e'
-                      : '#10b981',
+                  width: isPaid ? '100%' : `${Math.min(100, (trial.used / Math.max(1, trial.limit)) * 100)}%`,
+                  background: isPaid ? 'var(--accent)' : isTrialExhausted ? '#f43f5e' : 'var(--accent)',
                 }}
               />
             </div>
@@ -243,22 +294,22 @@ export const StoreAiQuotaMeter: React.FC<{
         </div>
       )}
 
-      {/* Meter Bars - 3 Distinct Luxury Cards */}
       {loading && !suite ? (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 p-5 sm:p-7">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-5 sm:p-6">
           {Array.from({ length: 3 }).map((_, i) => (
-            <div key={i} className="p-5 rounded-2xl border border-slate-800 bg-slate-900/50 space-y-3">
-              <div className="flex justify-between items-center">
-                <Skeleton variant="rounded" height="18px" width="50%" />
-                <Skeleton variant="rounded" height="18px" width="30%" />
-              </div>
-              <Skeleton variant="rounded" height="12px" width="100%" className="rounded-full" />
+            <div
+              key={i}
+              className="p-4 rounded-xl border space-y-3"
+              style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
+            >
+              <Skeleton variant="rounded" height="18px" width="50%" />
+              <Skeleton variant="rounded" height="10px" width="100%" className="rounded-full" />
               <Skeleton variant="rounded" height="14px" width="60%" />
             </div>
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5 p-5 sm:p-7">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-5 sm:p-6">
           {rows.map((row) => {
             const usedPct = pct(row.used, row.limit);
             const module: 'images' | 'text' | 'automation' =
@@ -271,41 +322,59 @@ export const StoreAiQuotaMeter: React.FC<{
                 onClick={() => {
                   if (row.locked || row.remaining <= 0) onLockedClick?.(module);
                 }}
-                className={`text-start p-5 rounded-2xl border transition-all cursor-pointer relative overflow-hidden group flex flex-col justify-between ${
-                  row.locked
-                    ? 'border-amber-500/40 bg-amber-950/15 hover:bg-amber-950/25 hover:border-amber-500/60'
-                    : 'border-slate-800 bg-slate-900/60 hover:bg-slate-850 hover:border-slate-700 shadow-sm'
-                }`}
+                className="text-start p-4 rounded-xl border transition-all cursor-pointer flex flex-col justify-between"
+                style={{
+                  borderColor: row.locked
+                    ? 'color-mix(in srgb, #f59e0b 40%, var(--border))'
+                    : 'var(--border)',
+                  background: row.locked
+                    ? 'color-mix(in srgb, #f59e0b 6%, var(--surface))'
+                    : 'var(--surface)',
+                  color: 'var(--text)',
+                }}
               >
                 <div>
-                  {/* Card Title & Icon */}
                   <div className="flex items-center justify-between gap-2 mb-3">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className={`w-9 h-9 rounded-xl bg-gradient-to-br ${row.gradient} text-white flex items-center justify-center shrink-0 shadow-md`}>
+                      <div
+                        className="w-9 h-9 rounded-xl text-white flex items-center justify-center shrink-0"
+                        style={{ background: 'var(--portal-cta)' }}
+                      >
                         <row.Icon className="w-4 h-4" />
                       </div>
-                      <span className="text-xs font-black text-white truncate">
+                      <span className="text-xs font-black truncate" style={{ color: 'var(--text)' }}>
                         {isAr ? row.labelAr : row.labelEn}
                       </span>
                     </div>
 
                     <span className="text-xs font-black tabular-nums shrink-0">
                       {row.locked ? (
-                        <span className="flex items-center gap-1 font-bold text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded-full border border-amber-400/20">
+                        <span
+                          className="inline-flex items-center gap-1 font-bold px-2 py-0.5 rounded-full"
+                          style={{
+                            color: '#d97706',
+                            background: 'color-mix(in srgb, #f59e0b 12%, var(--surface))',
+                            border: '1px solid color-mix(in srgb, #f59e0b 30%, var(--border))',
+                          }}
+                        >
                           <Lock className="w-3 h-3" />
                           {isAr ? 'مقفل' : 'Locked'}
                         </span>
                       ) : (
-                        <span className="text-emerald-400 bg-emerald-400/10 px-2 py-0.5 rounded-full border border-emerald-400/20">
-                          {row.remaining} <span className="text-slate-400 font-normal">/ {row.limit}</span>
+                        <span style={{ color: 'var(--accent)' }}>
+                          {row.remaining}
+                          <span style={{ color: 'var(--muted)', fontWeight: 500 }}>
+                            {' '}
+                            / {row.limit || '—'}
+                          </span>
                         </span>
                       )}
                     </span>
                   </div>
 
-                  {/* Luxury Progress Bar */}
                   <div
-                    className="h-3 rounded-full overflow-hidden bg-slate-800 p-0.5 border border-slate-700/60"
+                    className="h-2.5 rounded-full overflow-hidden"
+                    style={{ background: 'color-mix(in srgb, var(--muted) 16%, var(--surface))' }}
                     role="progressbar"
                     aria-valuemin={0}
                     aria-valuemax={Math.max(1, row.limit)}
@@ -313,30 +382,41 @@ export const StoreAiQuotaMeter: React.FC<{
                     aria-label={isAr ? row.labelAr : row.labelEn}
                   >
                     <div
-                      className={`h-full rounded-full transition-all duration-700 ease-out bg-gradient-to-r ${
-                        row.locked
-                          ? 'from-amber-500 to-rose-500'
-                          : row.remaining <= 0
-                            ? 'from-rose-500 to-orange-500'
-                            : row.gradient
-                      }`}
+                      className="h-full rounded-full transition-all duration-500"
                       style={{
-                        width: row.locked ? '100%' : `${Math.max(6, usedPct)}%`,
+                        width: row.locked
+                          ? '100%'
+                          : row.limit > 0
+                            ? `${Math.max(row.used > 0 ? 6 : 0, usedPct)}%`
+                            : '0%',
+                        background: row.locked
+                          ? '#f59e0b'
+                          : row.remaining <= 0 && row.limit > 0
+                            ? '#f43f5e'
+                            : 'var(--accent)',
                       }}
                     />
                   </div>
                 </div>
 
-                {/* Subtitle / Quota Status */}
-                <div className="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400 font-medium">
+                <div
+                  className="mt-3 pt-2.5 border-t flex items-center justify-between text-[11px] font-medium"
+                  style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
+                >
                   <span>
                     {row.locked
-                      ? isAr ? 'اضغط للترقية والفتح الفوري' : 'Tap to unlock'
-                      : isAr ? row.subAr : row.subEn}
+                      ? isAr
+                        ? 'اضغط للترقية والفتح'
+                        : 'Tap to unlock'
+                      : isAr
+                        ? row.subAr
+                        : row.subEn}
                   </span>
-                  <span className={row.locked ? 'text-amber-400 font-bold' : 'text-slate-500'}>
+                  <span style={{ color: row.locked ? '#d97706' : 'var(--muted)', fontWeight: row.locked ? 700 : 500 }}>
                     {row.locked
-                      ? isAr ? 'ترقية ←' : 'Upgrade →'
+                      ? isAr
+                        ? 'ترقية ←'
+                        : 'Upgrade →'
                       : `${row.remaining} ${isAr ? 'متبقي' : 'left'}`}
                   </span>
                 </div>

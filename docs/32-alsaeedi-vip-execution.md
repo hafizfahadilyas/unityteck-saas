@@ -15,7 +15,7 @@
 | AS-05 | Vehicle DB admin (brands/models/years) persisted per store_id | PENDING |
 | AS-06 | Interactive customizer → cart/order snapshot audit | PENDING |
 | AS-07 | Full Excel import modes (create/update/create+update) + validation report | PENDING |
-| AS-08 | Page builder / theme customize bleco smoke | PENDING |
+| AS-08 | Page builder / theme customize bleco smoke | DONE (2026-11-28: hero←slider/banners · live categories · booking page · TRANSPORT panels lean · footer contact/cats · lucide 404 lifetime). Baqi: builder real Alsaeedi preview · services CRUD · blog API on home if re-enabled |
 | AS-09 | Blog SEO (3 articles already in blecoStoreData) + live API wire | PENDING |
 | AS-10 | E2E acceptance + trio + deploy (only when user asks) | PENDING |
 

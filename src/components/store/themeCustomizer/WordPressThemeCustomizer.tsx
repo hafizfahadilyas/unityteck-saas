@@ -47,6 +47,7 @@ import {
   Phone,
   HelpCircle,
   Clock,
+  Calendar,
   Compass,
   GripVertical,
   ArrowUp,
@@ -106,7 +107,9 @@ export interface ThemePageMeta {
   descEn: string;
   descAr: string;
   icon: React.ComponentType<{ className?: string }>;
+  /** EN badge text — pair with badgeAr for AR chrome */
   badge?: string;
+  badgeAr?: string;
 }
 
 export const CUSTOMIZER_SECTIONS: CustomizerSectionMeta[] = [
@@ -795,6 +798,7 @@ export const WordPressThemeCustomizer: React.FC<WordPressThemeCustomizerProps> =
           descAr: 'عرض الواجهة المتحرك، مكائن الإسبريسو ومحاصيل القهوة المختصة',
           icon: Home,
           badge: 'Main',
+          badgeAr: 'الرئيسية',
         },
         {
           id: 'products',
@@ -804,6 +808,7 @@ export const WordPressThemeCustomizer: React.FC<WordPressThemeCustomizerProps> =
           descAr: 'مكائن الإسبريسو التجارية، مطاحن القهوة وأدوات الباريستا',
           icon: ShoppingBag,
           badge: 'Shop',
+          badgeAr: 'المتجر',
         },
         {
           id: 'product-detail',
@@ -853,6 +858,7 @@ export const WordPressThemeCustomizer: React.FC<WordPressThemeCustomizerProps> =
           descAr: 'نموذج الطلب المخصص وحقول واتساب',
           icon: Package,
           badge: 'Builder',
+          badgeAr: 'المنشئ',
         },
         {
           id: 'profile',
@@ -908,6 +914,7 @@ export const WordPressThemeCustomizer: React.FC<WordPressThemeCustomizerProps> =
           descAr: 'باقات الورد الطبيعي، التصنيفات الدائرية وأفخم الهدايا',
           icon: Home,
           badge: 'Main',
+          badgeAr: 'الرئيسية',
         },
         {
           id: 'catalog',
@@ -917,6 +924,7 @@ export const WordPressThemeCustomizer: React.FC<WordPressThemeCustomizerProps> =
           descAr: 'جوري هولندي، شوكولاتة باتشي وأطقم الهدايا الفاخرة',
           icon: ShoppingBag,
           badge: 'Shop',
+          badgeAr: 'المتجر',
         },
         {
           id: 'product',
@@ -988,6 +996,7 @@ export const WordPressThemeCustomizer: React.FC<WordPressThemeCustomizerProps> =
           descAr: 'مقصورة القيادة التفاعلية، تلبيسات المقاعد والدعاسات',
           icon: Home,
           badge: 'Main',
+          badgeAr: 'الرئيسية',
         },
         {
           id: 'catalog',
@@ -997,6 +1006,17 @@ export const WordPressThemeCustomizer: React.FC<WordPressThemeCustomizerProps> =
           descAr: 'دعاسات ليزر 7D، تلبيسات جلد نابا ومستلزمات الحماية',
           icon: ShoppingBag,
           badge: 'Shop',
+          badgeAr: 'المتجر',
+        },
+        {
+          id: 'booking',
+          nameEn: 'Automotive Services Booking',
+          nameAr: 'حجز خدمات التنجيد والتركيب',
+          descEn: 'Upholstery appointments & installation slots from dashboard',
+          descAr: 'مواعيد التنجيد والتركيب من لوحة التحكم',
+          icon: Calendar,
+          badge: 'Services',
+          badgeAr: 'الخدمات',
         },
         {
           id: 'product',
@@ -1059,6 +1079,7 @@ export const WordPressThemeCustomizer: React.FC<WordPressThemeCustomizerProps> =
         descAr: 'العروض الرئيسية والعرض المتحرك والمنتجات المميزة',
         icon: Home,
         badge: 'Main',
+        badgeAr: 'الرئيسية',
       },
       {
         id: 'catalog',
@@ -1068,6 +1089,7 @@ export const WordPressThemeCustomizer: React.FC<WordPressThemeCustomizerProps> =
         descAr: 'عرض المنتجات مع خيارات التصفية والترتيب',
         icon: ShoppingBag,
         badge: 'Shop',
+        badgeAr: 'المتجر',
       },
       {
         id: 'product',
@@ -1457,7 +1479,9 @@ export const WordPressThemeCustomizer: React.FC<WordPressThemeCustomizerProps> =
               <div className="space-y-1">
                 <div className="px-2 py-1 flex items-center justify-between gap-2 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
                   <span className="truncate">
-                    {isAr ? `عناصر الصفحة:${activePageMeta.nameAr || activePageMeta.nameEn}` : `Panels for: ${activePageMeta.nameEn}`}
+                    {isAr
+                      ? `عناصر الصفحة: ${activePageMeta.nameAr || activePageMeta.nameEn}`
+                      : `Panels for: ${activePageMeta.nameEn}`}
                   </span>
                   <span className="text-[10px] font-mono text-slate-500 shrink-0">
                     {filteredSections.length} / {orderedPageCatalog.length}
@@ -1488,11 +1512,11 @@ export const WordPressThemeCustomizer: React.FC<WordPressThemeCustomizerProps> =
                         movePanel(dragPanelId, sec.id);
                         setDragPanelId(null);
                       }}
-                      className={`rounded-2xl border transition-all duration-150 flex items-stretch gap-0.5 group min-w-0 ${
+                      className={`u-theme-panel-row rounded-2xl border flex items-stretch gap-0.5 group min-w-0 ${
                         isDragging
-                          ? 'border-indigo-400 bg-indigo-50/80 dark:bg-indigo-950/50 opacity-80 scale-[0.99]'
+                          ? 'border-indigo-400 bg-indigo-50/80 dark:bg-indigo-950/50 opacity-80 scale-[0.99] u-theme-panel-row--drag'
                           : activeSectionId === sec.id
-                            ? 'border-indigo-300 bg-indigo-50/70 dark:bg-indigo-950/40'
+                            ? 'border-indigo-300 bg-indigo-50/70 dark:bg-indigo-950/40 u-theme-panel-row--focus'
                             : 'border-transparent hover:border-slate-200 dark:hover:border-slate-800 bg-transparent hover:bg-slate-100/80 dark:hover:bg-slate-800/80'
                       }`}
                     >
@@ -1534,7 +1558,9 @@ export const WordPressThemeCustomizer: React.FC<WordPressThemeCustomizerProps> =
                             </span>
                             <span className="text-[10px] text-slate-400 dark:text-slate-500 block truncate mt-0.5">
                               {(elementCounts[sec.id] || 0) > 0
-                                ? (isAr ? `${elementCounts[sec.id]}عناصر ·` : `${elementCounts[sec.id]} elements · `)
+                                ? (isAr
+                                    ? `${elementCounts[sec.id]} عناصر · `
+                                    : `${elementCounts[sec.id]} elements · `)
                                 : ''}
                               {isAr ? sec.descAr : sec.descEn}
                             </span>
@@ -1771,7 +1797,7 @@ export const WordPressThemeCustomizer: React.FC<WordPressThemeCustomizerProps> =
                             </div>
 
                             <div className="flex items-center gap-1.5 shrink-0">
-                              {page.badge && (
+                              {(isAr ? page.badgeAr || page.badge : page.badge) && (
                                 <span
                                   className={`text-[9px] font-mono px-1.5 py-0.5 rounded-md ${
                                     isCurrent
@@ -1779,7 +1805,7 @@ export const WordPressThemeCustomizer: React.FC<WordPressThemeCustomizerProps> =
                                       : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
                                   }`}
                                 >
-                                  {page.badge}
+                                  {isAr ? page.badgeAr || page.badge : page.badge}
                                 </span>
                               )}
                               {isCurrent && <Check className="w-3.5 h-3.5 text-white" />}

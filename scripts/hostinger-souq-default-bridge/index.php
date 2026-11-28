@@ -14,16 +14,11 @@ if (str_starts_with($requestPath, '/payment-methods/')) {
     exit;
 }
 if (str_starts_with($requestPath, '/api')) {
-    $apiCandidates = [
-        dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'mieraf-ksa.com' . DIRECTORY_SEPARATOR . 'public_html' . DIRECTORY_SEPARATOR . 'api' . DIRECTORY_SEPARATOR . 'index.php',
-        '/home/u393490678/domains/mieraf-ksa.com/public_html/api/index.php',
-        dirname(__DIR__) . DIRECTORY_SEPARATOR . 'api' . DIRECTORY_SEPARATOR . 'index.php',
-    ];
-    foreach ($apiCandidates as $apiFile) {
-        if (is_file($apiFile)) {
-            require $apiFile;
-            exit;
-        }
+    // Proxy to central gateway (real MySQL) — see api/index.php root-cause note.
+    $proxyFile = __DIR__ . DIRECTORY_SEPARATOR . 'api' . DIRECTORY_SEPARATOR . 'index.php';
+    if (is_file($proxyFile)) {
+        require $proxyFile;
+        exit;
     }
 }
 

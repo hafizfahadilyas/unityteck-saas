@@ -9,18 +9,25 @@ import {
   type GeneralOptionsSettings,
 } from '../../../themes/settings/themeSettingsStore';
 import { themeSettingsBadge } from '../../../utils/themeSettingsChrome';
+import { isSouqCommonTenant } from '../../../themes/souqCommon/isSouqCommonTenant';
+import { getDefaultStoreTheme } from '../../../auth/defaultTheme';
 
 export const GeneralOptionsForm: React.FC = () => {
-  const { activeStore } = useTenant();
+  const { activeStore, storeActiveTheme } = useTenant();
   const { locale } = usePrefs();
   const { toast } = useToast();
   const isAr = locale === 'ar';
+  const themeId =
+    (activeStore?.id && storeActiveTheme?.[activeStore.id]) ||
+    getDefaultStoreTheme(activeStore?.id);
+  const isSouq = isSouqCommonTenant(activeStore, themeId);
 
   const [settings, setSettings] = useState<GeneralOptionsSettings>(() => {
     const full = readAllThemeSettings(activeStore.id, activeStore);
     return full.general;
   });
   const [customOrderEnabled, setCustomOrderEnabled] = useState<boolean>(() => {
+    if (isSouqCommonTenant(activeStore, themeId)) return false;
     const full = readAllThemeSettings(activeStore.id, activeStore);
     return Boolean(full.customOrder?.enabled ?? false);
   });
@@ -40,14 +47,16 @@ export const GeneralOptionsForm: React.FC = () => {
     setSaving(true);
     const full = readAllThemeSettings(activeStore.id, activeStore);
     full.general = settings;
-    full.customOrder = {
-      ...(full.customOrder || {
-        whatsappNumber: '',
-        whatsappMessageAr: 'السلام عليكم، أود الاستفسار وطلب تفصيل ركن قهوة مخصص حسب المقاسات والتصميم',
-        whatsappMessageEn: 'Hello, I would like to inquire about placing a custom coffee corner order.',
-      }),
-      enabled: customOrderEnabled,
-    };
+    if (!isSouq) {
+      full.customOrder = {
+        ...(full.customOrder || {
+          whatsappNumber: '',
+          whatsappMessageAr: 'السلام عليكم، أود الاستفسار وطلب تفصيل ركن قهوة مخصص حسب المقاسات والتصميم',
+          whatsappMessageEn: 'Hello, I would like to inquire about placing a custom coffee corner order.',
+        }),
+        enabled: customOrderEnabled,
+      };
+    }
     writeAllThemeSettings(activeStore.id, full);
 
     setTimeout(() => {
@@ -129,31 +138,92 @@ export const GeneralOptionsForm: React.FC = () => {
             </button>
           </div>
 
-          {/* Custom Order & Bespoke Studio */}
-          <div className="flex items-center justify-between pt-3">
-            <div>
-              <span className="text-xs font-bold flex items-center gap-1.5">
-                <span>{isAr ? 'صفحة الطلب والتفصيل المخصص' : 'Custom Order & Bespoke Studio'}</span>
-                <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-full ${customOrderEnabled ? 'bg-emerald-500/15 text-emerald-600' : 'bg-amber-500/15 text-amber-600'}`}>
-                  {customOrderEnabled ? (isAr ? 'مُفعّل' : 'Active') : (isAr ? 'مخفي (واتساب)' : 'Hidden (WhatsApp)')}
+          {/* Custom Order — coffee / flagship only (never on Souq common) */}
+          {!isSouq && (
+            <div className="flex items-center justify-between pt-3">
+              <div>
+                <span className="text-xs font-bold flex items-center gap-1.5">
+                  <span>{isAr ? 'صفحة الطلب والتفصيل المخصص' : 'Custom Order & Bespoke Studio'}</span>
+                  <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-full ${customOrderEnabled ? 'bg-emerald-500/15 text-emerald-600' : 'bg-amber-500/15 text-amber-600'}`}>
+                    {customOrderEnabled ? (isAr ? 'مُفعّل' : 'Active') : (isAr ? 'مخفي (واتساب)' : 'Hidden (WhatsApp)')}
+                  </span>
                 </span>
-              </span>
-              <span className="text-[11px] text-muted">
-                {isAr
-                  ? 'إظهار استوديو التفصيل الهندسي في المتجر، أو تحويل النقرات تلقائياً إلى واتساب'
-                  : 'Display custom order studio or auto-route clicks directly to WhatsApp concierge'}
-              </span>
+                <span className="text-[11px] text-muted">
+                  {isAr
+                    ? 'إظهار استوديو التفصيل الهندسي في المتجر، أو تحويل النقرات تلقائياً إلى واتساب'
+                    : 'Display custom order studio or auto-route clicks directly to WhatsApp concierge'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCustomOrderEnabled((v) => !v)}
+                className={`w-11 h-6 flex items-center rounded-full p-1 cursor-pointer transition-colors ${
+                  customOrderEnabled ? 'bg-emerald-600 justify-end' : 'bg-slate-300 dark:bg-slate-700 justify-start'
+                }`}
+              >
+                <span className="bg-white w-4 h-4 rounded-full shadow-md transform transition-transform" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setCustomOrderEnabled((v) => !v)}
-              className={`w-11 h-6 flex items-center rounded-full p-1 cursor-pointer transition-colors ${
-                customOrderEnabled ? 'bg-emerald-600 justify-end' : 'bg-slate-300 dark:bg-slate-700 justify-start'
-              }`}
-            >
-              <span className="bg-white w-4 h-4 rounded-full shadow-md transform transition-transform" />
-            </button>
-          </div>
+          )}
+
+          {/* docs/37 · Platform attribution — منصة سوق only */}
+          {isSouq && (
+            <div className="flex items-center justify-between pt-3">
+              <div>
+                <span className="text-xs font-bold block">
+                  {isAr ? 'إظهار نسب منصة سوق' : 'Show Souq Platform attribution'}
+                </span>
+                <span className="text-[11px] text-muted">
+                  {isAr
+                    ? 'عرض نص «مدعوم من منصة سوق» في المتجر — بدون أي علامة خارجية'
+                    : 'Show “Powered by Souq Platform” on the storefront — never third-party brands'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    platformAttribution: !prev.platformAttribution,
+                  }))
+                }
+                className={`w-11 h-6 flex items-center rounded-full p-1 cursor-pointer transition-colors ${
+                  settings.platformAttribution ? 'bg-emerald-600 justify-end' : 'bg-slate-300 justify-start'
+                }`}
+              >
+                <span className="bg-white w-4 h-4 rounded-full shadow-md transform transition-transform" />
+              </button>
+            </div>
+          )}
+
+          {isSouq && (
+            <div className="flex items-center justify-between pt-3">
+              <div>
+                <span className="text-xs font-bold block">
+                  {isAr ? 'أعلمني عند التوفر على بطاقة المنتج' : 'Notify Me on product card'}
+                </span>
+                <span className="text-[11px] text-muted">
+                  {isAr
+                    ? 'إظهار زر التنبيه عندما يكون المنتج غير متوفر'
+                    : 'Show notify button when a product is out of stock'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    notifyMeOnCard: !prev.notifyMeOnCard,
+                  }))
+                }
+                className={`w-11 h-6 flex items-center rounded-full p-1 cursor-pointer transition-colors ${
+                  settings.notifyMeOnCard ? 'bg-emerald-600 justify-end' : 'bg-slate-300 justify-start'
+                }`}
+              >
+                <span className="bg-white w-4 h-4 rounded-full shadow-md transform transition-transform" />
+              </button>
+            </div>
+          )}
 
           {/* Content Protection */}
           <div className="flex items-center justify-between pt-3">
@@ -173,6 +243,35 @@ export const GeneralOptionsForm: React.FC = () => {
               <span className="bg-white w-4 h-4 rounded-full shadow-md transform transition-transform" />
             </button>
           </div>
+
+          {isSouq && (
+            <div className="flex items-center justify-between pt-3">
+              <div>
+                <span className="text-xs font-bold block">
+                  {isAr ? 'شريط إضافة للسلة الثابت على الجوال' : 'Mobile sticky Add to Cart'}
+                </span>
+                <span className="text-[11px] text-muted">
+                  {isAr
+                    ? 'تثبيت زر الشراء أسفل شاشة الجوال في صفحة المنتج'
+                    : 'Pin the purchase bar at the bottom of the product page on mobile'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    mobileStickyAtc: !prev.mobileStickyAtc,
+                  }))
+                }
+                className={`w-11 h-6 flex items-center rounded-full p-1 cursor-pointer transition-colors ${
+                  settings.mobileStickyAtc ? 'bg-emerald-600 justify-end' : 'bg-slate-300 justify-start'
+                }`}
+              >
+                <span className="bg-white w-4 h-4 rounded-full shadow-md transform transition-transform" />
+              </button>
+            </div>
+          )}
 
           {/* Breadcrumb Navigation */}
           <div className="flex items-center justify-between pt-3">

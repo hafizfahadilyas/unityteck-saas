@@ -652,7 +652,9 @@ export const StoreCategories: React.FC = () => {
   }, [activeStore.id]);
 
   useEffect(() => {
-    void load();
+    // Soft: if rows already painted (keep-alive revisit), refresh silent — no Loading flash.
+    void load(rows.length > 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- warm paint only on mount/store change
   }, [load]);
 
   useEffect(() => {

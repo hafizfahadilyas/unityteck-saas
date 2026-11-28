@@ -31,8 +31,8 @@ export function CoffeeBuilderSectionInspector({
             ? 'القائمة الرئيسية — إظهار/إخفاء عناصر الشريط، إضافة روابط، وتبويب القائمة الكبرى للمنتجات. مرّر أو انقر على المكائن/المطاحن في المعاينة.'
             : 'Main Menu — show/hide navbar items, add extra links, and Mega Menu products. Hover or click Machines/Mills in the preview.'
           : isAr
-            ? 'لوحة إعدادات القهوة — نفس تخصيص الثيم (مرجع الواجهة)'
-            : 'Coffee settings panel — same as Theme Customize (ref UI)'}
+            ? 'لوحة إعدادات القهوة — نفس تخصيص الثيم. خلفية القسم والهوامش لا تُعاد رسمها على واجهة هايبرو المقفلة؛ النصوص والصور بعد الحفظ والنشر.'
+            : 'Coffee settings — same as Theme Customize. Section bg/padding are not painted onto locked HiBrew chrome; text/images apply after Save & Publish.'}
       </p>
       <CustomizerSectionForm sectionId={sectionId} isAr={isAr} liveCanvas />
     </div>

@@ -23,7 +23,7 @@ import {
   FileText,
 } from 'lucide-react';
 import { usePrefs } from '../../../i18n/PrefsContext';
-import { WhatsAppBrandIcon } from '../../common/BrandIcons';
+import { OrderSourceIcon, WhatsAppBrandIcon } from '../../common/BrandIcons';
 import { FloatingPopover } from '../../common/FloatingPopover';
 import {
   localizeOrderStatus,
@@ -333,37 +333,43 @@ export const SALES_CHANNEL_ITEMS: ChannelItem[] = [
     id: 'X',
     labelEn: 'X (Twitter)',
     labelAr: 'إكس (تويتر)',
-    icon: <Share2 className="w-3.5 h-3.5 text-slate-700 shrink-0" />,
+    icon: <OrderSourceIcon source="X" className="w-3.5 h-3.5 shrink-0" />,
   },
   {
     id: 'Telegram',
     labelEn: 'Telegram',
     labelAr: 'تيليجرام',
-    icon: <Share2 className="w-3.5 h-3.5 text-sky-500 shrink-0" />,
+    icon: <OrderSourceIcon source="Telegram" className="w-3.5 h-3.5 shrink-0" />,
   },
   {
     id: 'Google Ads',
     labelEn: 'Google Ads',
     labelAr: 'إعلانات جوجل',
-    icon: <Share2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />,
+    icon: <OrderSourceIcon source="Google Ads" className="w-3.5 h-3.5 shrink-0" />,
   },
   {
     id: 'YouTube',
     labelEn: 'YouTube',
     labelAr: 'يوتيوب',
-    icon: <Share2 className="w-3.5 h-3.5 text-rose-600 shrink-0" />,
+    icon: <OrderSourceIcon source="YouTube" className="w-3.5 h-3.5 shrink-0" />,
   },
   {
     id: 'Organic Search',
     labelEn: 'Organic Search',
     labelAr: 'بحث مجاني',
-    icon: <Globe className="w-3.5 h-3.5 text-blue-500 shrink-0" />,
+    icon: <OrderSourceIcon source="Organic Search" className="w-3.5 h-3.5 shrink-0" />,
   },
   {
     id: 'Referral',
     labelEn: 'Referral',
     labelAr: 'إحالة',
     icon: <Share2 className="w-3.5 h-3.5 text-indigo-500 shrink-0" />,
+  },
+  {
+    id: 'AI Assistant',
+    labelEn: 'AI Assistant',
+    labelAr: 'مساعد الذكاء الاصطناعي',
+    icon: <OrderSourceIcon source="AI Assistant" className="w-3.5 h-3.5 shrink-0" />,
   },
   {
     id: 'Other',

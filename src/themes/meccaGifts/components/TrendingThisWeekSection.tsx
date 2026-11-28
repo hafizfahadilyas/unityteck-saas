@@ -3,6 +3,9 @@ import { useApp } from '../context/AppContext';
 import { useTenant } from '../../../context/TenantContext';
 import { ChevronLeft, ChevronRight, ShoppingCart, ShoppingBag, Sparkles } from 'lucide-react';
 import { Product } from '../types';
+import { isSouqCommonTenant } from '../../souqCommon/isSouqCommonTenant';
+import { getDefaultStoreTheme } from '../../../auth/defaultTheme';
+import { SOUQ_PLACEHOLDER_PRODUCT } from '../../souqCommon/souqMediaPlaceholders';
 
 export interface TrendingThisWeekSectionProps {
   blockId?: string;
@@ -42,7 +45,7 @@ export const TrendingThisWeekSection: React.FC<TrendingThisWeekSectionProps> = (
   isBuilderMode = false,
 }) => {
   const { language, products, addToCart, navigateToProduct } = useApp();
-  const { activeStore, currentProducts } = useTenant();
+  const { activeStore, currentProducts, storeActiveTheme } = useTenant();
   const isAr = language === 'ar';
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -65,7 +68,10 @@ export const TrendingThisWeekSection: React.FC<TrendingThisWeekSectionProps> = (
           activeStore.category.toLowerCase().includes('transport'))
     );
 
-  const isSouq = !isCoffee && !isCarStore && activeStore?.id !== 'store-1';
+  const themeId =
+    (activeStore?.id && storeActiveTheme?.[activeStore.id]) ||
+    getDefaultStoreTheme(activeStore?.id);
+  const isSouq = !isCoffee && !isCarStore && isSouqCommonTenant(activeStore, themeId);
 
   // Industry-specific smart fallbacks
   const defaultTitleAr = isCoffee
@@ -186,8 +192,13 @@ export const TrendingThisWeekSection: React.FC<TrendingThisWeekSectionProps> = (
     }
   };
 
+  const souqFont = isSouq ? ({ fontFamily: 'var(--souq-font, Tajawal, sans-serif)' } as const) : undefined;
+
   return (
-    <section className="py-10 sm:py-14 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full transition-colors">
+    <section
+      className="py-10 sm:py-14 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full transition-colors"
+      style={souqFont}
+    >
       {/* Optional Custom Section Banner */}
       {activeBanner && (
         <div className="mb-6 rounded-3xl overflow-hidden shadow-md max-h-48 sm:max-h-64 relative">
@@ -198,7 +209,11 @@ export const TrendingThisWeekSection: React.FC<TrendingThisWeekSectionProps> = (
             loading="lazy" decoding="async"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent flex items-end p-6">
-            <span className="text-white font-bold text-lg sm:text-xl font-serif drop-shadow-sm">
+            <span
+              className={`text-white font-bold text-lg sm:text-xl drop-shadow-sm ${
+                isSouq ? '' : 'font-serif'
+              }`}
+            >
               {isAr ? activeTitleAr : activeTitleEn}
             </span>
           </div>
@@ -206,16 +221,36 @@ export const TrendingThisWeekSection: React.FC<TrendingThisWeekSectionProps> = (
       )}
 
       {/* Header with Title, Subtitle, and Prev / Next Arrow Controls */}
-      <div className="flex items-end justify-between mb-8 pb-3 border-b border-[#ece7de] dark:border-stone-800">
+      <div
+        className={`flex items-end justify-between mb-8 pb-3 border-b ${
+          isSouq
+            ? 'border-[color-mix(in_srgb,var(--souq-primary,#0d9488)_14%,#e5e7eb)]'
+            : 'border-[#ece7de] dark:border-stone-800'
+        }`}
+      >
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <h2 className="text-2xl sm:text-3xl font-bold font-serif text-[#102a1c] dark:text-[#f3e5c8] tracking-tight">
+            <h2
+              className={`text-2xl sm:text-3xl font-bold tracking-tight ${
+                isSouq
+                  ? 'text-[var(--souq-text,#111827)]'
+                  : 'font-serif text-[#102a1c] dark:text-[#f3e5c8]'
+              }`}
+            >
               {isAr ? activeTitleAr : activeTitleEn}
             </h2>
-            <Sparkles className="w-5 h-5 text-amber-500 animate-pulse hidden sm:inline-block" />
+            <Sparkles
+              className={`w-5 h-5 animate-pulse hidden sm:inline-block ${
+                isSouq ? 'text-[var(--souq-accent,#ca8a04)]' : 'text-amber-500'
+              }`}
+            />
           </div>
           {(activeSubtitleAr || activeSubtitleEn) && (
-            <p className="text-xs sm:text-sm text-stone-500 dark:text-stone-400 font-light">
+            <p
+              className={`text-xs sm:text-sm font-light ${
+                isSouq ? 'text-[var(--souq-text-muted,#64748b)]' : 'text-stone-500 dark:text-stone-400'
+              }`}
+            >
               {isAr ? activeSubtitleAr : activeSubtitleEn}
             </p>
           )}
@@ -227,7 +262,11 @@ export const TrendingThisWeekSection: React.FC<TrendingThisWeekSectionProps> = (
               type="button"
               onClick={() => scroll('left')}
               aria-label={isAr ? 'السابق' : 'Previous'}
-              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-[#d6cfc0] dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 hover:bg-[#102a1c] hover:text-white dark:hover:bg-[#d4af37] dark:hover:text-black flex items-center justify-center transition-colors shadow-2xs cursor-pointer active:scale-95"
+              className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full border bg-white dark:bg-stone-800 flex items-center justify-center transition-colors shadow-2xs cursor-pointer active:scale-95 ${
+                isSouq
+                  ? 'border-[color-mix(in_srgb,var(--souq-primary,#0d9488)_25%,#e5e7eb)] text-[var(--souq-primary,#0d9488)] hover:bg-[var(--souq-primary,#0d9488)] hover:text-white'
+                  : 'border-[#d6cfc0] dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:bg-[#102a1c] hover:text-white dark:hover:bg-[#d4af37] dark:hover:text-black'
+              }`}
             >
               {isAr ? (
                 <ChevronRight className="w-4 h-4" />
@@ -239,7 +278,11 @@ export const TrendingThisWeekSection: React.FC<TrendingThisWeekSectionProps> = (
               type="button"
               onClick={() => scroll('right')}
               aria-label={isAr ? 'التالي' : 'Next'}
-              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-[#d6cfc0] dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 hover:bg-[#102a1c] hover:text-white dark:hover:bg-[#d4af37] dark:hover:text-black flex items-center justify-center transition-colors shadow-2xs cursor-pointer active:scale-95"
+              className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full border bg-white dark:bg-stone-800 flex items-center justify-center transition-colors shadow-2xs cursor-pointer active:scale-95 ${
+                isSouq
+                  ? 'border-[color-mix(in_srgb,var(--souq-primary,#0d9488)_25%,#e5e7eb)] text-[var(--souq-primary,#0d9488)] hover:bg-[var(--souq-primary,#0d9488)] hover:text-white'
+                  : 'border-[#d6cfc0] dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:bg-[#102a1c] hover:text-white dark:hover:bg-[#d4af37] dark:hover:text-black'
+              }`}
             >
               {isAr ? (
                 <ChevronLeft className="w-4 h-4" />
@@ -280,44 +323,66 @@ export const TrendingThisWeekSection: React.FC<TrendingThisWeekSectionProps> = (
               <div
                 key={item.id}
                 onClick={() => navigateToProduct(item as any)}
-                className="group min-w-[220px] sm:min-w-[245px] max-w-[265px] bg-white dark:bg-stone-900 rounded-3xl p-3.5 sm:p-4 border border-[#eee8df] dark:border-stone-800 hover:border-[#102a1c]/30 dark:hover:border-[#d4af37]/40 shadow-2xs hover:shadow-lg transition-all duration-300 flex flex-col justify-between cursor-pointer shrink-0"
+                className={`group min-w-[220px] sm:min-w-[245px] max-w-[265px] bg-white dark:bg-stone-900 rounded-3xl p-3.5 sm:p-4 shadow-2xs hover:shadow-lg transition-all duration-300 flex flex-col justify-between cursor-pointer shrink-0 border ${
+                  isSouq
+                    ? 'border-[color-mix(in_srgb,var(--souq-primary,#0d9488)_12%,#e5e7eb)] hover:border-[var(--souq-primary,#0d9488)]'
+                    : 'border-[#eee8df] dark:border-stone-800 hover:border-[#102a1c]/30 dark:hover:border-[#d4af37]/40'
+                }`}
               >
-                {/* Full Image Container (Matches user's reference portrait photo) */}
                 <div
-                  className={`relative rounded-2xl overflow-hidden bg-[#faf8f5] dark:bg-stone-800 mb-3 ${
+                  className={`relative rounded-2xl overflow-hidden mb-3 ${
+                    isSouq
+                      ? 'bg-[color-mix(in_srgb,var(--souq-primary,#0d9488)_8%,#f8fafc)]'
+                      : 'bg-[#faf8f5] dark:bg-stone-800'
+                  } ${
                     aspectMode === 'square'
                       ? 'aspect-square'
                       : aspectMode === 'tall'
                       ? 'aspect-[3/4]'
                       : aspectMode === 'auto'
                       ? 'min-h-[220px]'
-                      : 'aspect-[4/5]' // Default Full Image display
+                      : 'aspect-[4/5]'
                   }`}
                 >
                   <img
-                    src={item.image}
+                    src={item.image || (isSouq ? SOUQ_PLACEHOLDER_PRODUCT : undefined)}
                     alt={name}
                     className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
                     loading="lazy" decoding="async"
                   />
                   {item.badge && (
-                    <span className="absolute top-2.5 start-2.5 text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-black/60 text-white backdrop-blur-xs">
+                    <span
+                      className={`absolute top-2.5 start-2.5 text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full text-white backdrop-blur-xs ${
+                        isSouq ? 'bg-[var(--souq-primary,#0d9488)]' : 'bg-black/60'
+                      }`}
+                    >
                       {item.badge}
                     </span>
                   )}
                 </div>
 
-                {/* Content & Price Row */}
                 <div className="space-y-2 mt-auto">
                   {displayTitle && (
-                    <h3 className="text-xs sm:text-sm font-semibold text-[#1b251e] dark:text-stone-100 line-clamp-1 group-hover:text-[#0d2f24] dark:group-hover:text-[#d4af37] transition-colors">
+                    <h3
+                      className={`text-xs sm:text-sm font-semibold line-clamp-1 transition-colors ${
+                        isSouq
+                          ? 'text-[var(--souq-text,#111827)] group-hover:text-[var(--souq-primary,#0d9488)]'
+                          : 'text-[#1b251e] dark:text-stone-100 group-hover:text-[#0d2f24] dark:group-hover:text-[#d4af37]'
+                      }`}
+                    >
                       {name}
                     </h3>
                   )}
 
                   <div className="flex items-center justify-between pt-1">
                     {displayPrice ? (
-                      <span className="text-sm sm:text-base font-bold text-[#102a1c] dark:text-[#f3e5c8] font-sans tracking-tight">
+                      <span
+                        className={`text-sm sm:text-base font-bold font-sans tracking-tight ${
+                          isSouq
+                            ? 'text-[var(--souq-primary,#0d9488)]'
+                            : 'text-[#102a1c] dark:text-[#f3e5c8]'
+                        }`}
+                      >
                         {isAr ? `${item.price}⃁` : `⃁ ${item.price}`}
                       </span>
                     ) : (
@@ -332,7 +397,11 @@ export const TrendingThisWeekSection: React.FC<TrendingThisWeekSectionProps> = (
                           addToCart(item as any, 1);
                         }}
                         aria-label={isAr ? 'أضف إلى السلة' : 'Add to cart'}
-                        className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-[#d6cfc0] dark:border-stone-700 bg-white dark:bg-stone-800 text-[#102a1c] dark:text-stone-200 hover:bg-[#102a1c] hover:text-white dark:hover:bg-[#d4af37] dark:hover:text-black flex items-center justify-center transition-all cursor-pointer shadow-2xs active:scale-95"
+                        className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full border bg-white dark:bg-stone-800 flex items-center justify-center transition-all cursor-pointer shadow-2xs active:scale-95 ${
+                          isSouq
+                            ? 'border-[color-mix(in_srgb,var(--souq-primary,#0d9488)_25%,#e5e7eb)] text-[var(--souq-primary,#0d9488)] hover:bg-[var(--souq-primary,#0d9488)] hover:text-white'
+                            : 'border-[#d6cfc0] dark:border-stone-700 text-[#102a1c] dark:text-stone-200 hover:bg-[#102a1c] hover:text-white dark:hover:bg-[#d4af37] dark:hover:text-black'
+                        }`}
                       >
                         <ShoppingCart className="w-4 h-4" />
                       </button>

@@ -246,7 +246,8 @@ export async function submitAiPaymentProof(
   return apiFetch('/ai-suite/payment/submit', {
     method: 'POST',
     storeId,
-    body: payload,
+    // Body store_id required on shared hosts (mieraf host-default is store-coffee).
+    body: { ...payload, store_id: storeId },
   });
 }
 

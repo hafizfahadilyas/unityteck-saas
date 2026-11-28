@@ -45,6 +45,7 @@ export const STORE_NAV_KEYS: Record<string, DictKey> = {
   orders: 'navOrders',
   invoices: 'navInvoices',
   products: 'navProducts',
+  inventory: 'navInventory',
   media: 'navMediaLibrary',
   canva: 'navDesignStudio',
   'growth-advisor': 'navGrowthAdvisor',

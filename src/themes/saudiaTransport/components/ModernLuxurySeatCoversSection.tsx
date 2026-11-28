@@ -32,6 +32,13 @@ interface ModernLuxurySeatCoversSectionProps {
   loading?: boolean;
   currentProducts?: Product[];
   onSelectProduct: (product: Product, currentImage?: string, activeColor?: SeatColorOption) => void;
+  /** Opens isolated single-product URL (Page Builder PDP) */
+  onGoToProductPage?: (
+    product: Product,
+    mode: 'product' | 'product-buy',
+    activeColor?: SeatColorOption,
+    currentImage?: string,
+  ) => void;
   onOpenWhatsApp: (product: Product, selectedColor?: SeatColorOption, finalPrice?: number, customMsg?: string) => void;
   onAddToCart: (product: Product, qty: number, color?: SeatColorOption) => void;
   onViewAll: () => void;
@@ -77,6 +84,7 @@ const ModernLuxurySeatCoversSectionComponent: React.FC<ModernLuxurySeatCoversSec
   loading = false,
   currentProducts,
   onSelectProduct,
+  onGoToProductPage,
   onOpenWhatsApp,
   onAddToCart,
   onViewAll,
@@ -86,8 +94,6 @@ const ModernLuxurySeatCoversSectionComponent: React.FC<ModernLuxurySeatCoversSec
   const [activeBrandTab, setActiveBrandTab] = useState<string>('all');
   const [activeMaterialTab, setActiveMaterialTab] = useState<string>('all');
   const [localSelectedColors, setLocalSelectedColors] = useState<Record<string, SeatColorOption>>({});
-  const [addedAnimationId, setAddedAnimationId] = useState<string | null>(null);
-
   const filteredSeats = useMemo(() => {
     return seats.filter((product) => {
       if (activeBrandTab === 'toyota') {
@@ -175,12 +181,17 @@ const ModernLuxurySeatCoversSectionComponent: React.FC<ModernLuxurySeatCoversSec
     setLocalSelectedColors((prev) => ({ ...prev, [productId]: color }));
   };
 
-  const handleAddToCartWithFeedback = (product: Product, activeColor: SeatColorOption) => {
-    onAddToCart(product, 1, activeColor);
-    setAddedAnimationId(product.id);
-    setTimeout(() => {
-      setAddedAnimationId(null);
-    }, 1800);
+  const openProductPage = (
+    product: Product,
+    mode: 'product' | 'product-buy',
+    activeColor: SeatColorOption,
+    currentImage?: string,
+  ) => {
+    if (onGoToProductPage) {
+      onGoToProductPage(product, mode, activeColor, currentImage);
+      return;
+    }
+    onSelectProduct(product, currentImage, activeColor);
   };
 
   return (
@@ -392,7 +403,7 @@ const ModernLuxurySeatCoversSectionComponent: React.FC<ModernLuxurySeatCoversSec
                   </div>
 
                   <h4
-                    onClick={() => onSelectProduct(liveProduct, currentImage, activeColor)}
+                    onClick={() => openProductPage(liveProduct, 'product-buy', activeColor, currentImage)}
                     className="min-h-[2.5rem] cursor-pointer text-xs font-bold leading-snug text-slate-900 line-clamp-2 hover:text-amber-800 sm:text-sm"
                   >
                     {isAr ? liveProduct.nameAr || liveProduct.name : liveProduct.nameEn || liveProduct.name}
@@ -458,7 +469,7 @@ const ModernLuxurySeatCoversSectionComponent: React.FC<ModernLuxurySeatCoversSec
                   <div className="flex shrink-0 items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => onSelectProduct(liveProduct, currentImage, activeColor)}
+                      onClick={() => openProductPage(liveProduct, 'product-buy', activeColor, currentImage)}
                       className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-2xl bg-[#faede4] text-[#915f3c] transition hover:bg-[#915f3c] hover:text-white shadow-2xs"
                       title={isAr ? 'تخصيص' : 'Customize'}
                       aria-label={isAr ? 'تخصيص' : 'Customize'}
@@ -481,20 +492,12 @@ const ModernLuxurySeatCoversSectionComponent: React.FC<ModernLuxurySeatCoversSec
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleAddToCartWithFeedback(liveProduct, activeColor)}
-                      className={`inline-flex h-9 min-w-9 cursor-pointer items-center justify-center gap-1 rounded-2xl px-3 text-[11px] font-black transition shadow-2xs ${
-                        addedAnimationId === liveProduct.id
-                          ? 'bg-emerald-600 text-white'
-                          : 'bg-[#915f3c] text-white hover:bg-[#7e5233]'
-                      }`}
+                      onClick={() => openProductPage(liveProduct, 'product-buy', activeColor, currentImage)}
+                      className="inline-flex h-9 min-w-9 cursor-pointer items-center justify-center gap-1 rounded-2xl px-3 text-[11px] font-black transition shadow-2xs bg-[#915f3c] text-white hover:bg-[#7e5233]"
                       title={isAr ? 'إضافة للسلة' : 'Add to cart'}
                       aria-label={isAr ? 'إضافة للسلة' : 'Add to cart'}
                     >
-                      {addedAnimationId === liveProduct.id ? (
-                        <Check className="h-4 w-4 text-white" />
-                      ) : (
-                        <Plus className="h-4 w-4 text-white" />
-                      )}
+                      <Plus className="h-4 w-4 text-white" />
                     </button>
                   </div>
                 </div>

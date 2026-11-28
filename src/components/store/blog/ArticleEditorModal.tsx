@@ -260,14 +260,15 @@ export const ArticleEditorModal: React.FC<ArticleEditorModalProps> = ({
             onChange={setContent}
             placeholder={
               isAr
-                ? 'اكتب المقال مع العناوين والتنسيق والصور والروابط...'
-                : 'Write your full article with headings, formatting, images, and links...'
+                ? 'اكتب المقال مع العناوين والتنسيق والصور والفيديو والروابط...'
+                : 'Write your full article with headings, formatting, images, embeds, and links...'
             }
             minHeight={220}
             rows={10}
             isAr={isAr}
             enableHeadings
             enableMedia
+            enableAdvanced
             mediaFolder="marketing"
           />
 

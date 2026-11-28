@@ -1,0 +1,19 @@
+{
+  "store_id": "store-bleco",
+  "customer_name": "Guest Bleco QA",
+  "customer_phone": "0551234567",
+  "total_amount": 380,
+  "currency": "SAR",
+  "delivery_location": "مكة المكرمة - حي الزاهر",
+  "payment_method": "Cash on Delivery",
+  "payment_status": "pending",
+  "status": "pending",
+  "items": [
+    {
+      "product_id": "prod-mat-diamond",
+      "name": "Diamond floors",
+      "quantity": 1,
+      "price": 380
+    }
+  ]
+}

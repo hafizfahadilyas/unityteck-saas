@@ -15,6 +15,7 @@ import { fileURLToPath } from 'url';
 import http from 'http';
 import https from 'https';
 import dotenv from 'dotenv';
+import { acquireDeployLock } from './deploy-lock.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -236,6 +237,8 @@ async function deploy() {
     process.exit(1);
   }
 
+  const releaseLock = acquireDeployLock(`hostinger:${requested}`);
+  try {
   // Always ship clean SPA .htaccess — never Hostinger LiteShield verifycaptcha:drop
   // (that block returns site-wide 403 when reCAPTCHA free quota is exceeded).
   const htaccessSource = path.join(rootDir, 'public', '.htaccess');
@@ -329,6 +332,9 @@ async function deploy() {
   console.log('\nDeploy finished. Store data stays isolated by store id.');
   console.log('Central upload covers coffee, car, and new stores on that account.');
   console.log('Flowers upload covers only the flowers Hostinger.');
+  } finally {
+    releaseLock();
+  }
 }
 
 deploy().catch((err) => {

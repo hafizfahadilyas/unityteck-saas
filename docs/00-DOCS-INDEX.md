@@ -69,6 +69,7 @@ Yeh index **poori docs folder** ko task ke hisaab se arrange karti hai. Naye age
 | `19-phase3.3-categories.md` | Categories |
 | `SHIPPING_COURIER_PAYMENT_INTEGRATION_GUIDE.md` | Shipping / courier / pay |
 | **`43-shipping-payment-checkout-zone-execution.md`** | **SPC-xx: zones → calculate → checkout fee + payments (lifetime lock)** |
+| **`45-triple-chat-baqi-execution.md`** | **3 parallel chats board:** SPC-07 · Inventory C6–C8 · Blog+Theme BAQI (Done/Now/Next) |
 | **`42-commerce-a2z-bugfix-steps.md`** | **A–Z commerce bug steps + test gates** (Bleco `/bleco` temp path) |
 | `25-marketing-hub-campaigns-and-promotions-guide.md` | Marketing hub |
 | `26-reporting-business-intelligence-and-analytics-guide.md` | Reports / BI |

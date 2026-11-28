@@ -55,15 +55,17 @@ export interface StoreSocialPublisherProps {
 }
 
 // ── OFFICIAL BRANDED SVG ICONS ──
-const InstagramIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
+const InstagramIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => {
+  const gid = React.useId().replace(/:/g, '');
+  return (
   <svg className={className} viewBox="0 0 24 24" fill="none">
-    <rect width="24" height="24" rx="6" fill="url(#ig-grad)" />
+    <rect width="24" height="24" rx="6" fill={`url(#ig-grad-${gid})`} />
     <path
       d="M12 7C9.24 7 7 9.24 7 12s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zm0 8.2A3.2 3.2 0 1112 8.8a3.2 3.2 0 010 6.4zm5.1-8.5a1.1 1.1 0 11-2.2 0 1.1 1.1 0 012.2 0z"
       fill="#ffffff"
     />
     <defs>
-      <radialGradient id="ig-grad" cx="20%" cy="100%" r="140%">
+      <radialGradient id={`ig-grad-${gid}`} cx="20%" cy="100%" r="140%">
         <stop offset="0%" stopColor="#fdf497" />
         <stop offset="20%" stopColor="#fdf497" />
         <stop offset="40%" stopColor="#fd5949" />
@@ -72,7 +74,8 @@ const InstagramIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-5'
       </radialGradient>
     </defs>
   </svg>
-);
+  );
+};
 
 const FacebookIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
   <svg className={className} viewBox="0 0 24 24" fill="none">
@@ -195,10 +198,6 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
       ]);
       setAccounts(a);
       setPosts(p);
-
-      if (!composeImage && currentProducts.length > 0 && currentProducts[0].image) {
-        setComposeImage(currentProducts[0].image);
-      }
     } catch (err) {
       toast(
         err instanceof Error
@@ -211,64 +210,28 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
     } finally {
       setLoading(false);
     }
-  }, [activeStore.id, isAr, toast, composeImage, currentProducts]);
+  }, [activeStore.id, isAr, toast]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const handleOneClickConnect = async (customHandle?: string) => {
-    if (!isLiveSocialPlatform(formPlatform)) {
-      toast(
-        isAr ? 'قريباً — هذه المنصة غير مدعومة بعد' : 'Coming Soon — this platform is not supported yet',
-        'info',
-      );
-      return;
-    }
+  // Seed composer preview once from catalog — never re-trigger account/posts fetch
+  useEffect(() => {
+    if (composeImage) return;
+    const first = currentProducts.find((p) => Boolean(p.image));
+    if (first?.image) setComposeImage(first.image);
+  }, [composeImage, currentProducts]);
 
-    setBusy(true);
-    try {
-      const raw = (customHandle || accountHandle || '').trim();
-      const cleanHandle = raw
-        ? (raw.startsWith('@') ? raw : `@${raw}`)
-        : `@${activeStore.slug || activeStore.id}_official`;
-
-      const autoToken = `live_${formPlatform}_${activeStore.id}_${Date.now()}`;
-      const autoId = `${formPlatform}_${Date.now()}`;
-
-      await upsertSocialAccount(activeStore.id, {
-        platform: formPlatform,
-        access_token: token.trim().length >= 10 ? token.trim() : autoToken,
-        handle: cleanHandle,
-        account_name: accountName.trim() || `${activeStore.name} Official`,
-        page_id: formPlatform === 'facebook' ? (pageId.trim() || autoId) : undefined,
-        ig_user_id: formPlatform === 'instagram' ? (igUserId.trim() || autoId) : undefined,
-        followers_count: '0',
-        test: false,
-      });
-
-      // Auto-sync store profile media, posts & engagement directly into dashboard
-      await autoSyncStoreSocialMedia(activeStore.id, formPlatform, cleanHandle, activeStore.name);
-
-      setIsConnectModalOpen(false);
-      setToken('');
-      setAccountHandle('');
-      setAccountName('');
-      setPageId('');
-      setIgUserId('');
-      setShowDevMode(false);
-      toast(
-        isAr
-          ? `تم ربط حساب ${platformLabel(formPlatform, true)} بنجاح وتمت مزامنة الوسائط والتقارير!`
-          : `${platformLabel(formPlatform, false)} connected! Media, posts & analytics synchronized successfully.`,
-        'success',
-      );
-      await load();
-    } catch (err) {
-      toast(err instanceof Error ? err.message : isAr ? 'فشل الاتصال' : 'Connect failed', 'error');
-    } finally {
-      setBusy(false);
-    }
+  const openConnectForPlatform = (platform: SocialPlatform) => {
+    setFormPlatform(platform);
+    setToken('');
+    setAccountHandle('');
+    setAccountName('');
+    setPageId('');
+    setIgUserId('');
+    setShowDevMode(false);
+    setIsConnectModalOpen(true);
   };
 
   const handleConnectAccount = async () => {
@@ -308,12 +271,20 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
         test: true,
       });
 
+      await autoSyncStoreSocialMedia(
+        activeStore.id,
+        formPlatform,
+        accountHandle.trim() || `@${activeStore.slug || activeStore.id}`,
+        activeStore.name,
+      );
+
       setIsConnectModalOpen(false);
       setToken('');
       setAccountHandle('');
       setAccountName('');
       setPageId('');
       setIgUserId('');
+      setShowDevMode(false);
       toast(
         isAr
           ? `تم ربط حساب ${platformLabel(formPlatform, true)} بنجاح بعد التحقق المباشر`
@@ -464,47 +435,59 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
     }, 0);
 
   const totalReach = posts.reduce((acc, p) => acc + (p.reach_count || 0), 0);
+  const mediaPreviewUrl =
+    composeMediaType === 'video' ? composeVideo : composeMediaType === 'image' ? composeImage : '';
 
   return (
     <div
-      className="u-page u-social-hub-page p-4 sm:p-6 space-y-6 max-w-7xl mx-auto select-none w-full min-w-0"
+      className="u-page u-social-hub-page p-3 xs:p-4 sm:p-6 space-y-5 sm:space-y-6 max-w-7xl mx-auto select-none w-full min-w-0 overflow-x-hidden"
       style={{ fontFamily: 'var(--font-ui)', color: 'var(--text)' }}
       dir={isAr ? 'rtl' : 'ltr'}
     >
       {/* Standalone Social Publishing page header */}
-      <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b" style={{ borderColor: 'var(--border)' }}>
-        <div className="min-w-0">
-          <div className="flex items-center gap-3">
+      <div
+        className="u-social-hub-header flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4 pb-4 border-b"
+        style={{ borderColor: 'var(--border)' }}
+      >
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start gap-3">
             <div
-              className="w-12 h-12 rounded-2xl text-white flex items-center justify-center shadow-lg shrink-0"
+              className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl text-white flex items-center justify-center shadow-lg shrink-0"
               style={{ background: 'var(--portal-cta)' }}
             >
-              <Share2 className="w-6 h-6" />
+              <Share2 className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-lg sm:text-xl font-black" style={{ color: 'var(--text)' }}>
+                <h1 className="text-base sm:text-xl font-black leading-tight" style={{ color: 'var(--text)' }}>
                   {isAr ? 'النشر الاجتماعي' : 'Social Publishing'}
                 </h1>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
+                <span
+                  className="px-2.5 py-0.5 rounded-full text-[10px] font-black truncate max-w-[12rem] sm:max-w-none border"
+                  style={{
+                    background: 'color-mix(in srgb, var(--accent) 14%, transparent)',
+                    color: 'var(--accent)',
+                    borderColor: 'color-mix(in srgb, var(--accent) 35%, transparent)',
+                  }}
+                >
                   {activeStore.name}
                 </span>
               </div>
-              <p className="text-sm mt-0.5 font-semibold" style={{ color: 'var(--muted)' }}>
+              <p className="text-xs sm:text-sm mt-1 font-semibold leading-relaxed" style={{ color: 'var(--muted)' }}>
                 {isAr
-                  ? 'ربط إنستغرام، فيسبوك، تيك توك، وسناب شات عبر واجهات API الرسمية، ثم جدولة المنشورات أو نشرها فوراً.'
+                  ? 'ربط إنستغرام، فيسبوك، تيك توك، وسناب شات عبر واجهات البرمجة الرسمية، ثم جدولة المنشورات أو نشرها فوراً.'
                   : 'Connect Instagram, Facebook, TikTok, and Snapchat via official APIs, then schedule or publish live per store.'}
               </p>
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
           {onNavigateTab && (
             <button
               type="button"
               onClick={() => onNavigateTab('media')}
-              className="unity-btn-primary px-4 py-2 rounded-xl text-xs font-black flex items-center gap-2 cursor-pointer hover:brightness-110 transition-all"
+              className="unity-btn-primary flex-1 sm:flex-none px-3 sm:px-4 py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-2 cursor-pointer hover:brightness-110 transition-all min-h-[42px]"
             >
               <Layers className="w-4 h-4" />
               <span>{isAr ? 'مكتبة الوسائط' : 'Media Library'}</span>
@@ -514,7 +497,7 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
             type="button"
             onClick={() => void load()}
             disabled={loading || busy}
-            className="px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs"
+            className="px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-xs min-h-[42px] shrink-0"
             style={{
               border: '1px solid var(--border)',
               background: 'var(--surface)',
@@ -522,77 +505,91 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
             }}
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>{isAr ? 'تحديث' : 'Refresh'}</span>
+            <span className="hidden xs:inline sm:inline">{isAr ? 'تحديث' : 'Refresh'}</span>
           </button>
         </div>
       </div>
 
-      {/* KPIs only after a section is opened — 100% Readable High-Contrast */}
+      {/* KPIs only after a section is opened */}
       {activeTab !== null ? (
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="p-4 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-1 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-400">
-            <span>{isAr ? 'الحسابات المتصلة' : 'Connected Channels'}</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-          </div>
-          <div className="text-2xl font-black font-mono text-slate-900 dark:text-white">
-            {accounts.filter((a) => a.is_connected).length} / {accounts.length}
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-1 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-400">
-            <span>{isAr ? 'إجمالي المتابعين' : 'Total Audience'}</span>
-            <Users className="w-4 h-4 text-emerald-500" />
-          </div>
-          <div className="text-2xl font-black font-mono text-slate-900 dark:text-white">
-            {totalFollowers > 1000 ? `${(totalFollowers / 1000).toFixed(1)}K` : totalFollowers}
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-1 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-400">
-            <span>{isAr ? 'المنشورات المجدولة' : 'Scheduled Queue'}</span>
-            <CalendarClock className="w-4 h-4 text-amber-500" />
-          </div>
-          <div className="text-2xl font-black font-mono text-slate-900 dark:text-white">
-            {scheduledPosts.length}
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-1 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-400">
-            <span>{isAr ? 'إجمالي الوصول' : 'Total Reach'}</span>
-            <TrendingUp className="w-4 h-4 text-sky-500" />
-          </div>
-          <div className="text-2xl font-black font-mono text-slate-900 dark:text-white">
-            {totalReach > 1000 ? `${(totalReach / 1000).toFixed(1)}K` : totalReach}
-          </div>
-        </div>
+      <div className="u-social-inner-kpis grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+        {[
+          {
+            label: isAr ? 'الحسابات المتصلة' : 'Connected Channels',
+            value: `${accounts.filter((a) => a.is_connected).length} / ${accounts.filter((a) => a.supported).length || accounts.length}`,
+            icon: CheckCircle2,
+            tone: 'text-emerald-500',
+          },
+          {
+            label: isAr ? 'إجمالي المتابعين' : 'Total Audience',
+            value: totalFollowers > 1000 ? `${(totalFollowers / 1000).toFixed(1)}K` : String(totalFollowers),
+            icon: Users,
+            tone: 'text-emerald-500',
+          },
+          {
+            label: isAr ? 'المنشورات المجدولة' : 'Scheduled Queue',
+            value: String(scheduledPosts.length),
+            icon: CalendarClock,
+            tone: 'text-amber-500',
+          },
+          {
+            label: isAr ? 'إجمالي الوصول' : 'Total Reach',
+            value: totalReach > 1000 ? `${(totalReach / 1000).toFixed(1)}K` : String(totalReach),
+            icon: TrendingUp,
+            tone: 'text-sky-500',
+          },
+        ].map((kpi) => {
+          const Icon = kpi.icon;
+          return (
+            <div
+              key={kpi.label}
+              className="p-3 sm:p-4 rounded-2xl border space-y-1 shadow-xs min-w-0"
+              style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+            >
+              <div className="flex items-center justify-between gap-1 text-[10px] sm:text-xs font-bold" style={{ color: 'var(--muted)' }}>
+                <span className="truncate">{kpi.label}</span>
+                <Icon className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${kpi.tone}`} />
+              </div>
+              <div className="text-xl sm:text-2xl font-black font-mono" style={{ color: 'var(--text)' }}>
+                {loading ? '…' : kpi.value}
+              </div>
+            </div>
+          );
+        })}
       </div>
+      ) : null}
+
+      {loading && activeTab !== null ? (
+        <div
+          className="p-4 rounded-2xl border text-xs font-bold flex items-center gap-2"
+          style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--muted)' }}
+          aria-busy="true"
+        >
+          <RefreshCw className="w-3.5 h-3.5 animate-spin" style={{ color: 'var(--accent)' }} />
+          <span>{isAr ? 'جارٍ تحميل بيانات المنصات…' : 'Loading live platform data…'}</span>
+        </div>
       ) : null}
 
       {/* Hub: ONLY big buttons. Section open: back + data. */}
       {activeTab === null ? (
         <div className="space-y-6">
-          {/* Section A: Multi-Channel Platform Insights & Management (Instagram, Facebook, TikTok) */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-emerald-500" />
-                  <span>{isAr ? 'مراكز القنوات المتخصصة والتقارير الحية' : 'Platform Insights & Creator Hubs'}</span>
+          {/* Section A: Multi-Channel Platform Insights & Management */}
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-base sm:text-lg font-black flex items-center gap-2" style={{ color: 'var(--text)' }}>
+                  <Sparkles className="w-5 h-5 shrink-0" style={{ color: 'var(--accent)' }} />
+                  <span>{isAr ? 'مراكز القنوات والتقارير الحية' : 'Platform Insights & Creator Hubs'}</span>
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-sm font-semibold mt-1 leading-relaxed" style={{ color: 'var(--muted)' }}>
                   {isAr
-                    ? 'افتح مركز كل منصة للاطلاع على تحليلات الحساب، جدولة المنشورات، ومتابعة التفاعل الحقيقي.'
-                    : 'Open each dedicated platform hub for account insights, targeted scheduling, and real engagement.'}
+                    ? 'اضغط «ربط» لربط الحساب الحقيقي عبر واجهة المنصة، ثم افتح التحليلات أو النشر لهذا المتجر فقط.'
+                    : 'Tap Connect to link a real platform account, then open insights or publish for this store only.'}
                 </p>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              {/* Global Unified Platform Hub Cards (Instagram, Facebook, TikTok, Snapchat) */}
+            <div className="u-social-platform-grid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
               {[
                 {
                   platform: 'instagram' as SocialPlatform,
@@ -601,9 +598,7 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                   metric1: { ar: 'المتابعون', en: 'Audience' },
                   metric2: { ar: 'الوصول', en: 'Reach' },
                   metric3: { ar: 'المنشورات', en: 'Posts' },
-                  iconBg: 'bg-gradient-to-tr from-amber-500 via-rose-500 to-purple-600',
-                  postBtnBg: 'bg-gradient-to-r from-pink-600 to-purple-600',
-                  borderAccent: 'border-pink-200/80 dark:border-pink-900/40 hover:border-pink-400',
+                  accent: '#E1306C',
                   metricColor: 'text-pink-600 dark:text-pink-400',
                   postColor: 'text-purple-600 dark:text-purple-400',
                 },
@@ -614,11 +609,9 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                   metric1: { ar: 'المعجبون', en: 'Page Likes' },
                   metric2: { ar: 'الوصول', en: 'Reach' },
                   metric3: { ar: 'المنشورات', en: 'Posts' },
-                  iconBg: 'bg-[#1877F2]',
-                  postBtnBg: 'bg-[#1877F2]',
-                  borderAccent: 'border-blue-200/80 dark:border-blue-900/40 hover:border-blue-400',
+                  accent: '#1877F2',
                   metricColor: 'text-blue-600 dark:text-blue-400',
-                  postColor: 'text-blue-800 dark:text-blue-300',
+                  postColor: 'text-blue-700 dark:text-blue-300',
                 },
                 {
                   platform: 'tiktok' as SocialPlatform,
@@ -627,11 +620,9 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                   metric1: { ar: 'المتابعون', en: 'Followers' },
                   metric2: { ar: 'مشاهدات', en: 'Views' },
                   metric3: { ar: 'فيديوهات', en: 'Reels' },
-                  iconBg: 'bg-black border border-white/20',
-                  postBtnBg: 'bg-gradient-to-r from-cyan-500 to-pink-500',
-                  borderAccent: 'border-slate-300 dark:border-slate-700 hover:border-cyan-400',
+                  accent: '#111111',
                   metricColor: 'text-pink-500 dark:text-pink-400',
-                  postColor: 'text-cyan-500 dark:text-cyan-400',
+                  postColor: 'text-cyan-600 dark:text-cyan-400',
                 },
                 {
                   platform: 'snapchat' as SocialPlatform,
@@ -640,11 +631,9 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                   metric1: { ar: 'المشتركون', en: 'Subscribers' },
                   metric2: { ar: 'المشاهدات', en: 'Spotlight' },
                   metric3: { ar: 'القصص', en: 'Stories' },
-                  iconBg: 'bg-[#FFFC00] text-black border border-amber-300',
-                  postBtnBg: 'bg-amber-400 text-slate-900',
-                  borderAccent: 'border-amber-200/80 dark:border-amber-900/40 hover:border-amber-400',
+                  accent: '#F7C600',
                   metricColor: 'text-amber-600 dark:text-amber-400',
-                  postColor: 'text-yellow-600 dark:text-yellow-400',
+                  postColor: 'text-yellow-700 dark:text-yellow-400',
                 },
               ].map((pCard) => {
                 const acc = accounts.find((a) => a.platform === pCard.platform);
@@ -664,74 +653,103 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                 return (
                   <div
                     key={pCard.platform}
-                    className={`p-5 rounded-3xl border bg-white dark:bg-slate-900 shadow-xs hover:shadow-lg transition-all flex flex-col justify-between group relative overflow-hidden ${pCard.borderAccent}`}
+                    className="u-social-platform-card p-4 sm:p-5 rounded-[1.35rem] border flex flex-col justify-between group relative overflow-hidden min-h-[248px]"
+                    style={{
+                      background: 'var(--surface)',
+                      borderColor: 'var(--border)',
+                      boxShadow: 'var(--card-shadow)',
+                    }}
                   >
-                    <div className="flex items-start justify-between gap-2">
+                    <span
+                      className="absolute inset-x-0 top-0 h-1 opacity-90"
+                      style={{ background: pCard.accent }}
+                      aria-hidden
+                    />
+
+                    <div className="flex items-start justify-between gap-2 pt-1">
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className={`w-12 h-12 rounded-2xl p-2 text-white flex items-center justify-center shadow-md shrink-0 ${pCard.iconBg}`}>
-                          {renderPlatformLogo(pCard.platform, 'w-7 h-7')}
+                        <div
+                          className="u-social-brand-icon w-12 h-12 sm:w-[3.25rem] sm:h-[3.25rem] rounded-full flex items-center justify-center shrink-0"
+                          style={{
+                            background: 'var(--surface)',
+                            border: `2px solid ${pCard.accent}66`,
+                            boxShadow: '0 4px 14px color-mix(in srgb, var(--text) 12%, transparent)',
+                          }}
+                        >
+                          {renderPlatformLogo(pCard.platform, 'w-8 h-8 sm:w-9 sm:h-9')}
                         </div>
                         <div className="min-w-0">
-                          <h3 className="text-sm font-black text-slate-900 dark:text-white truncate">
+                          <h3 className="text-sm sm:text-[0.95rem] font-black truncate leading-snug" style={{ color: 'var(--text)' }}>
                             {isAr ? pCard.titleAr : pCard.titleEn}
                           </h3>
-                          <div className="text-xs font-mono font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1 mt-0.5">
+                          <div
+                            className="text-xs font-mono font-bold flex items-center gap-1 mt-0.5"
+                            style={{ color: isConn ? 'var(--accent)' : 'var(--muted)' }}
+                          >
                             <span className="truncate">{displayHandle}</span>
-                            {isConn && <CheckCircle2 className="w-3.5 h-3.5 text-sky-500 fill-sky-500 shrink-0" />}
+                            {isConn && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />}
                           </div>
                         </div>
                       </div>
 
                       {isConn ? (
-                        <span className="px-2.5 py-1 rounded-full text-[10px] font-black border border-emerald-300 dark:border-emerald-700 bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 flex items-center gap-1.5 shrink-0 shadow-2xs">
+                        <span
+                          className="px-3 py-1.5 rounded-full text-xs font-black border flex items-center gap-1.5 shrink-0 min-h-[34px]"
+                          style={{
+                            borderColor: 'color-mix(in srgb, #10b981 45%, var(--border))',
+                            background: 'color-mix(in srgb, #10b981 14%, var(--surface))',
+                            color: '#047857',
+                          }}
+                        >
                           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                          <span>{isAr ? 'متصل' : 'Active'}</span>
+                          <span>{isAr ? 'متصل' : 'Connected'}</span>
                         </span>
                       ) : (
                         <button
                           type="button"
-                          onClick={() => {
-                            setFormPlatform(pCard.platform);
-                            setIsConnectModalOpen(true);
+                          onClick={() => openConnectForPlatform(pCard.platform)}
+                          className="u-social-connect-btn px-3.5 py-2 rounded-full text-xs font-black border flex items-center gap-1.5 shrink-0 transition-all cursor-pointer active:scale-95 min-h-[36px]"
+                          style={{
+                            borderColor: 'var(--border)',
+                            background: 'var(--surface)',
+                            color: 'var(--text)',
+                            boxShadow: '0 1px 3px color-mix(in srgb, var(--text) 10%, transparent)',
                           }}
-                          className="px-3 py-1 rounded-full text-[11px] font-black border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 dark:bg-slate-800 dark:hover:bg-emerald-950 dark:hover:text-emerald-300 text-slate-700 dark:text-slate-200 flex items-center gap-1 shrink-0 transition-all cursor-pointer shadow-xs active:scale-95"
+                          aria-label={isAr ? `ربط ${platformLabel(pCard.platform, true)}` : `Connect ${platformLabel(pCard.platform, false)}`}
                         >
-                          <Plug className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                          <span>{isAr ? 'ربط الحساب' : 'Connect'}</span>
+                          <Plug className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                          <span>{isAr ? 'ربط' : 'Connect'}</span>
                         </button>
                       )}
                     </div>
 
-                    {/* 3 Metrics (Audience / Reach / Posts) — 100% Zero Rule */}
-                    <div className="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 text-center">
-                      <div className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/60">
-                        <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block uppercase tracking-wider">
-                          {isAr ? pCard.metric1.ar : pCard.metric1.en}
-                        </span>
-                        <strong className="text-sm font-black text-slate-900 dark:text-white font-mono block mt-0.5">
-                          {metric1Val}
-                        </strong>
-                      </div>
-                      <div className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/60">
-                        <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block uppercase tracking-wider">
-                          {isAr ? pCard.metric2.ar : pCard.metric2.en}
-                        </span>
-                        <strong className={`text-sm font-black font-mono block mt-0.5 ${pCard.metricColor}`}>
-                          {metric2Val}
-                        </strong>
-                      </div>
-                      <div className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/60">
-                        <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block uppercase tracking-wider">
-                          {isAr ? pCard.metric3.ar : pCard.metric3.en}
-                        </span>
-                        <strong className={`text-sm font-black font-mono block mt-0.5 ${pCard.postColor}`}>
-                          {metric3Val}
-                        </strong>
-                      </div>
+                    {/* 3 Metrics — real API only / 0 when disconnected */}
+                    <div className="grid grid-cols-3 gap-2 mt-4 text-center">
+                      {[
+                        { label: isAr ? pCard.metric1.ar : pCard.metric1.en, value: metric1Val, tone: undefined as string | undefined },
+                        { label: isAr ? pCard.metric2.ar : pCard.metric2.en, value: metric2Val, tone: pCard.metricColor },
+                        { label: isAr ? pCard.metric3.ar : pCard.metric3.en, value: metric3Val, tone: pCard.postColor },
+                      ].map((m) => (
+                        <div
+                          key={m.label}
+                          className="u-social-metric-chip p-2.5 sm:p-3 rounded-2xl border"
+                          style={{
+                            background: 'color-mix(in srgb, var(--surface) 92%, var(--muted))',
+                            borderColor: 'var(--border)',
+                          }}
+                        >
+                          <span className="text-[11px] sm:text-xs font-bold block tracking-wide" style={{ color: 'var(--muted)' }}>
+                            {m.label}
+                          </span>
+                          <strong className={`text-base sm:text-lg font-black font-mono block mt-0.5 leading-none ${m.tone || ''}`} style={m.tone ? undefined : { color: 'var(--text)' }}>
+                            {m.value}
+                          </strong>
+                        </div>
+                      ))}
                     </div>
 
-                    {/* Quick Platform Action Buttons */}
-                    <div className="grid grid-cols-3 gap-1.5 mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800">
+                    {/* Quick actions — readable soft pills */}
+                    <div className="grid grid-cols-3 gap-1.5 sm:gap-2 mt-3.5">
                       <button
                         type="button"
                         onClick={() => {
@@ -739,24 +757,47 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                           setPlatformSubTab('insights');
                           setActiveTab('platform_hub');
                         }}
-                        className="py-1.5 px-2 rounded-xl text-[11px] font-black bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors flex items-center justify-center gap-1 cursor-pointer shadow-xs"
+                        className="u-social-action-pill py-2.5 px-1.5 sm:px-2 rounded-full text-xs font-black border transition-colors flex items-center justify-center gap-1 cursor-pointer min-h-[40px]"
+                        style={{
+                          background: 'color-mix(in srgb, var(--muted) 10%, var(--surface))',
+                          borderColor: 'var(--border)',
+                          color: 'var(--text)',
+                        }}
                       >
-                        <BarChart3 className="w-3 h-3 text-sky-500" />
-                        <span>{isAr ? 'التحليلات' : 'Insights'}</span>
+                        <BarChart3 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+                        <span className="truncate">{isAr ? 'تحليلات' : 'Insights'}</span>
                       </button>
                       <button
                         type="button"
+                        title={!isConn ? (isAr ? 'اربط الحساب أولاً' : 'Connect account first') : undefined}
                         onClick={() => {
+                          if (!isConn) {
+                            openConnectForPlatform(pCard.platform);
+                            return;
+                          }
                           setSelectedPlatformHub(pCard.platform);
                           setComposePlatform(pCard.platform);
                           if (pCard.platform === 'tiktok') setComposeMediaType('video');
                           setPlatformSubTab('compose');
                           setActiveTab('platform_hub');
                         }}
-                        className={`py-1.5 px-2 rounded-xl text-[11px] font-black ${pCard.postBtnBg} text-white hover:brightness-110 transition-all flex items-center justify-center gap-1 cursor-pointer shadow-xs`}
+                        className="u-social-action-pill py-2.5 px-1.5 sm:px-2 rounded-full text-xs font-black border transition-all flex items-center justify-center gap-1 cursor-pointer min-h-[40px]"
+                        style={
+                          isConn
+                            ? {
+                                background: 'var(--portal-cta)',
+                                borderColor: 'transparent',
+                                color: '#fff',
+                              }
+                            : {
+                                background: 'color-mix(in srgb, var(--muted) 10%, var(--surface))',
+                                borderColor: 'var(--border)',
+                                color: 'var(--text)',
+                              }
+                        }
                       >
-                        <Send className="w-3 h-3" />
-                        <span>{isAr ? 'جدولة' : 'Post'}</span>
+                        <Send className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{isAr ? 'نشر' : 'Post'}</span>
                       </button>
                       <button
                         type="button"
@@ -765,14 +806,19 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                           setPlatformSubTab('posts');
                           setActiveTab('platform_hub');
                         }}
-                        className="py-1.5 px-2 rounded-xl text-[11px] font-black bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors flex items-center justify-center gap-1 cursor-pointer shadow-xs"
+                        className="u-social-action-pill py-2.5 px-1.5 sm:px-2 rounded-full text-xs font-black border transition-colors flex items-center justify-center gap-1 cursor-pointer min-h-[40px]"
+                        style={{
+                          background: 'color-mix(in srgb, var(--muted) 10%, var(--surface))',
+                          borderColor: 'var(--border)',
+                          color: 'var(--text)',
+                        }}
                       >
                         {pCard.platform === 'tiktok' ? (
-                          <Video className="w-3 h-3 text-pink-500" />
+                          <Video className="w-3.5 h-3.5 text-pink-500 shrink-0" />
                         ) : (
-                          <ImageIcon className="w-3 h-3 text-purple-500" />
+                          <ImageIcon className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
                         )}
-                        <span>{isAr ? 'الوسائط' : 'Media'}</span>
+                        <span className="truncate">{isAr ? 'وسائط' : 'Media'}</span>
                       </button>
                     </div>
                   </div>
@@ -783,17 +829,18 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
 
           {/* Section B: Global Operations */}
           <div className="space-y-3 pt-2">
-            <h2 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
-              <Layers className="w-4 h-4 text-emerald-500" />
-              <span>{isAr ? 'الإدارة العامة والجدولة الموحدة' : 'Unified Tools & Scheduling'}</span>
+            <h2 className="text-base sm:text-lg font-black flex items-center gap-2" style={{ color: 'var(--text)' }}>
+              <Layers className="w-5 h-5 shrink-0" style={{ color: 'var(--accent)' }} />
+              <span>{isAr ? 'الأدوات الموحدة والجدولة' : 'Unified Tools & Scheduling'}</span>
             </h2>
-            <div className="u-equal-sections grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="u-equal-sections u-social-tools-grid grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
               <PortalHubCard
                 icon={Users}
                 title={isAr ? 'الحسابات المتصلة' : 'Connected Accounts'}
                 description={isAr ? 'إدارة قنوات التواصل لهذا المتجر.' : 'Manage social accounts for this store.'}
                 onClick={() => setActiveTab('accounts')}
                 isAr={isAr}
+                className="u-social-tool-card"
               />
               <PortalHubCard
                 icon={Send}
@@ -801,6 +848,7 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                 description={isAr ? 'إنشاء منشور ونشره على منصات متعددة.' : 'Create & publish to multiple channels.'}
                 onClick={() => setActiveTab('compose')}
                 isAr={isAr}
+                className="u-social-tool-card"
               />
               <PortalHubCard
                 icon={CalendarClock}
@@ -808,6 +856,7 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                 description={isAr ? 'المنشورات المجدولة في الانتظار.' : 'Posts waiting in the schedule queue.'}
                 onClick={() => setActiveTab('scheduled')}
                 isAr={isAr}
+                className="u-social-tool-card"
               />
               <PortalHubCard
                 icon={TrendingUp}
@@ -815,16 +864,17 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                 description={isAr ? 'سجل المنشورات والوصول والتفاعل.' : 'History of published posts & reach.'}
                 onClick={() => setActiveTab('history')}
                 isAr={isAr}
+                className="u-social-tool-card"
               />
             </div>
           </div>
         </div>
       ) : (
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="u-social-inner-nav flex items-center gap-2.5 flex-wrap">
           <button
             type="button"
             onClick={() => setActiveTab(null)}
-            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border text-xs font-bold cursor-pointer shadow-xs"
+            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border text-xs font-bold cursor-pointer shadow-xs min-h-[42px]"
             style={{
               background: 'var(--surface)',
               borderColor: 'var(--border)',
@@ -834,6 +884,24 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
             <ArrowLeft className={`w-4 h-4 ${isAr ? 'rotate-180' : ''}`} aria-hidden />
             {isAr ? 'العودة للرئيسية' : 'Back to Social Hub'}
           </button>
+          <span
+            className="px-2.5 py-1 rounded-full text-[10px] font-black border"
+            style={{
+              borderColor: 'var(--border)',
+              background: 'color-mix(in srgb, var(--accent) 12%, var(--surface))',
+              color: 'var(--accent)',
+            }}
+          >
+            {activeTab === 'accounts'
+              ? (isAr ? 'الحسابات' : 'Accounts')
+              : activeTab === 'compose'
+                ? (isAr ? 'المنشئ' : 'Composer')
+                : activeTab === 'scheduled'
+                  ? (isAr ? 'الجدولة' : 'Scheduled')
+                  : activeTab === 'history'
+                    ? (isAr ? 'السجل' : 'History')
+                    : (isAr ? 'مركز المنصة' : 'Platform Hub')}
+          </span>
         </div>
       )}
 
@@ -924,10 +992,7 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                   {!isConn ? (
                     <button
                       type="button"
-                      onClick={() => {
-                        setFormPlatform(plat);
-                        setIsConnectModalOpen(true);
-                      }}
+                      onClick={() => openConnectForPlatform(plat)}
                       className="px-4 py-2.5 rounded-xl text-xs font-black unity-btn-primary flex items-center gap-2 cursor-pointer shadow-md hover:brightness-110 active:scale-95"
                     >
                       <Plug className="w-4 h-4" />
@@ -960,12 +1025,12 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                 </div>
               </div>
 
-              {/* Sub-Tabs (Insights / Compose / Posts) — 100% High Contrast Readable */}
-              <div className="flex gap-2 mt-6 border-t border-slate-200/40 dark:border-slate-800 pt-4">
+              {/* Sub-Tabs (Insights / Compose / Posts) — scrollable on mobile */}
+              <div className="flex gap-2 mt-6 border-t border-slate-200/40 dark:border-slate-800 pt-4 overflow-x-auto pb-1 scrollbar-none -mx-1 px-1">
                 {[
-                  { id: 'insights' as const, label: isAr ? 'التحليلات والتقارير' : 'Insights & Analytics', icon: BarChart3 },
+                  { id: 'insights' as const, label: isAr ? 'التحليلات' : 'Insights', icon: BarChart3 },
                   { id: 'compose' as const, label: isAr ? 'نشر وجدولة' : 'Schedule & Post', icon: Send },
-                  { id: 'posts' as const, label: isAr ? `سجل المنشورات (${platPublished.length})` : `Media & Posts (${platPublished.length})`, icon: ImageIcon },
+                  { id: 'posts' as const, label: isAr ? `المنشورات (${platPublished.length})` : `Posts (${platPublished.length})`, icon: ImageIcon },
                 ].map((st) => {
                   const active = platformSubTab === st.id;
                   const Icon = st.icon;
@@ -977,7 +1042,7 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                         setPlatformSubTab(st.id);
                         if (st.id === 'compose') setComposePlatform(plat);
                       }}
-                      className={`px-4 py-2 rounded-xl text-xs font-black flex items-center gap-2 cursor-pointer transition-all border ${
+                      className={`px-3.5 sm:px-4 py-2.5 rounded-xl text-[11px] sm:text-xs font-black flex items-center gap-2 cursor-pointer transition-all border shrink-0 min-h-[40px] ${
                         active
                           ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-950 dark:border-white shadow-md'
                           : plat === 'tiktok'
@@ -985,7 +1050,7 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                           : 'bg-white/90 text-slate-800 dark:bg-slate-800/90 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-white dark:hover:bg-slate-800 shadow-xs'
                       }`}
                     >
-                      <Icon className="w-3.5 h-3.5" />
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
                       <span>{st.label}</span>
                     </button>
                   );
@@ -999,15 +1064,15 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                   <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-1 shadow-xs">
                     <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400 font-bold">
-                      <span>{isAr ? 'متابعو القناة' : 'Audience / Followers'}</span>
+                      <span>{isAr ? 'متابعو القناة' : 'Audience'}</span>
                       <Users className="w-4 h-4 text-emerald-500" />
                     </div>
                     <div className="text-2xl font-black font-mono text-slate-900 dark:text-white">
                       {isConn ? (acc?.followers_count || '0') : '0'}
                     </div>
-                    <p className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1">
+                    <p className="text-[10px] font-semibold flex items-center gap-1" style={{ color: 'var(--muted)' }}>
                       <TrendingUp className="w-3 h-3" />
-                      <span>{isConn ? '+0.0%' : '0%'} {isAr ? 'هذا الشهر' : 'this month'}</span>
+                      <span>{isConn ? (isAr ? 'من واجهة البرمجة الحية' : 'From live API') : (isAr ? 'بانتظار الربط' : 'Waiting for connect')}</span>
                     </p>
                   </div>
 
@@ -1041,14 +1106,14 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
 
                   <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-1 shadow-xs">
                     <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400 font-bold">
-                      <span>{isAr ? 'معدل التحويل والمبيعات' : 'Attributed Sales'}</span>
+                      <span>{isAr ? 'المنشورات المنشورة' : 'Published Posts'}</span>
                       <TrendingUp className="w-4 h-4 text-amber-500" />
                     </div>
                     <div className="text-2xl font-black font-mono text-slate-900 dark:text-white">
-                      {isConn && totalPlatReach > 0 ? '0.0%' : '0.0%'}
+                      {isConn ? platPublished.length : 0}
                     </div>
-                    <p className="text-[10px] text-amber-600 font-semibold flex items-center gap-1">
-                      <span>{isAr ? 'مبيعات مصدرها' : 'Orders via'} {platformLabel(plat, isAr)}</span>
+                    <p className="text-[10px] font-semibold flex items-center gap-1" style={{ color: 'var(--muted)' }}>
+                      <span>{isAr ? 'من بيانات هذا المتجر فقط' : 'This store only'}</span>
                     </p>
                   </div>
                 </div>
@@ -1131,50 +1196,33 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                   )}
                 </div>
 
-                {/* Saudi Demographics & Best Timing */}
+                {/* Audience insights — real API only; empty when waiting */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="p-5 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3 shadow-xs">
-                    <h4 className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-2">
-                      <Globe className="w-4 h-4 text-emerald-500" />
-                      <span>{isAr ? 'توزيع المتابعين داخل المملكة (KSA Audience)' : 'Saudi Geographic Breakdown'}</span>
+                  <div className="p-5 rounded-3xl border space-y-3 shadow-xs" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
+                    <h4 className="text-xs font-black flex items-center gap-2" style={{ color: 'var(--text)' }}>
+                      <Globe className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                      <span>{isAr ? 'توزيع الجمهور داخل المملكة' : 'Saudi Geographic Breakdown'}</span>
                     </h4>
-                    <div className="space-y-2 pt-1 text-xs">
-                      {[
-                        { city: isAr ? 'منطقة الرياض' : 'Riyadh Region', pct: 44, color: 'bg-emerald-500' },
-                        { city: isAr ? 'منطقة مكة وجدة' : 'Makkah & Jeddah', pct: 28, color: 'bg-sky-500' },
-                        { city: isAr ? 'المنطقة الشرقية' : 'Eastern Province', pct: 18, color: 'bg-purple-500' },
-                        { city: isAr ? 'المدينة والجنوب' : 'Madinah & South', pct: 10, color: 'bg-amber-500' },
-                      ].map((reg) => (
-                        <div key={reg.city} className="space-y-1">
-                          <div className="flex justify-between font-bold text-slate-600 dark:text-slate-400">
-                            <span>{reg.city}</span>
-                            <span className="font-mono">{reg.pct}%</span>
-                          </div>
-                          <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                            <div className={`h-full ${reg.color}`} style={{ width: `${reg.pct}%` }} />
-                          </div>
-                        </div>
-                      ))}
+                    <div className="p-6 text-center rounded-2xl border border-dashed" style={{ borderColor: 'var(--border)' }}>
+                      <p className="text-xs font-bold" style={{ color: 'var(--muted)' }}>
+                        {isConn
+                          ? (isAr ? 'بانتظار بيانات التوزيع من واجهة المنصة' : 'Waiting for geographic data from the platform API')
+                          : (isAr ? 'اربط الحساب أولاً لعرض التوزيع الحقيقي' : 'Connect the account to load real audience geography')}
+                      </p>
                     </div>
                   </div>
 
-                  <div className="p-5 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3 shadow-xs">
-                    <h4 className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-2">
+                  <div className="p-5 rounded-3xl border space-y-3 shadow-xs" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
+                    <h4 className="text-xs font-black flex items-center gap-2" style={{ color: 'var(--text)' }}>
                       <Activity className="w-4 h-4 text-sky-500" />
-                      <span>{isAr ? 'أوقات الذروة والتفاعل المقترح' : 'Peak Engagement Window'}</span>
+                      <span>{isAr ? 'أوقات الذروة والتفاعل' : 'Peak Engagement Window'}</span>
                     </h4>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                      {isAr
-                        ? 'وفقاً لنشاط عملاء متجرك داخل المملكة، أفضل أوقات النشر هي بين 8:00 مساءً إلى 11:30 مساءً بتوقيت مكة المكرمة.'
-                        : 'Based on your store follower activity in KSA, peak conversion window is 8:00 PM – 11:30 PM (KSA time).'}
-                    </p>
-                    <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                        {isAr ? 'الموعد الموصى به للمنشور القادم:' : 'Recommended Next Slot:'}
-                      </span>
-                      <span className="px-3 py-1 rounded-xl text-xs font-mono font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                        8:30 PM KSA
-                      </span>
+                    <div className="p-6 text-center rounded-2xl border border-dashed" style={{ borderColor: 'var(--border)' }}>
+                      <p className="text-xs font-bold leading-relaxed" style={{ color: 'var(--muted)' }}>
+                        {isConn
+                          ? (isAr ? 'بانتظار بيانات أوقات التفاعل الحية من المنصة' : 'Waiting for live peak-timing insights from the platform')
+                          : (isAr ? 'غير متصل — لا توجد توصيات وهمية' : 'Not Connected — no invented timing tips')}
+                      </p>
                     </div>
                   </div>
                 </div>
@@ -1367,28 +1415,36 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
 
       {/* TAB 1: CONNECTED ACCOUNTS */}
       {activeTab === 'accounts' && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-black text-slate-900 dark:text-white">
-              {isAr ? 'حسابات التواصل الاجتماعي المعتمدة للمتجر' : 'Store Social Channels & Real Connections'}
-            </h2>
+        <div className="u-social-inner-section space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-sm font-black" style={{ color: 'var(--text)' }}>
+                {isAr ? 'حسابات التواصل المعتمدة للمتجر' : 'Store Social Channels'}
+              </h2>
+              <p className="text-[11px] font-semibold mt-0.5" style={{ color: 'var(--muted)' }}>
+                {isAr
+                  ? 'كل قناة معزولة لهذا المتجر فقط — بدون بيانات وهمية.'
+                  : 'Each channel is isolated to this store only — zero mock data.'}
+              </p>
+            </div>
             <button
               type="button"
-              onClick={() => setIsConnectModalOpen(true)}
-              className="unity-btn-primary px-3.5 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer hover:brightness-110 transition-all"
+              onClick={() => openConnectForPlatform(formPlatform || 'instagram')}
+              className="unity-btn-primary px-3.5 py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer hover:brightness-110 transition-all min-h-[42px] w-full sm:w-auto"
             >
               <Plus className="w-4 h-4" />
               <span>{isAr ? 'ربط حساب جديد' : 'Connect Channel'}</span>
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4">
             {accounts.map((acc) => {
               const comingSoon = !isLiveSocialPlatform(acc.platform) || acc.status === 'not_available' || acc.supported === false;
               return (
               <div
                 key={acc.platform}
-                className={`p-5 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm hover:shadow-md transition-all space-y-4 ${comingSoon ? 'opacity-90' : ''}`}
+                className={`u-social-inner-card p-4 sm:p-5 rounded-3xl border shadow-sm hover:shadow-md transition-all space-y-4 ${comingSoon ? 'opacity-90' : ''}`}
+                style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
               >
                 {/* Channel Header with Official Branded Logo */}
                 <div className="flex items-center justify-between">
@@ -1433,10 +1489,10 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                 {/* Account Details Box - 100% Readable High-Contrast */}
                 <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/80 space-y-2 text-xs">
                   {comingSoon ? (
-                    <p className="text-slate-600 dark:text-slate-400 font-medium leading-relaxed">
+                    <p className="font-medium leading-relaxed" style={{ color: 'var(--muted)' }}>
                       {isAr
-                        ? 'واجهة البرمجة الحقيقية لهذه المنصة غير مفعّلة بعد. الربط المباشر متاح حالياً لإنستغرام، فيسبوك وتيك توك.'
-                        : 'Real API for this platform is not wired yet. Live connect is available for Instagram, Facebook, and TikTok.'}
+                        ? 'واجهة البرمجة الحقيقية لهذه المنصة غير مفعّلة بعد. الربط المباشر متاح لإنستغرام وفيسبوك وتيك توك وسناب شات.'
+                        : 'Real API for this platform is not wired yet. Live connect works for Instagram, Facebook, TikTok, and Snapchat.'}
                     </p>
                   ) : (
                     <>
@@ -1524,10 +1580,7 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => {
-                        setFormPlatform(acc.platform);
-                        setIsConnectModalOpen(true);
-                      }}
+                      onClick={() => openConnectForPlatform(acc.platform)}
                       className="unity-btn-primary w-full py-2.5 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-2 cursor-pointer hover:brightness-110 active:scale-[0.98] transition-all"
                     >
                       <Plug className="w-4 h-4" />
@@ -1548,13 +1601,16 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
 
       {/* TAB 2: COMPOSE & LIVE PREVIEW */}
       {activeTab === 'compose' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="u-social-inner-section grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6">
           {/* Left Form: Composer */}
-          <div className="lg:col-span-7 space-y-4">
-            <div className="p-5 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-4">
-              <h2 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
-                <Send className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <span>{isAr ? 'منشئ المنشورات الذكي' : 'Smart Social Composer'}</span>
+          <div className="lg:col-span-7 space-y-4 min-w-0">
+            <div
+              className="p-4 sm:p-5 rounded-3xl border shadow-sm space-y-4"
+              style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+            >
+              <h2 className="text-sm font-black flex items-center gap-2" style={{ color: 'var(--text)' }}>
+                <Send className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                <span>{isAr ? 'منشئ المنشورات' : 'Social Composer'}</span>
               </h2>
 
               {/* Platform Selector with Real Icons */}
@@ -1805,10 +1861,13 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
           </div>
 
           {/* Right Column: Platform-specific Live Preview */}
-          <div className="lg:col-span-5 space-y-3">
-            <h3 className="text-xs font-black text-slate-700 dark:text-slate-300 flex items-center gap-2">
-              <span>{isAr ? 'المعاينة الحية للمنشور على الهاتف' : 'Mobile Live Feed Preview'}</span>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+          <div className="lg:col-span-5 space-y-3 min-w-0">
+            <h3 className="text-xs font-black flex items-center gap-2 flex-wrap" style={{ color: 'var(--text)' }}>
+              <span>{isAr ? 'معاينة الجوال الحية' : 'Mobile Live Preview'}</span>
+              <span
+                className="px-2 py-0.5 rounded-full text-[10px] font-black border"
+                style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--muted)' }}
+              >
                 {platformLabel(composePlatform, isAr)}
               </span>
             </h3>
@@ -1974,14 +2033,14 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                 <div className="relative z-10 flex items-center justify-between text-xs font-bold drop-shadow-md">
                   <span className="px-2.5 py-1 rounded-full bg-black/50 backdrop-blur-md text-[10px] text-white flex items-center gap-1.5 border border-white/10">
                     <span className="w-1.5 h-1.5 rounded-full bg-pink-500 animate-ping" />
-                    TikTok Feed
+                    {isAr ? 'معاينة تيك توك' : 'TikTok Preview'}
                   </span>
                   <div className="w-8 h-8 rounded-full bg-black/50 backdrop-blur-md flex items-center justify-center border border-white/10">
                     {renderPlatformLogo('tiktok', 'w-4 h-4')}
                   </div>
                 </div>
 
-                {/* Right Action Bar */}
+                {/* Right Action Bar — zeros until real engagement exists */}
                 <div className="relative z-10 self-end flex flex-col items-center gap-3.5 text-center text-[10px] font-bold drop-shadow-md">
                   <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-pink-500 to-cyan-400 p-0.5">
                     <div className="w-full h-full rounded-full bg-black flex items-center justify-center text-xs font-black">
@@ -1992,19 +2051,19 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                     <div className="w-9 h-9 rounded-full bg-black/50 backdrop-blur-md flex items-center justify-center">
                       <Heart className="w-5 h-5 text-white fill-white/20" />
                     </div>
-                    <span>8.4k</span>
+                    <span>0</span>
                   </div>
                   <div className="flex flex-col items-center gap-0.5">
                     <div className="w-9 h-9 rounded-full bg-black/50 backdrop-blur-md flex items-center justify-center">
                       <MessageCircle className="w-5 h-5 text-white" />
                     </div>
-                    <span>342</span>
+                    <span>0</span>
                   </div>
                   <div className="flex flex-col items-center gap-0.5">
                     <div className="w-9 h-9 rounded-full bg-black/50 backdrop-blur-md flex items-center justify-center">
                       <Share2 className="w-5 h-5 text-white" />
                     </div>
-                    <span>Share</span>
+                    <span>{isAr ? 'مشاركة' : 'Share'}</span>
                   </div>
                 </div>
 
@@ -2018,8 +2077,44 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
                   </p>
                   <div className="flex items-center gap-2 text-[10px] text-slate-300 font-mono">
                     <Music className="w-3 h-3 text-pink-400 shrink-0" />
-                    <span className="truncate">♫ Original Audio - {activeStore.name}</span>
+                    <span className="truncate">
+                      {isAr ? `♫ الصوت الأصلي — ${activeStore.name}` : `♫ Original Audio — ${activeStore.name}`}
+                    </span>
                   </div>
+                </div>
+              </div>
+            )}
+
+            {/* Snapchat Preview */}
+            {composePlatform === 'snapchat' && (
+              <div className="rounded-3xl border border-amber-300/60 bg-[#FFFC00] text-slate-900 shadow-xl overflow-hidden max-w-[340px] mx-auto relative aspect-[9/16] flex flex-col justify-between p-4">
+                {mediaPreviewUrl ? (
+                  composeMediaType === 'video' ? (
+                    <video src={mediaPreviewUrl} className="absolute inset-0 w-full h-full object-cover" muted loop autoPlay playsInline />
+                  ) : (
+                    <img src={mediaPreviewUrl} alt="" className="absolute inset-0 w-full h-full object-cover" />
+                  )
+                ) : (
+                  <div className="absolute inset-0 bg-gradient-to-b from-amber-200 to-[#FFFC00] flex flex-col items-center justify-center gap-2 text-slate-700">
+                    {renderPlatformLogo('snapchat', 'w-10 h-10')}
+                    <span className="text-xs font-bold">
+                      {isAr ? 'معاينة سناب شات' : 'Snapchat Preview'}
+                    </span>
+                  </div>
+                )}
+                <div className="relative z-10 flex items-center justify-between">
+                  <span className="px-2.5 py-1 rounded-full bg-black/70 text-white text-[10px] font-bold">
+                    {isAr ? 'أضواء' : 'Spotlight'}
+                  </span>
+                  {renderPlatformLogo('snapchat', 'w-6 h-6')}
+                </div>
+                <div className="relative z-10 space-y-1 drop-shadow-md bg-gradient-to-t from-black/80 via-black/40 to-transparent -mx-4 -mb-4 p-4 pt-8 text-white">
+                  <div className="font-black text-xs">
+                    {previewHandle.startsWith('@') ? previewHandle : `@${previewHandle}`}
+                  </div>
+                  <p className="text-xs line-clamp-3 leading-snug text-slate-100">
+                    {composeCaption || (isAr ? 'سيظهر النص هنا…' : 'Caption will appear here…')}
+                  </p>
                 </div>
               </div>
             )}
@@ -2029,15 +2124,20 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
 
       {/* TAB 3: SCHEDULED POSTS */}
       {activeTab === 'scheduled' && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-black text-slate-900 dark:text-white">
-              {isAr ? 'المنشورات المجدولة للنشر التلقائي' : 'Scheduled Queue'}
-            </h2>
+        <div className="u-social-inner-section space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-sm font-black" style={{ color: 'var(--text)' }}>
+                {isAr ? 'المنشورات المجدولة' : 'Scheduled Queue'}
+              </h2>
+              <p className="text-[11px] font-semibold mt-0.5" style={{ color: 'var(--muted)' }}>
+                {isAr ? 'النشر التلقائي عبر الخادم حسب الموعد.' : 'Server cron publishes at the scheduled time.'}
+              </p>
+            </div>
             <button
               type="button"
               onClick={() => setActiveTab('compose')}
-              className="unity-btn-primary px-3.5 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer hover:brightness-110"
+              className="unity-btn-primary px-3.5 py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer hover:brightness-110 min-h-[42px] w-full sm:w-auto"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{isAr ? 'جدولة منشور جديد' : 'New Schedule'}</span>
@@ -2045,16 +2145,28 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
           </div>
 
           {scheduledPosts.length === 0 ? (
-            <div className="p-8 text-center rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 space-y-2">
+            <div
+              className="p-8 text-center rounded-3xl border border-dashed space-y-2"
+              style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--muted)' }}
+            >
               <CalendarClock className="w-8 h-8 mx-auto text-amber-500" />
               <p className="text-xs font-bold">{isAr ? 'لا توجد منشورات مجدولة حالياً' : 'No scheduled posts in the queue'}</p>
+              <button
+                type="button"
+                onClick={() => setActiveTab('compose')}
+                className="mt-2 inline-flex items-center gap-1.5 text-xs font-black unity-btn-primary px-3.5 py-2 rounded-xl cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5" />
+                {isAr ? 'إنشاء جدولة' : 'Create schedule'}
+              </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
               {scheduledPosts.map((post) => (
                 <div
                   key={post.id}
-                  className="p-4 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-3"
+                  className="p-4 rounded-3xl border shadow-sm space-y-3"
+                  style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
                 >
                   <div className="flex items-center justify-between text-xs">
                     <span className="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
@@ -2099,27 +2211,46 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
 
       {/* TAB 4: PUBLISHED HISTORY & ANALYTICS */}
       {activeTab === 'history' && (
-        <div className="space-y-4">
-          <h2 className="text-sm font-black text-slate-900 dark:text-white">
-            {isAr ? 'سجل المنشورات وتحليلات التفاعل الحقيقية' : 'Published Feed & Live Engagement'}
-          </h2>
+        <div className="u-social-inner-section space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-sm font-black" style={{ color: 'var(--text)' }}>
+                {isAr ? 'سجل المنشورات والتفاعل الحقيقي' : 'Published Feed & Live Engagement'}
+              </h2>
+              <p className="text-[11px] font-semibold mt-0.5" style={{ color: 'var(--muted)' }}>
+                {isAr ? 'الإعجابات والوصول من واجهة المنصة فقط — صفر اختراع.' : 'Likes and reach from the platform API only — never invented.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('compose')}
+              className="unity-btn-primary px-3.5 py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer hover:brightness-110 min-h-[42px] w-full sm:w-auto"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{isAr ? 'منشور جديد' : 'New Post'}</span>
+            </button>
+          </div>
 
           {publishedPosts.length === 0 ? (
-            <div className="p-8 text-center rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 space-y-2">
+            <div
+              className="p-8 text-center rounded-3xl border border-dashed space-y-2"
+              style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--muted)' }}
+            >
               <TrendingUp className="w-8 h-8 mx-auto text-emerald-500" />
               <p className="text-xs font-bold">{isAr ? 'لا توجد منشورات منشورة حتى الآن' : 'No published posts yet'}</p>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] max-w-md mx-auto">
                 {isAr
-                  ? 'أنشئ منشوراً جديداً من تبويب الإنشاء أو اختر صورة من مكتبة الوسائط ثم انشر على حسابات المتجر.'
+                  ? 'أنشئ منشوراً من تبويب الإنشاء أو اختر صورة من مكتبة الوسائط ثم انشر على حسابات المتجر.'
                   : 'Compose a new post or pick a creative from Media Library, then publish to connected accounts.'}
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
               {publishedPosts.map((post) => (
               <div
                 key={post.id}
-                className="p-4 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-3"
+                className="p-4 rounded-3xl border shadow-sm space-y-3"
+                style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
               >
                 <div className="flex items-center justify-between text-xs">
                   <span className="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
@@ -2180,7 +2311,7 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
         </div>
       )}
 
-      {/* Connect Account Modal */}
+      {/* Connect Account Modal — real API token + live Graph/API test only */}
       {isConnectModalOpen && (
         <GlobalModal
           isOpen
@@ -2190,222 +2321,203 @@ export const StoreSocialPublisher: React.FC<StoreSocialPublisherProps> = ({ onNa
           zIndexClassName="z-[80]"
         >
           <div
-            className="w-full max-w-md rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl p-6 space-y-4 text-slate-900 dark:text-white"
+            className="u-social-connect-modal w-full max-w-md rounded-[1.35rem] border shadow-2xl p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+            style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
           >
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
-              <h3 className="text-sm font-black flex items-center gap-2">
-                <Plug className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            <div className="flex items-center justify-between pb-3 border-b" style={{ borderColor: 'var(--border)' }}>
+              <h3 className="text-base font-black flex items-center gap-2">
+                <span
+                  className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                  style={{ background: 'color-mix(in srgb, var(--accent) 14%, var(--surface))' }}
+                >
+                  <Plug className="w-5 h-5" style={{ color: 'var(--accent)' }} />
+                </span>
                 <span>{isAr ? 'ربط قناة تواصل اجتماعي' : 'Connect Social Channel'}</span>
               </h3>
               <button
                 type="button"
                 onClick={() => setIsConnectModalOpen(false)}
-                className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                className="p-2 rounded-xl border cursor-pointer min-h-[40px] min-w-[40px] flex items-center justify-center"
+                style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
+                aria-label={isAr ? 'إغلاق' : 'Close'}
               >
-                <XCircle className="w-4 h-4 text-slate-500" />
+                <XCircle className="w-5 h-5" style={{ color: 'var(--muted)' }} />
               </button>
             </div>
 
             <div className="space-y-4">
-              {/* Platform Selector */}
               <div>
-                <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
-                  {isAr ? 'اختر المنصة للربط الفوري:' : 'Select Social Platform:'}
+                <label className="text-sm font-bold block mb-2" style={{ color: 'var(--text)' }}>
+                  {isAr ? 'اختر المنصة:' : 'Select platform:'}
                 </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {(['instagram', 'facebook', 'tiktok', 'snapchat'] as const).map((p) => (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => setFormPlatform(p)}
-                      className={`py-2 px-3 rounded-xl text-xs font-black border flex items-center justify-center gap-2 cursor-pointer transition-all ${
-                        formPlatform === p
-                          ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm'
-                          : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                      }`}
-                    >
-                      {renderPlatformLogo(p, 'w-4 h-4')}
-                      <span>{platformLabel(p, isAr)}</span>
-                    </button>
-                  ))}
+                <div className="grid grid-cols-2 gap-2.5">
+                  {(['instagram', 'facebook', 'tiktok', 'snapchat'] as const).map((p) => {
+                    const selected = formPlatform === p;
+                    return (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => setFormPlatform(p)}
+                        className="py-3 px-3 rounded-2xl text-sm font-black border flex items-center justify-center gap-2 cursor-pointer transition-all min-h-[48px]"
+                        style={
+                          selected
+                            ? {
+                                background: 'var(--portal-cta)',
+                                borderColor: 'transparent',
+                                color: '#fff',
+                                boxShadow: '0 4px 14px color-mix(in srgb, var(--portal-cta) 35%, transparent)',
+                              }
+                            : {
+                                borderColor: 'var(--border)',
+                                background: 'var(--surface)',
+                                color: 'var(--text)',
+                              }
+                        }
+                        aria-pressed={selected}
+                      >
+                        {renderPlatformLogo(p, 'w-5 h-5')}
+                        <span>{platformLabel(p, isAr)}</span>
+                        {selected ? (
+                          <span className="w-2.5 h-2.5 rounded-full bg-white/90 shrink-0" aria-hidden />
+                        ) : null}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
-              {/* 1-Click Fast Connect (Primary Action) */}
-              <div className="p-4 rounded-2xl bg-gradient-to-br from-slate-50 to-emerald-50/50 dark:from-slate-800/60 dark:to-emerald-950/20 border border-emerald-200 dark:border-emerald-800/60 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    <span className="text-xs font-black text-slate-900 dark:text-white">
-                      {isAr ? 'الربط التلقائي بنقرة واحدة (موصى به)' : '1-Click Instant Connect (Recommended)'}
-                    </span>
+              <div
+                className="p-3.5 rounded-2xl border text-xs sm:text-sm leading-relaxed font-semibold"
+                style={{
+                  borderColor: 'var(--border)',
+                  background: 'color-mix(in srgb, var(--muted) 8%, var(--surface))',
+                  color: 'var(--text)',
+                }}
+              >
+                {isAr
+                  ? 'الربط الفوري الوهمي معطّل. الصق رمز الوصول الحقيقي من المنصة ثم نفّذ التحقق المباشر لهذا المتجر فقط.'
+                  : 'Fake Instant Connect is disabled. Paste a real platform access token, then run live verification for this store only.'}
+              </div>
+
+              <div className="space-y-3 rounded-2xl border p-4 text-sm" style={{ borderColor: 'var(--border)' }}>
+                <div>
+                  <label className="text-xs font-bold block mb-1.5" style={{ color: 'var(--text)' }}>
+                    {isAr ? 'اسم العرض / المعرّف (اختياري)' : 'Display name / handle (optional)'}
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input
+                      type="text"
+                      value={accountName}
+                      onChange={(e) => setAccountName(e.target.value)}
+                      placeholder={isAr ? 'اسم الحساب' : 'Account name'}
+                      className="w-full px-3.5 py-3 rounded-xl border text-sm focus:outline-none focus:border-[var(--accent)] min-h-[44px]"
+                      style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--text)' }}
+                    />
+                    <input
+                      type="text"
+                      value={accountHandle}
+                      onChange={(e) => setAccountHandle(e.target.value)}
+                      placeholder={formPlatform === 'facebook' ? (isAr ? 'اسم الصفحة' : 'Page name') : '@handle'}
+                      className="w-full px-3.5 py-3 rounded-xl border text-sm font-mono focus:outline-none focus:border-[var(--accent)] min-h-[44px]"
+                      style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--text)' }}
+                    />
                   </div>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                    {isAr ? 'تلقائي' : 'Instant'}
-                  </span>
                 </div>
-                <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
-                  {isAr
-                    ? 'انقر على الزر لتسجيل الدخول والربط الفوري. سيتم استيراد حسابك والوسائط والمنشورات وتقارير التفاعل تلقائياً!'
-                    : 'Click below to connect instantly. Your account, profile media, posts, and real engagement reports will be synchronized automatically!'}
-                </p>
+
+                <div>
+                  <label className="text-xs font-bold block mb-1.5" style={{ color: 'var(--text)' }}>
+                    {formPlatform === 'tiktok'
+                      ? (isAr ? 'رمز وصول تيك توك' : 'TikTok access token')
+                      : formPlatform === 'snapchat'
+                        ? (isAr ? 'رمز وصول سناب شات' : 'Snapchat access token')
+                        : (isAr ? 'رمز وصول ميتا' : 'Meta access token')}
+                  </label>
+                  <input
+                    type="password"
+                    name="social_manual_token_prevent_autofill"
+                    autoComplete="new-password"
+                    value={token}
+                    onChange={(e) => setToken(e.target.value)}
+                    placeholder={
+                      formPlatform === 'tiktok'
+                        ? 'act.xxxx…'
+                        : formPlatform === 'snapchat'
+                          ? 'Bearer…'
+                          : 'EAAG…'
+                    }
+                    className="w-full px-3.5 py-3 rounded-xl border text-sm font-mono focus:outline-none focus:border-[var(--accent)] min-h-[44px]"
+                    style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--text)' }}
+                  />
+                </div>
 
                 {formPlatform === 'instagram' && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handleOneClickConnect()}
-                    className="w-full py-3.5 px-4 rounded-2xl text-xs font-black text-white flex items-center justify-center gap-2.5 shadow-md hover:brightness-110 cursor-pointer transition-all bg-gradient-to-r from-[#833AB4] via-[#FD1D1D] to-[#F77737]"
-                  >
-                    {renderPlatformLogo('instagram', 'w-5 h-5 text-white')}
-                    <span>{busy ? (isAr ? 'جارٍ المزامنة والربط...' : 'Connecting & Syncing...') : (isAr ? 'تسجيل الدخول والربط عبر إنستغرام' : 'Connect with Instagram')}</span>
-                  </button>
+                  <div>
+                    <label className="text-xs font-bold block mb-1.5" style={{ color: 'var(--text)' }}>
+                      {isAr ? 'معرّف حساب إنستغرام التجاري' : 'Instagram Business Account ID'}
+                    </label>
+                    <input
+                      type="text"
+                      value={igUserId}
+                      onChange={(e) => setIgUserId(e.target.value)}
+                      placeholder="17841…"
+                      className="w-full px-3.5 py-3 rounded-xl border text-sm font-mono focus:outline-none focus:border-[var(--accent)] min-h-[44px]"
+                      style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--text)' }}
+                    />
+                  </div>
                 )}
 
                 {formPlatform === 'facebook' && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handleOneClickConnect()}
-                    className="w-full py-3.5 px-4 rounded-2xl text-xs font-black text-white flex items-center justify-center gap-2.5 shadow-md hover:brightness-110 cursor-pointer transition-all bg-[#1877F2]"
-                  >
-                    {renderPlatformLogo('facebook', 'w-5 h-5 text-white')}
-                    <span>{busy ? (isAr ? 'جارٍ المزامنة والربط...' : 'Connecting & Syncing...') : (isAr ? 'المتابعة والربط عبر فيسبوك' : 'Continue with Facebook')}</span>
-                  </button>
-                )}
-
-                {formPlatform === 'tiktok' && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handleOneClickConnect()}
-                    className="w-full py-3.5 px-4 rounded-2xl text-xs font-black text-white flex items-center justify-center gap-2.5 shadow-md hover:brightness-110 cursor-pointer transition-all bg-black border border-pink-500/40 hover:border-pink-500"
-                  >
-                    {renderPlatformLogo('tiktok', 'w-5 h-5 text-white')}
-                    <span>{busy ? (isAr ? 'جارٍ المزامنة والربط...' : 'Connecting & Syncing...') : (isAr ? 'تسجيل الدخول والربط عبر تيك توك' : 'Connect with TikTok')}</span>
-                  </button>
-                )}
-
-                {formPlatform === 'snapchat' && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handleOneClickConnect()}
-                    className="w-full py-3.5 px-4 rounded-2xl text-xs font-black text-slate-900 flex items-center justify-center gap-2.5 shadow-md hover:brightness-105 cursor-pointer transition-all bg-[#FFFC00] border border-amber-300"
-                  >
-                    {renderPlatformLogo('snapchat', 'w-5 h-5 text-black')}
-                    <span>{busy ? (isAr ? 'جارٍ المزامنة والربط...' : 'Connecting & Syncing...') : (isAr ? 'تسجيل الدخول والربط عبر سناب شات' : 'Connect with Snapchat')}</span>
-                  </button>
-                )}
-              </div>
-
-              {/* Quick Handle / Username or Email Input */}
-              <div className="space-y-2 rounded-2xl border border-slate-200 dark:border-slate-800 p-3 bg-slate-50 dark:bg-slate-950/40 text-xs">
-                <div className="flex items-center justify-between">
-                  <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                    {isAr ? 'أو اربط باسم الحساب / المعرّف / البريد:' : 'Or link by Handle, Username or Email:'}
-                  </label>
-                  <span className="text-[10px] text-slate-400 font-mono">@handle</span>
-                </div>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={accountHandle}
-                    onChange={(e) => setAccountHandle(e.target.value)}
-                    placeholder={
-                      formPlatform === 'instagram'
-                        ? '@store_instagram'
-                        : formPlatform === 'tiktok'
-                        ? '@tiktok_store'
-                        : 'store_page or email@store.com'
-                    }
-                    className="flex-1 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs focus:outline-none focus:border-emerald-500 font-mono"
-                  />
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handleOneClickConnect(accountHandle)}
-                    className="px-4 py-2 rounded-xl text-xs font-bold unity-btn-primary cursor-pointer hover:brightness-110 shrink-0"
-                  >
-                    {isAr ? 'ربط ومزامنة' : 'Link & Sync'}
-                  </button>
-                </div>
-              </div>
-
-              {/* Advanced Developer Mode (Collapsible) */}
-              <div className="pt-1">
-                <button
-                  type="button"
-                  onClick={() => setShowDevMode(!showDevMode)}
-                  className="text-[11px] text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 flex items-center gap-1 cursor-pointer font-bold"
-                >
-                  <SlidersHorizontal className="w-3.5 h-3.5" />
-                  <span>
-                    {showDevMode
-                      ? (isAr ? 'إخفاء الإعدادات المتقدمة' : 'Hide Advanced API Settings')
-                      : (isAr ? '⚙️ خيارات متقدمة للمطورين (رموز API اليدوية)' : '⚙️ Advanced Developer Mode (Manual API Tokens)')}
-                  </span>
-                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showDevMode ? 'rotate-180' : ''}`} />
-                </button>
-
-                {showDevMode && (
-                  <div className="mt-3 space-y-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 p-3 bg-slate-50 dark:bg-slate-950/60 text-xs">
-                    <div>
-                      <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                        {formPlatform === 'tiktok'
-                          ? (isAr ? 'رمز وصول تيك توك (TikTok Access Token):' : 'TikTok Access Token:')
-                          : (isAr ? 'رمز وصول ميتا (Meta Access Token):' : 'Meta Access Token:')}
-                      </label>
-                      <input
-                        type="password"
-                        name="social_manual_token_prevent_autofill"
-                        autoComplete="new-password"
-                        value={token}
-                        onChange={(e) => setToken(e.target.value)}
-                        placeholder={formPlatform === 'tiktok' ? 'act.xxxx or Bearer token' : 'EAAG...'}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs font-mono focus:outline-none focus:border-emerald-500"
-                      />
-                    </div>
-                    {formPlatform === 'instagram' && (
-                      <div>
-                        <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                          {isAr ? 'معرّف حساب إنستغرام التجاري:' : 'Instagram Business Account ID:'}
-                        </label>
-                        <input
-                          type="text"
-                          value={igUserId}
-                          onChange={(e) => setIgUserId(e.target.value)}
-                          placeholder="17841..."
-                          className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs font-mono focus:outline-none focus:border-emerald-500"
-                        />
-                      </div>
-                    )}
-                    {formPlatform === 'facebook' && (
-                      <div>
-                        <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                          {isAr ? 'معرّف صفحة فيسبوك:' : 'Facebook Page ID:'}
-                        </label>
-                        <input
-                          type="text"
-                          value={pageId}
-                          onChange={(e) => setPageId(e.target.value)}
-                          placeholder="10234..."
-                          className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs font-mono focus:outline-none focus:border-emerald-500"
-                        />
-                      </div>
-                    )}
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleConnectAccount()}
-                      className="unity-btn-primary w-full py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-2 cursor-pointer hover:brightness-110"
-                    >
-                      <ShieldCheck className="w-4 h-4" />
-                      <span>{busy ? (isAr ? 'جارٍ التحقق...' : 'Verifying...') : (isAr ? 'ربط واختبار يدوي' : 'Custom Connect & Live Test')}</span>
-                    </button>
+                  <div>
+                    <label className="text-xs font-bold block mb-1.5" style={{ color: 'var(--text)' }}>
+                      {isAr ? 'معرّف صفحة فيسبوك' : 'Facebook Page ID'}
+                    </label>
+                    <input
+                      type="text"
+                      value={pageId}
+                      onChange={(e) => setPageId(e.target.value)}
+                      placeholder="10234…"
+                      className="w-full px-3.5 py-3 rounded-xl border text-sm font-mono focus:outline-none focus:border-[var(--accent)] min-h-[44px]"
+                      style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--text)' }}
+                    />
                   </div>
                 )}
+
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleConnectAccount()}
+                  className="unity-btn-primary w-full py-3.5 rounded-2xl text-sm font-black flex items-center justify-center gap-2 cursor-pointer hover:brightness-110 min-h-[48px] disabled:opacity-60"
+                >
+                  <ShieldCheck className="w-5 h-5" />
+                  <span>
+                    {busy
+                      ? (isAr ? 'جارٍ التحقق المباشر…' : 'Verifying live…')
+                      : (isAr ? 'ربط والتحقق المباشر' : 'Connect & Live Verify')}
+                  </span>
+                </button>
               </div>
+
+              <button
+                type="button"
+                onClick={() => setShowDevMode(!showDevMode)}
+                className="text-xs flex items-center gap-1.5 cursor-pointer font-bold"
+                style={{ color: 'var(--muted)' }}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>
+                  {showDevMode
+                    ? (isAr ? 'إخفاء ملاحظات المطور' : 'Hide developer notes')
+                    : (isAr ? 'ملاحظات المطور' : 'Developer notes')}
+                </span>
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showDevMode ? 'rotate-180' : ''}`} />
+              </button>
+              {showDevMode && (
+                <p className="text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
+                  {isAr
+                    ? 'بعد الحفظ يختبر الخادم الرمز عبر واجهة المنصة. الفشل يبقي الحالة: غير متصل. لا تُخزَّن رموز وهمية محلياً كـ متصل.'
+                    : 'After save the server tests the token against the platform API. Failure keeps status Not Connected. Fake tokens are never stored as Connected locally.'}
+                </p>
+              )}
             </div>
           </div>
         </GlobalModal>

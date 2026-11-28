@@ -115,6 +115,19 @@ export const DEMO_CREDENTIALS = {
       'blacko',
     ],
   },
+  souqDefault: {
+    email:
+      (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SOUQ_DEFAULT_ADMIN_EMAIL) ||
+      'default@souq.mieraf-ksa.com',
+    password: 'SouqDefault@2026!Secure',
+    name: 'Souq Default Admin',
+    storeId: 'store-souq-default',
+    aliases: [
+      'default@souq.mieraf-ksa.com',
+      'souq-default',
+      'store-souq-default',
+    ],
+  },
 } as const;
 
 type DemoClient = {
@@ -208,6 +221,9 @@ export function resolveStoreIdFromLoginParam(param: string | null | undefined): 
   ) {
     return 'store-1';
   }
+  if (p === 'souq-default' || p === 'store-souq-default') {
+    return 'store-souq-default';
+  }
   if (p.startsWith('store-')) return p;
   return null;
 }
@@ -242,6 +258,15 @@ export function listRegisteredMerchants(): RegisteredMerchant[] {
         DEMO_CREDENTIALS.car.email,
         'owner@tanjeedmakkah.com',
         ...(DEMO_CREDENTIALS.car.aliases as readonly string[]),
+      ]),
+    },
+    {
+      storeId: DEMO_CREDENTIALS.souqDefault.storeId,
+      storeName: 'Souq Default Store',
+      email: DEMO_CREDENTIALS.souqDefault.email.toLowerCase(),
+      emails: emailLikeIdentifiers([
+        DEMO_CREDENTIALS.souqDefault.email,
+        ...(DEMO_CREDENTIALS.souqDefault.aliases as readonly string[]),
       ]),
     },
   ];

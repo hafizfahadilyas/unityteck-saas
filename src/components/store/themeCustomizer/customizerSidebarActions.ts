@@ -230,6 +230,101 @@ export function duplicateCustomizerSectionContent(
       writeAllThemeSettings(storeId, next);
       return okItem(1);
     }
+    case '05_advanced_slider': {
+      const slides = next.slider?.slides || [];
+      if (!slides.length) return failEmpty();
+      const src = slides[slides.length - 1];
+      next.slider = {
+        ...(next.slider || { enabled: true, autoplay: true, slides: [] }),
+        slides: [...slides, { ...src, id: newId('slide') }],
+      };
+      writeAllThemeSettings(storeId, next);
+      return okItem(1);
+    }
+    case '13_announcement_bar': {
+      const messages = next.announcementBar?.messages || [];
+      if (!messages.length) return failEmpty();
+      const src = messages[messages.length - 1];
+      next.announcementBar = {
+        ...next.announcementBar,
+        messages: [...messages, { ...src, id: newId('ann') }],
+      };
+      writeAllThemeSettings(storeId, next);
+      return okItem(1);
+    }
+    case '07_product_tabs': {
+      const tabs = next.featuredProducts?.tabs || next.tabs?.tabs || [];
+      if (!tabs.length) return failEmpty();
+      const src = tabs[tabs.length - 1];
+      if (next.featuredProducts?.tabs) {
+        next.featuredProducts = {
+          ...next.featuredProducts,
+          tabs: [...next.featuredProducts.tabs, { ...src, id: newId('fp') }],
+        };
+      } else {
+        next.tabs = {
+          ...(next.tabs || { enabled: true, tabs: [] }),
+          tabs: [...(next.tabs?.tabs || []), { ...src, id: newId('tab') }],
+        };
+      }
+      writeAllThemeSettings(storeId, next);
+      return okItem(1);
+    }
+    case '11_banners':
+    case '09_image_grid': {
+      const items = next.imageBanners?.items || [];
+      const banners = next.banners?.banners || [];
+      if (items.length) {
+        const src = items[items.length - 1];
+        next.imageBanners = {
+          ...(next.imageBanners || { enabled: true, items: [] }),
+          items: [...items, { ...src, id: newId('img') }],
+        };
+      } else if (banners.length) {
+        const src = banners[banners.length - 1];
+        next.banners = {
+          ...(next.banners || { enabled: true, banners: [] }),
+          banners: [...banners, { ...src, id: newId('ban') }],
+        };
+      } else {
+        return failEmpty();
+      }
+      writeAllThemeSettings(storeId, next);
+      return okItem(1);
+    }
+    case '10_custom_links': {
+      const links = next.customLinks?.links || [];
+      if (!links.length) return failEmpty();
+      const src = links[links.length - 1];
+      next.customLinks = {
+        ...(next.customLinks || { enabled: true, links: [] }),
+        links: [...links, { ...src, id: newId('link') }],
+      };
+      writeAllThemeSettings(storeId, next);
+      return okItem(1);
+    }
+    case '14_enhanced_features': {
+      const features = next.enhancedFeatures?.features || [];
+      if (!features.length) return failEmpty();
+      const src = features[features.length - 1];
+      next.enhancedFeatures = {
+        ...next.enhancedFeatures,
+        features: [...features, { ...src, id: newId('feat') }],
+      };
+      writeAllThemeSettings(storeId, next);
+      return okItem(1);
+    }
+    case '16_custom_products': {
+      const fields = next.customOrder?.fields || [];
+      if (!fields.length) return failEmpty();
+      const src = fields[fields.length - 1];
+      next.customOrder = {
+        ...(next.customOrder || { enabled: true, fields: [] }),
+        fields: [...fields, { ...src, id: newId('field') }],
+      };
+      writeAllThemeSettings(storeId, next);
+      return okItem(1);
+    }
     default: {
       try {
         const payload = JSON.stringify({ sectionId, storeId, at: Date.now() });

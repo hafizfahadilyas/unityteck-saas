@@ -51,7 +51,7 @@ export const MarqueeBanner: React.FC = () => {
     {
       icon: CreditCard,
       text: isAr ? 'قسّط مشترياتك بكل سهولة على 4 دفعات بدون فوائد عبر تابي وتمارا' : 'Split your purchases into 4 interest-free payments with Tabby & Tamara',
-      code: '0% INTEREST'
+      code: isAr ? 'بدون فوائد' : '0% INTEREST'
     },
     {
       icon: Tag,
@@ -61,12 +61,12 @@ export const MarqueeBanner: React.FC = () => {
     {
       icon: ShieldCheck,
       text: isAr ? 'منتجات أصلية 100% مع ضمان الجودة وسرعة التوصيل لكافة مدن المملكة' : '100% authentic products with warranty and fast delivery across KSA',
-      code: 'GUARANTEED'
+      code: isAr ? 'أصلي 100%' : 'GUARANTEED'
     },
     {
       icon: ShoppingBag,
       text: isAr ? 'شحن مجاني سريع لجميع مناطق المملكة للطلبات بقيمة 200 ريال وأكثر' : 'Fast and free shipping across Saudi Arabia on orders above 200 SAR',
-      code: 'FREE SHIPPING'
+      code: isAr ? 'شحن مجاني' : 'FREE SHIPPING'
     }
   ];
 
@@ -75,26 +75,44 @@ export const MarqueeBanner: React.FC = () => {
   const bgStyle = isCoffee
     ? 'bg-[#1e1009] border-[#382114]'
     : isSouq
-    ? 'bg-[#0f172a] border-slate-800'
+    ? 'border-[color-mix(in_srgb,var(--souq-primary)_35%,#0f172a)]'
     : 'bg-[#122e1f] border-[#264b36]';
 
   return (
-    <div className={`${bgStyle} text-[#FAF9F5] border-y py-3 overflow-hidden select-none`}>
-      <div className="flex items-center gap-12 whitespace-nowrap animate-marquee">
+    <div
+      className={`${bgStyle} text-[#FAF9F5] border-y py-3 overflow-hidden select-none ${isSouq ? '' : ''}`}
+      style={
+        isSouq
+          ? {
+              background: 'color-mix(in srgb, var(--souq-primary, #0d9488) 88%, #0f172a 12%)',
+              fontFamily: 'var(--souq-font, Tajawal, sans-serif)',
+            }
+          : undefined
+      }
+    >
+      <div dir="ltr" className="flex items-center gap-12 whitespace-nowrap animate-marquee">
         {[...messages, ...messages, ...messages].map((item, idx) => {
           const Icon = item.icon;
           return (
-            <div key={idx} className="flex items-center gap-3 shrink-0">
-              <span className={`w-6 h-6 rounded-full flex items-center justify-center ${isSouq ? 'bg-teal-500/20 text-teal-300' : 'bg-[#e6ca98]/20 text-[#e6ca98]'}`}>
+            <div key={idx} dir={isAr ? 'rtl' : 'ltr'} className="flex items-center gap-3 shrink-0">
+              <span
+                className={`w-6 h-6 rounded-full flex items-center justify-center ${
+                  isSouq ? 'bg-white/15 text-white' : 'bg-[#e6ca98]/20 text-[#e6ca98]'
+                }`}
+              >
                 <Icon className="w-3.5 h-3.5" />
               </span>
               <span className="text-xs sm:text-sm font-medium tracking-wide">
                 {item.text}
               </span>
-              <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase ${isSouq ? 'bg-teal-500 text-slate-950' : 'bg-[#e6ca98] text-[#102a1c]'}`}>
+              <span
+                className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase ${
+                  isSouq ? 'bg-[var(--souq-accent,#ca8a04)] text-[#0f172a]' : 'bg-[#e6ca98] text-[#102a1c]'
+                }`}
+              >
                 {item.code}
               </span>
-              <span className={isSouq ? 'text-teal-400/50 text-xs' : 'text-[#e6ca98]/50 text-xs'}>✦</span>
+              <span className={isSouq ? 'text-white/40 text-xs' : 'text-[#e6ca98]/50 text-xs'}>✦</span>
             </div>
           );
         })}
